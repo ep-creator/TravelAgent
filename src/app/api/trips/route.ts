@@ -55,5 +55,12 @@ export async function POST(req: Request) {
       return friendlyModelError(error);
     },
   );
-  return new Response(stream, { headers: { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store" } });
+  return new Response(stream, {
+    headers: {
+      "content-type": "application/x-ndjson; charset=utf-8",
+      // no-transform: o Cloudflare não comprime nem segura o stream; X-Accel-Buffering para proxies no caminho
+      "cache-control": "private, no-cache, no-store, no-transform",
+      "x-accel-buffering": "no",
+    },
+  });
 }

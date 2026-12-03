@@ -1,42 +1,61 @@
+# TravelAgent no servidor de casa (studiaserver), no mesmo padrão do STUDIA. Sempre com os dois arquivos de variáveis
+# (é o que o scripts/deploy.sh faz):
+#   docker compose --env-file /etc/travelagent/stack.env --env-file .versao up -d
+# Passo a passo, atualização e volta de versão: docs/DEPLOY-HOME-SERVER.md.
+name: travelagent
+
+networks:
+  travelagent_net:
+    driver: bridge
+    ipam:
+      config:
+        # Separada da rede do STUDIA (172.28.0.0/24): um contêiner não alcança o outro
+        - subnet: 172.29.0.0/24
+
 services:
   travelagent:
-    build:
-      context: .
-      dockerfile: Dockerfile
+    build: .
+    image: travelagent:${GIT_SHA:-local}
     container_name: travelagent
     restart: unless-stopped
-    ports:
-      - "${HOST_BIND:-127.0.0.1}:${HOST_PORT:-3000}:3000"
-    env_file:
-      - .env
+    init: true
+    # Sem "ports:": ninguém chega ao app pelo host nem pela rede de casa, só pelo túnel. Porta publicada pelo Docker
+    # passaria por cima do UFW. (O ratelimit confia no CF-Connecting-IP, o que só é seguro porque só o túnel chega aqui.)
     environment:
+      TZ: America/Recife
       NODE_ENV: production
       HOSTNAME: 0.0.0.0
       PORT: "3000"
       DATA_DIR: /app/data
+      GOOGLE_GENERATIVE_AI_API_KEY: ${GOOGLE_GENERATIVE_AI_API_KEY:?defina GOOGLE_GENERATIVE_AI_API_KEY no /etc/travelagent/stack.env}
+      SERP_API_API_KEY: ${SERP_API_API_KEY:-}
+      # Para trocar modelos (CHAT_MODEL, PLANNER_FALLBACK_MODELS...) ou OVERPASS_URLS, acrescente aqui no formato
+      # NOME: ${NOME} e defina no stack.env. Não passe vazio: *_FALLBACK_MODELS vazio desliga os fallbacks.
     volumes:
-      - ./data:/app/data
+      - ${TRAVELAGENT_DATA:-/srv/travelagent}:/app/data
+    networks:
+      - travelagent_net
+    mem_limit: 1g
     healthcheck:
-      test:
-        [
-          "CMD",
-          "node",
-          "-e",
-          "fetch('http://127.0.0.1:3000/api/health').then(r => { if (!r.ok) process.exit(1); }).catch(() => process.exit(1))",
-        ]
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r => { if (!r.ok) process.exit(1); }).catch(() => process.exit(1))"]
       interval: 30s
       timeout: 5s
-      start_period: 20s
       retries: 3
+      start_period: 20s
 
   cloudflared:
-    image: cloudflare/cloudflared:latest
+    # Versão fixa, escolhida no stack.env; atualizar de propósito, nunca :latest
+    image: cloudflare/cloudflared:${CLOUDFLARED_TAG:?defina CLOUDFLARED_TAG no /etc/travelagent/stack.env}
     container_name: travelagent-tunnel
     restart: unless-stopped
-    profiles: ["tunnel"]
+    init: true
     command: tunnel --no-autoupdate run
     environment:
-      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN}
+      TZ: America/Recife
+      TUNNEL_TOKEN: ${CF_TUNNEL_TOKEN:?defina CF_TUNNEL_TOKEN no /etc/travelagent/stack.env}
+    networks:
+      - travelagent_net
     depends_on:
       travelagent:
         condition: service_healthy
+    mem_limit: 256m

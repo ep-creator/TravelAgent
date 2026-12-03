@@ -23,14 +23,14 @@ ENV HOSTNAME=0.0.0.0
 ENV PORT=3000
 ENV DATA_DIR=/app/data
 
-RUN groupadd --system --gid 1001 nodejs && useradd --system --uid 1001 nextjs
-RUN mkdir -p /app/data && chown nextjs:nodejs /app/data
+# Usuário "node" da imagem oficial = UID/GID 1000, o mesmo do enzo no servidor: /srv/travelagent fica legível sem sudo.
+RUN mkdir -p /app/data && chown node:node /app/data
 
-COPY --from=builder --chown=nextjs:nodejs /app/public ./public
-COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
-COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
+COPY --from=builder --chown=node:node /app/public ./public
+COPY --from=builder --chown=node:node /app/.next/standalone ./
+COPY --from=builder --chown=node:node /app/.next/static ./.next/static
 
-USER nextjs
+USER node
 EXPOSE 3000
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \

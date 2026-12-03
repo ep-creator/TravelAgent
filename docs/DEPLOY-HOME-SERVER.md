@@ -1,175 +1,99 @@
-# Deploying TravelAgent on an Ubuntu Home Server (Tailscale + Cloudflare Tunnel)
+# Deploying TravelAgent on the home server (`studiaserver`)
 
-Complete step-by-step guide to deploy **TravelAgent** on your **Ubuntu Server** via **Tailscale SSH**, expose it over HTTPS using **Cloudflare Tunnel**, and manage invite-only accounts + per-user Gemini token usage.
+TravelAgent runs on the same Ubuntu box as STUDIA, following the same conventions, fully isolated from it:
+
+| | STUDIA | TravelAgent |
+|---|---|---|
+| Code | `/opt/studia-app` | `/opt/travelagent-app` |
+| Data | `/srv/studia` | `/srv/travelagent` (`1000:1000`) |
+| Secrets | `/etc/studia/stack.env` | `/etc/travelagent/stack.env` (`root:enzo`, `640`) |
+| Docker network | `studia_studia_net` `172.28.0.0/24` | `travelagent_travelagent_net` `172.29.0.0/24` |
+| Tunnel | `studia-linux` → `studia:8790` | `travelagent-linux` → `travelagent:3000` |
+| Public URL | `studia.enzop.dev.br` | `travelagent.enzop.dev.br` |
+
+No `ports:` are published to the host: the only way in is the Cloudflare Tunnel (UFW stays in charge of the host). The
+container runs as UID `1000` (`node`), the same as `enzo`, so `/srv/travelagent` is readable without `sudo`.
 
 ---
 
-## Step 1 — Connect to your Ubuntu server over Tailscale
+## 1. Cloudflare (one time)
 
-From your Windows PowerShell (or any device on your Tailscale tailnet):
+1. [Cloudflare One](https://one.dash.cloudflare.com/) → **Networks → Tunnels → Create a tunnel** → **Cloudflared**,
+   name `travelagent-linux`. Copy the **token** (`eyJ...`); skip the "install connector" step (Docker runs it).
+2. **Public Hostname → Add**: subdomain `travelagent`, domain `enzop.dev.br`, type **HTTP**, URL **`travelagent:3000`**.
+3. `enzop.dev.br` → **Caching → Cache Rules**: extend the STUDIA rule (or add one) so that
+   `hostname eq travelagent.enzop.dev.br and starts_with(http.request.uri.path, "/api/")` → **Bypass cache**.
+
+## 2. Server (one time)
+
+Over Tailscale: `ssh enzo@studiaserver`.
+
+```bash
+# Folders (need sudo)
+sudo install -d -o enzo -g enzo /opt/travelagent-app
+sudo install -d -o 1000 -g 1000 /srv/travelagent
+sudo install -d -o root -g enzo -m 750 /etc/travelagent
+
+# Code
+git clone https://github.com/ep-creator/TravelAgent.git /opt/travelagent-app
+
+# Secrets
+sudo install -o root -g enzo -m 640 /dev/null /etc/travelagent/stack.env
+sudo nano /etc/travelagent/stack.env
+```
+
+`/etc/travelagent/stack.env`:
+
+```env
+GOOGLE_GENERATIVE_AI_API_KEY=...
+SERP_API_API_KEY=...            # optional (Google Flights/Hotels/Places)
+CLOUDFLARED_TAG=2026.11.2       # same pinned version as STUDIA
+CF_TUNNEL_TOKEN=eyJ...          # token of the travelagent-linux tunnel
+```
+
+*(Optional)* copy existing trips from the Windows PC (PowerShell):
 
 ```powershell
-ssh <your-ubuntu-user>@<tailscale-machine-name-or-100.x.y.z>
+ssh enzo@studiaserver "mkdir -p /srv/travelagent/trips"
+scp C:\Antigravity\TravelAgent\.data\trips\*.json enzo@studiaserver:/srv/travelagent/trips/
 ```
 
-Check Ubuntu version and verify you have internet access:
+First start (builds the image and brings up app + tunnel):
 
 ```bash
-lsb_release -a
+cd /opt/travelagent-app && scripts/deploy.sh --tudo
 ```
 
----
+Then open `https://travelagent.enzop.dev.br` → **`/setup`** creates the admin account (it claims any copied trips).
+Invite others from **Convites** (`/admin`).
 
-## Step 2 — Install Git, Docker Engine, and Docker Compose on Ubuntu
-
-If Docker and Git are not installed yet on your Ubuntu server, install the official Docker Engine + Compose plugin:
+## 3. Updating
 
 ```bash
-sudo apt-get update
-sudo apt-get install -y ca-certificates curl git
-
-sudo install -m 0755 -d /etc/apt/keyrings
-sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
-sudo chmod a+r /etc/apt/keyrings/docker.asc
-
-echo \
-  "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu \
-  $(. /etc/os-release && echo "$VERSION_CODENAME") stable" | \
-  sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
-
-sudo apt-get update
-sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+ssh enzo@studiaserver /opt/travelagent-app/scripts/deploy.sh
 ```
 
-Allow your Ubuntu user to run Docker without `sudo`:
+Pulls `main`, builds `travelagent:<git-sha>`, recreates only the app (the tunnel stays up), waits for `/api/health`,
+and keeps the 3 newest images.
+
+**Roll back:** `docker image ls travelagent`, then
+`echo GIT_SHA=<old-sha> > /opt/travelagent-app/.versao && cd /opt/travelagent-app && docker compose --env-file /etc/travelagent/stack.env --env-file .versao up -d --no-deps travelagent`.
+
+## 4. Operations
 
 ```bash
-sudo usermod -aG docker $USER
-newgrp docker
-docker compose version
+cd /opt/travelagent-app
+alias ta='docker compose --env-file /etc/travelagent/stack.env --env-file .versao'
+ta ps
+ta logs --tail=100 travelagent
+docker exec travelagent node -e "fetch('http://127.0.0.1:3000/api/health').then(r=>r.text()).then(console.log)"
 ```
 
----
+- **Data:** `/srv/travelagent` holds `travelagent.sqlite` (accounts, invites, token usage), `trips/` and `serp-cache/`.
+- **Quick manual backup** (consistent SQLite copy while running):
+  `docker exec travelagent node -e "new (require('node:sqlite').DatabaseSync)('/app/data/travelagent.sqlite').exec(\"VACUUM INTO '/app/data/backup.sqlite'\")"`
+  then `tar -czf ~/travelagent-$(date +%F).tar.gz -C /srv/travelagent backup.sqlite trips && rm /srv/travelagent/backup.sqlite`.
+- **Cloudflare 502:** the public hostname must be `HTTP` → `travelagent:3000` (not `localhost`), and `ta ps` must show
+  `travelagent` healthy.
+- **`SQLITE_READONLY` / `EACCES`:** `sudo chown -R 1000:1000 /srv/travelagent && ta restart travelagent`.
 
-## Step 3 — Clone the repository from GitHub
-
-```bash
-cd ~
-git clone https://github.com/ep-creator/TravelAgent.git
-cd TravelAgent
-```
-
-> **If your repository is private:** use an SSH deploy key (`git clone git@github.com:ep-creator/TravelAgent.git`) or enter a GitHub Personal Access Token (`repo` read scope) as the password when HTTPS prompts for credentials.
-
----
-
-## Step 4 — Create the Cloudflare Tunnel in Cloudflare Zero Trust
-
-1. Open [Cloudflare One / Zero Trust](https://one.dash.cloudflare.com/) → **Networks → Connectors (Tunnels)** → **Create a tunnel**.
-2. Choose **Cloudflared**, name it (e.g. `travelagent-ubuntu`), and copy the **Tunnel Token** (the long string starting with `eyJ...`).
-3. Go to the **Public Hostname** tab → **Add a public hostname**:
-   - **Subdomain / Domain:** e.g. `travel.yourdomain.com`
-   - **Service Type:** `HTTP`
-   - **URL:** `travelagent:3000`
-     *(Important: use `travelagent:3000`, not `localhost:3000`, because `cloudflared` and `travelagent` communicate on the Docker Compose network — no router ports need to be opened.)*
-
----
-
-## Step 5 — Configure `.env` and `./data` folder permissions
-
-1. Create your production `.env` from the example template and restrict file permissions:
-
-   ```bash
-   cp .env.example .env
-   nano .env
-   ```
-
-   Set your keys:
-
-   ```env
-   GOOGLE_GENERATIVE_AI_API_KEY=your_gemini_api_key
-   CLOUDFLARE_TUNNEL_TOKEN=eyJ...your_tunnel_token
-   # Optional (Google Flights, Hotels, Places & Photos):
-   SERP_API_API_KEY=your_serpapi_key
-   ```
-
-   Lock down `.env` permissions:
-
-   ```bash
-   chmod 600 .env
-   ```
-
-2. Create the persistent data directory and set ownership to UID `1001:1001` *(critical on Ubuntu because the container runs as non-root user `nextjs` with UID/GID `1001`; skipping this causes `EACCES` / read-only SQLite errors)*:
-
-   ```bash
-   mkdir -p data/trips data/serp-cache
-   sudo chown -R 1001:1001 data
-   ```
-
-3. *(Optional — copy existing trips from your Windows PC over Tailscale):*
-   Run this from **Windows PowerShell**, replacing `<user>` and `<tailscale-host>`:
-
-   ```powershell
-   scp c:\Antigravity\TravelAgent\.data\trips\*.json <user>@<tailscale-host>:~/TravelAgent/data/trips/
-   ```
-
-   Then back on the **Ubuntu SSH session**, re-apply ownership:
-
-   ```bash
-   sudo chown -R 1001:1001 ~/TravelAgent/data
-   ```
-
----
-
-## Step 6 — Build and start TravelAgent + Cloudflare Tunnel
-
-From `~/TravelAgent` on your Ubuntu server:
-
-```bash
-docker compose --profile tunnel up -d --build
-```
-
-Check container status, local healthcheck, and logs:
-
-```bash
-docker compose ps
-curl http://127.0.0.1:3000/api/health
-# Expected: {"ok":true}
-
-docker compose logs --tail=50
-```
-
-You should see both `travelagent` (`healthy`) and `travelagent-tunnel` running.
-
----
-
-## Step 7 — First-time setup (`/setup`), invites & token monitoring (`/admin`)
-
-1. Open `https://travel.yourdomain.com` in your browser (desktop or phone).
-2. You are automatically redirected to **`/setup`** — create your administrator account (`>= 10` char password). Any existing trips you copied into `./data/trips` are automatically claimed by your admin account.
-3. Click **Convites** (`/admin`) in the header to:
-   - Generate **single-use invite links** for family/friends (7-day expiry, optional email lock).
-   - View **per-account Gemini token usage** (this month's calls/tokens + all-time input/output/reasoning/cache tokens and last activity).
-4. Each user only sees and edits their own trips. To share a trip with someone who does not have an account, click **Compartilhar → Ativar link somente leitura** inside that trip.
-
----
-
-## Step 8 — Updating, backups & troubleshooting
-
-- **Pull updates from GitHub and rebuild zero-downtime:**
-  ```bash
-  cd ~/TravelAgent
-  git pull
-  docker compose --profile tunnel up -d --build
-  ```
-
-- **Backup everything (`./data` holds SQLite DB, trips, and SerpApi cache):**
-  ```bash
-  cd ~/TravelAgent
-  tar -czf ~/travelagent-backup-$(date +%F).tar.gz data
-  ```
-
-- **Troubleshooting:**
-  - **`SQLITE_READONLY` or `EACCES` on `/app/data`:** run `sudo chown -R 1001:1001 ~/TravelAgent/data && docker compose restart travelagent`.
-  - **Cloudflare shows `502 Bad Gateway`:** in Cloudflare Zero Trust → Public Hostname, verify the service URL is `HTTP` → `travelagent:3000` (not `localhost:3000` or `127.0.0.1:3000`), and verify `docker compose ps` shows `travelagent` is healthy.
-  - **Testing directly over Tailscale without Cloudflare HTTPS:** temporarily set `HOST_BIND=0.0.0.0` and `COOKIE_SECURE=false` in `.env`, run `docker compose up -d`, and visit `http://<tailscale-ip>:3000` (remove `COOKIE_SECURE=false` once using HTTPS through Cloudflare Tunnel).

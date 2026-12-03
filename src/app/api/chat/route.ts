@@ -69,6 +69,9 @@ export async function POST(req: Request) {
   });
 
   return result.toUIMessageStreamResponse({
+    // Atrás do Cloudflare Tunnel: sem compressão/buffer e com keep-alive (o Cloudflare corta após 100 s sem bytes)
+    headers: { "cache-control": "private, no-cache, no-store, no-transform", "x-accel-buffering": "no" },
+    keepAliveMs: 15_000,
     onError: (error) => {
       console.error("[api/chat]", error);
       return friendlyModelError(error);

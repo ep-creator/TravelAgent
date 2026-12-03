@@ -49,3 +49,6 @@ next-env.d.ts
 /data/
 .agents/
 travelagent-esqueleto.tar.gz
+
+# versão no ar no servidor (scripts/deploy.sh)
+/.versao

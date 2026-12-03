@@ -10,3 +10,4 @@ data
 .superpowers
 *.log
 *.tar.gz
+.versao
