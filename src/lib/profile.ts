@@ -1,0 +1,323 @@
+import { z } from "zod";
+
+/**
+ * Traveler DNA — o que a agente sabe sobre a viagem.
+ * Tudo é opcional: o perfil começa vazio e é preenchido aos poucos pela conversa.
+ * `inferred` lista os campos que a agente DEDUZIU (não foram ditos explicitamente),
+ * para a interface mostrar "(deduzido)" e o usuário poder corrigir.
+ */
+
+export const PartyType = z.enum(["solo", "couple", "friends", "family"]);
+export const Pacing = z.enum(["slow", "balanced", "intense"]);
+/** Estilo de hospedagem antigo: só existe para ler perfis salvos; veja `LODGING_STYLE_TO_TYPE`. */
+export const LodgingStyle = z.enum(["boutique", "authentic", "luxury", "budget", "social"]);
+export const LodgingType = z.enum(["hotel", "apartment", "guesthouse", "hostel"]);
+export const Breakfast = z.enum(["required", "nice", "no"]);
+export const Driving = z.enum(["yes", "no", "if-worth"]);
+
+export const LodgingSchema = z.object({
+  type: LodgingType,
+  breakfast: Breakfast.optional().describe("required = faz questão de café da manhã; nice = seria bom; no = tanto faz"),
+  notes: z.string().optional(),
+});
+export type Lodging = z.infer<typeof LodgingSchema>;
+
+/** Perfil antigo guardava `lodging` como estilo (string); vira o tipo mais próximo, sem o café. */
+const LODGING_STYLE_TO_TYPE: Record<z.infer<typeof LodgingStyle>, z.infer<typeof LodgingType>> = {
+  boutique: "hotel",
+  luxury: "hotel",
+  authentic: "guesthouse",
+  budget: "guesthouse",
+  social: "hostel",
+};
+
+const lodgingFromLegacy = (v: unknown): unknown => {
+  if (typeof v !== "string") return v;
+  if (v in LODGING_STYLE_TO_TYPE) return { type: LODGING_STYLE_TO_TYPE[v as keyof typeof LODGING_STYLE_TO_TYPE] };
+  return LodgingType.safeParse(v).success ? { type: v } : v;
+};
+export const BudgetLevel = z.enum(["economic", "moderate", "comfortable", "luxury"]);
+
+export const DestinationKind = z.enum(["city", "region", "country"]);
+export type DestinationKind = z.infer<typeof DestinationKind>;
+
+export const DestinationSchema = z.object({
+  name: z.string().min(1).describe("Nome da cidade/região como o usuário vai reconhecer"),
+  country: z.string().optional(),
+  admin1: z.string().optional().describe("Estado/província"),
+  latitude: z.number().min(-90).max(90),
+  longitude: z.number().min(-180).max(180),
+  kind: DestinationKind.optional().describe("Copie o 'kind' do geocode: city, region ou country"),
+});
+export type Destination = z.infer<typeof DestinationSchema>;
+
+const fold = (s?: string) => (s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
+
+/** Tipo do destino; sem `kind` (perfis antigos), nome igual ao país conta como país. */
+export function destinationKind(d: Destination): DestinationKind {
+  if (d.kind) return d.kind;
+  return d.country && fold(d.name) === fold(d.country) ? "country" : "city";
+}
+
+export const ProfileFields = {
+  destination: DestinationSchema.optional(),
+  destinationIdea: z
+    .string()
+    .optional()
+    .describe("Quando ainda não há destino fixo: a vontade em texto (ex.: 'montanha e comida boa')"),
+  origin: z.string().optional().describe("Cidade de onde o viajante sai"),
+  party: z
+    .object({
+      type: PartyType,
+      size: z.number().int().min(1).max(30).optional(),
+      children: z.number().int().min(0).max(10).optional().describe("Quantas crianças (menores de 18) vão"),
+      childrenAges: z.array(z.number().int().min(0).max(17)).optional().describe("Idade de cada criança"),
+      notes: z.string().optional().describe("Ex.: 'com criança de 4 anos'"),
+    })
+    .optional(),
+  when: z
+    .object({
+      month: z.string().optional().describe("Mês ou época, ex.: 'novembro'"),
+      startDate: z.string().optional().describe("ISO yyyy-mm-dd"),
+      endDate: z.string().optional().describe("ISO yyyy-mm-dd"),
+      days: z.number().int().min(1).max(90).optional(),
+    })
+    .optional(),
+  pacing: Pacing.optional(),
+  lodging: z.preprocess(lodgingFromLegacy, LodgingSchema).optional(),
+  driving: Driving.optional().describe("Alguém vai dirigir? yes, no ou if-worth (se valer a pena)"),
+  food: z
+    .object({
+      priority: z.enum(["low", "medium", "high"]).optional(),
+      likes: z.array(z.string()).optional(),
+      restrictions: z.array(z.string()).optional(),
+    })
+    .optional(),
+  interests: z.array(z.string()).optional(),
+  avoid: z.array(z.string()).optional(),
+  notes: z
+    .array(z.string().min(1).max(200))
+    .optional()
+    .describe("Anotações curtas (uma frase) sobre o que for importante e não couber nos outros campos"),
+  budget: z
+    .object({
+      level: BudgetLevel.optional(),
+      amount: z.number().positive().optional(),
+      currency: z.string().length(3).optional(),
+    })
+    .optional(),
+};
+
+export const TravelerProfileSchema = z.object({
+  ...ProfileFields,
+  inferred: z.array(z.string()).default([]),
+});
+
+export type TravelerProfile = z.infer<typeof TravelerProfileSchema>;
+export type ProfileKey = keyof typeof ProfileFields;
+
+export const PROFILE_KEYS = Object.keys(ProfileFields) as ProfileKey[];
+
+/** Patch enviado pelo modelo: qualquer subconjunto dos campos + quais foram deduzidos. */
+/** No patch, `type` é opcional: o modelo pode mandar só o café sobre um tipo já registrado. */
+const LodgingPatchSchema = z.preprocess(lodgingFromLegacy, LodgingSchema.partial({ type: true }));
+
+export const ProfilePatchSchema = z.object({
+  ...ProfileFields,
+  lodging: LodgingPatchSchema.optional(),
+  inferredKeys: z
+    .array(z.enum(PROFILE_KEYS as [ProfileKey, ...ProfileKey[]]))
+    .optional()
+    .describe("Campos deste patch que você DEDUZIU, em vez de o usuário ter dito"),
+  remove: z
+    .array(z.enum(PROFILE_KEYS as [ProfileKey, ...ProfileKey[]]))
+    .optional()
+    .describe("Campos que o usuário corrigiu e devem ser apagados"),
+});
+
+export type ProfilePatch = z.infer<typeof ProfilePatchSchema>;
+
+export const emptyProfile = (): TravelerProfile => ({ inferred: [] });
+
+export const MAX_NOTES = 20;
+
+const uniq = (xs: string[]) => Array.from(new Set(xs.map((x) => x.trim()).filter(Boolean)));
+
+/**
+ * Mescla um patch no perfil. Regras:
+ * - objetos aninhados são mesclados campo a campo;
+ * - listas (likes, interests, avoid…) acumulam sem duplicar;
+ * - um campo dito explicitamente deixa de ser "deduzido";
+ * - `remove` apaga o campo.
+ */
+export function mergeProfile(prev: TravelerProfile, patch: ProfilePatch): TravelerProfile {
+  const next: TravelerProfile = { ...prev, inferred: [...prev.inferred] };
+  const { inferredKeys = [], remove = [], ...fields } = patch;
+
+  for (const key of PROFILE_KEYS) {
+    const value = fields[key];
+    if (value === undefined) continue;
+
+    const current = next[key];
+    if (Array.isArray(value)) {
+      const merged = uniq([...((current as string[] | undefined) ?? []), ...value]);
+      // anotações: guarda só as 20 mais recentes
+      next[key] = (key === "notes" ? merged.slice(-MAX_NOTES) : merged) as never;
+    } else if (value && typeof value === "object" && key !== "destination") {
+      const merged: Record<string, unknown> = { ...((current as object | undefined) ?? {}) };
+      for (const [k, v] of Object.entries(value)) {
+        if (v === undefined) continue;
+        const old = merged[k];
+        // idades das crianças: substituídas por inteiro (gêmeos [5, 5] não se deduplicam)
+        merged[k] = k !== "childrenAges" && Array.isArray(v) && Array.isArray(old) ? uniq([...(old as string[]), ...(v as string[])]) : v;
+      }
+      next[key] = merged as never;
+    } else {
+      // destination é substituído por inteiro (mudar de cidade troca as coordenadas)
+      next[key] = value as never;
+    }
+
+    const isInferred = inferredKeys.includes(key);
+    next.inferred = isInferred
+      ? uniq([...next.inferred, key])
+      : next.inferred.filter((k) => k !== key);
+  }
+
+  for (const key of remove) {
+    delete next[key];
+    next.inferred = next.inferred.filter((k) => k !== key);
+  }
+
+  return TravelerProfileSchema.parse(next);
+}
+
+/** Campos mínimos para propor o esqueleto da viagem e montar o roteiro. */
+export const REQUIRED_FOR_ITINERARY: ProfileKey[] = [
+  "destination",
+  "when",
+  "party",
+  "pacing",
+  "origin",
+  "budget",
+  "interests",
+  "lodging",
+  "driving",
+];
+
+export function missingForItinerary(profile: TravelerProfile): ProfileKey[] {
+  return REQUIRED_FOR_ITINERARY.filter((key) => {
+    switch (key) {
+      case "when": {
+        const w = profile.when;
+        // época e duração: dias + (mês ou data de início), ou as duas datas
+        return !((w?.days && (w.month || w.startDate)) || (w?.startDate && w?.endDate));
+      }
+      case "party": {
+        const p = profile.party;
+        return !(p?.type && p.size && !childrenAgesMissing(profile));
+      }
+      case "budget":
+        return !(profile.budget?.level || profile.budget?.amount);
+      case "interests":
+        return !profile.interests?.length;
+      case "lodging":
+        return !(profile.lodging?.type && profile.lodging.breakfast);
+      default:
+        return profile[key] === undefined;
+    }
+  });
+}
+
+/** O funil do esqueleto exige os mesmos obrigatórios do roteiro. */
+export const missingForFrame = missingForItinerary;
+
+/** Há crianças declaradas e as idades não cobrem todas. */
+export function childrenAgesMissing(profile: TravelerProfile): boolean {
+  const ages = profile.party?.childrenAges?.length ?? 0;
+  const n = profile.party?.children ?? ages; // sem `children`, as idades definem quantas são
+  return n > 0 && ages !== n;
+}
+
+/** Ordem em que a entrevista avança: o código decide o próximo assunto, o modelo só o formula. */
+export const TOPIC_ORDER: ProfileKey[] = [
+  "destination",
+  "when",
+  "party",
+  "pacing",
+  "origin",
+  "budget",
+  "interests",
+  "lodging",
+  "driving",
+  "food",
+  "avoid",
+];
+
+export const TOPIC_LABEL: Record<ProfileKey, string> = {
+  destination: "destino (ou a vontade de viagem)",
+  destinationIdea: "ideia de destino",
+  origin: "cidade de saída",
+  party: "quem vai viajar",
+  when: "a época e quantos dias",
+  pacing: "ritmo da viagem",
+  lodging: "o tipo de hospedagem e se fazem questão de café da manhã",
+  driving: "se alguém vai dirigir",
+  food: "comida",
+  interests: "o que vocês querem ver (interesses)",
+  avoid: "o que evitar",
+  notes: "anotações",
+  budget: "o orçamento",
+};
+
+/** O que falta da época: com dias, só o mês (ou as datas); com mês ou datas, só os dias; sem nada, os dois. */
+export function whenLabel(profile: TravelerProfile): string {
+  const w = profile.when;
+  const temDias = Boolean(w?.days || (w?.startDate && w?.endDate));
+  const temEpoca = Boolean(w?.month || w?.startDate);
+  if (temDias && !temEpoca) return "o mês (ou as datas)";
+  if (temEpoca && !temDias) return "quantos dias";
+  return TOPIC_LABEL.when;
+}
+
+/** O que falta da hospedagem: só o tipo, só o café, ou os dois. */
+export function lodgingLabel(profile: TravelerProfile): string {
+  const temTipo = Boolean(profile.lodging?.type);
+  const temCafe = Boolean(profile.lodging?.breakfast);
+  if (temTipo && !temCafe) return "se fazem questão de café da manhã";
+  if (temCafe && !temTipo) return "o tipo de hospedagem";
+  return TOPIC_LABEL.lodging;
+}
+
+/** Quem vai: com crianças sem idades, só pede as idades. */
+export function partyLabel(profile: TravelerProfile): string {
+  return childrenAgesMissing(profile) ? "a idade das crianças" : TOPIC_LABEL.party;
+}
+
+/** Rótulo do assunto para este perfil: "when", "lodging" e "party" dizem só o que falta. */
+export function topicLabel(key: ProfileKey, profile: TravelerProfile): string {
+  if (key === "when") return whenLabel(profile);
+  if (key === "lodging") return lodgingLabel(profile);
+  if (key === "party") return partyLabel(profile);
+  return TOPIC_LABEL[key];
+}
+
+/**
+ * Primeiro assunto do funil ainda sem resposta, ou null quando todos foram respondidos.
+ * Exceção: só com destinationIdea e os demais obrigatórios preenchidos, devolve "destination" (falta fechar a cidade).
+ */
+export function nextTopic(profile: TravelerProfile): ProfileKey | null {
+  const missing = new Set(missingForItinerary(profile));
+  // só a vontade (destinationIdea) passa do 1º assunto, mas o roteiro exige um destino concreto:
+  // com os outros obrigatórios respondidos, o destino volta a ser o próximo assunto
+  if (missing.size === 1 && missing.has("destination") && profile.destinationIdea !== undefined) return "destination";
+  for (const key of TOPIC_ORDER) {
+    if (key === "destination") {
+      if (profile.destination === undefined && profile.destinationIdea === undefined) return key;
+    } else if (REQUIRED_FOR_ITINERARY.includes(key)) {
+      if (missing.has(key)) return key;
+    } else if (profile[key] === undefined) {
+      return key;
+    }
+  }
+  return null;
+}

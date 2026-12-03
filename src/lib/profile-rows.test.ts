@@ -1,0 +1,85 @@
+import { describe, expect, it } from "vitest";
+import { frameSummary, placeLabel, profileRows } from "@/lib/profile-rows";
+import { exampleFrame, exampleProfile } from "@/lib/frame/__fixtures__/frame";
+import type { TravelerProfile } from "@/lib/profile";
+
+describe("placeLabel", () => {
+  it("não repete nomes iguais, ignorando maiúsculas e acentos", () => {
+    expect(placeLabel({ name: "Tóquio", admin1: "Tóquio", country: "Japão" })).toBe("Tóquio, Japão");
+    expect(placeLabel({ name: "Sao Paulo", admin1: "SÃO PAULO", country: "Brasil" })).toBe("Sao Paulo, Brasil");
+  });
+  it("mantém nomes diferentes", () => {
+    expect(placeLabel({ name: "Recife", admin1: "Pernambuco", country: "Brasil" })).toBe("Recife, Pernambuco, Brasil");
+  });
+});
+
+describe("profileRows: destino", () => {
+  it("só com ideia de destino, rotula como Ideia", () => {
+    const rows = profileRows({ destinationIdea: "Japão em família" } as TravelerProfile);
+    const r = rows.find((x) => x.key === "destination");
+    expect(r?.label).toBe("Ideia");
+    expect(r?.value).toBe("Japão em família");
+  });
+  it("com destino, rotula como Destino e sem repetição", () => {
+    const rows = profileRows({
+      destination: { name: "Tóquio", admin1: "Tóquio", country: "Japão" },
+    } as unknown as TravelerProfile);
+    const r = rows.find((x) => x.key === "destination");
+    expect(r?.label).toBe("Destino");
+    expect(r?.value).toBe("Tóquio, Japão");
+  });
+});
+
+describe("profileRows: hospedagem e dirigir", () => {
+  const row = (p: object, key: "lodging" | "driving") => profileRows(p as TravelerProfile).find((x) => x.key === key);
+  it("Hospedagem junta tipo e café; sem café mostra só o tipo", () => {
+    expect(row({ lodging: { type: "guesthouse", breakfast: "required" } }, "lodging")).toEqual({
+      key: "lodging",
+      label: "Hospedagem",
+      value: "Pousada · café da manhã indispensável",
+    });
+    expect(row({ lodging: { type: "hotel" } }, "lodging")?.value).toBe("Hotel");
+    expect(row({}, "lodging")?.value).toBeUndefined();
+  });
+  it("Dirigir mostra Sim, Não ou Se valer a pena", () => {
+    expect(row({ driving: "yes" }, "driving")).toEqual({ key: "driving", label: "Dirigir", value: "Sim" });
+    expect(row({ driving: "no" }, "driving")?.value).toBe("Não");
+    expect(row({ driving: "if-worth" }, "driving")?.value).toBe("Se valer a pena");
+    expect(row({}, "driving")?.value).toBeUndefined();
+  });
+  it("Quem mostra crianças e idades", () => {
+    const r = profileRows({ party: { type: "family", size: 4, children: 2, childrenAges: [5, 7] } } as TravelerProfile).find((x) => x.key === "party");
+    expect(r?.value).toBe("Família · 4 pessoas · 2 crianças (5, 7 anos)");
+  });
+});
+
+describe("frameSummary", () => {
+  it("bases com noites, hotel escolhido, total parcial e selo", () => {
+    const s = frameSummary(exampleFrame(), exampleProfile);
+    expect(s.status).toBe("rascunho");
+    expect(s.bases).toEqual([
+      { id: "lisboa", name: "Lisboa", nights: "3 noites", stay: "Hotel Baixa Sol" },
+      { id: "porto", name: "Porto", nights: "2 noites", stay: "Pousada da Ribeira" },
+    ]);
+    // frameBudget do exemplo: voo 10.000 + trem 400–600 + hospedagem 2.260–3.140 + comida 1.020–1.530 + transporte 240–480
+    expect(s.total).toBe("R$ 13.920–15.750");
+  });
+
+  it("aprovado, 1 noite, sem hotel escolhido → o bairro com o hotel a escolher", () => {
+    const f = exampleFrame();
+    const frame = { ...f, status: "approved" as const, bases: [{ ...f.bases[0], nights: 1, chosenStay: null }, f.bases[1]] };
+    const s = frameSummary(frame, exampleProfile);
+    expect(s.status).toBe("aprovado");
+    expect(s.bases[0]).toEqual({ id: "lisboa", name: "Lisboa", nights: "1 noite", stay: "Baixa · hotel a escolher" });
+  });
+
+  it("base sem bairro → hospedagem a definir", () => {
+    const f = exampleFrame();
+    const frame = { ...f, bases: [{ ...f.bases[0], areas: [], chosenStay: null }] };
+    expect(frameSummary(frame, exampleProfile).bases[0].stay).toBe("hospedagem a definir");
+  });
+
+  it("usa a moeda do frame", () => {
+    expect(frameSummary({ ...exampleFrame(), currency: "USD" }, exampleProfile).total).toMatch(/^US\$ /);
+  });
+});

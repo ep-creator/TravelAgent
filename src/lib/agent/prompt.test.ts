@@ -1,0 +1,141 @@
+import { describe, expect, it } from "vitest";
+import { systemPrompt } from "./prompt";
+import { emptyProfile, mergeProfile, TOPIC_LABEL } from "@/lib/profile";
+import { exampleFrame } from "@/lib/frame/__fixtures__/frame";
+
+const dest = { name: "Recife", latitude: -8.05, longitude: -34.88 };
+const required = {
+  destination: dest,
+  when: { days: 5, month: "maio" },
+  party: { type: "couple" as const, size: 2 },
+  pacing: "slow" as const,
+  origin: "São Paulo",
+  budget: { level: "moderate" as const },
+  interests: ["museus"],
+  lodging: { type: "hotel" as const, breakfast: "nice" as const },
+  driving: "no" as const,
+};
+
+describe("systemPrompt — custos", () => {
+  it("libera conversa sobre custos com faixas estimadas e continua proibindo notas, horários e lugares inventados", () => {
+    const p = systemPrompt(emptyProfile());
+    expect(p).toContain("estimativa");
+    expect(p).not.toContain("Nunca invente preços");
+    expect(p).toContain("Nunca invente notas, horários ou lugares");
+  });
+});
+
+describe("systemPrompt — próximo assunto", () => {
+  it("com obrigatórios faltando, nomeia o próximo assunto e não oferece o roteiro", () => {
+    const p = systemPrompt(emptyProfile());
+    expect(p).toContain(`Próximo assunto: ${TOPIC_LABEL.destination}`);
+    expect(p).not.toContain("Os obrigatórios estão preenchidos");
+    expect(p).toContain("NÃO diga que já dá para montar o roteiro");
+    expect(p).toContain("NÃO fale de hospedagem, voo ou roteiro como se já desse para montar");
+    expect(p).not.toContain("chame proposeFrame agora");
+    expect(p).not.toContain("Os 4 obrigatórios");
+    expect(p).not.toContain("Quando o perfil estiver completo");
+  });
+
+  it("sem época e origem, proíbe oferecer o roteiro mesmo com destino, dias, quem e ritmo", () => {
+    const p = systemPrompt(mergeProfile(emptyProfile(), { ...required, when: { days: 14 }, origin: undefined }));
+    expect(p).toContain("NÃO diga que já dá para montar o roteiro");
+    expect(p).not.toContain("Os obrigatórios estão preenchidos");
+  });
+
+  it("o próximo assunto 'quando' diz só o que falta da época", () => {
+    const soDias = systemPrompt(mergeProfile(emptyProfile(), { ...required, when: { days: 5 } }));
+    expect(soDias).toContain("Próximo assunto: o mês (ou as datas).");
+    const soMes = systemPrompt(mergeProfile(emptyProfile(), { ...required, when: { month: "maio" } }));
+    expect(soMes).toContain("Próximo assunto: quantos dias.");
+    const nada = systemPrompt(mergeProfile(emptyProfile(), { ...required, when: undefined }));
+    expect(nada).toContain("Próximo assunto: a época e quantos dias.");
+    expect(soDias).not.toContain(TOPIC_LABEL.when);
+  });
+
+  it("com obrigatórios preenchidos e opcionais pendentes, oferece o roteiro e cita o assunto opcional", () => {
+    const p = systemPrompt(mergeProfile(emptyProfile(), required));
+    expect(p).toContain("Os obrigatórios estão preenchidos");
+    expect(p).toContain("chame proposeFrame agora");
+    expect(p).not.toContain("Montar roteiro");
+    expect(p).toContain("os outros assuntos são opcionais");
+    expect(p).toContain(`Próximo assunto (opcional): ${TOPIC_LABEL.food}`);
+  });
+
+  it("com tudo respondido, oferece o roteiro e não cita próximo assunto", () => {
+    const full = mergeProfile(emptyProfile(), {
+      ...required,
+      food: { priority: "high" },
+      origin: "São Paulo",
+      avoid: ["multidão"],
+    });
+    const p = systemPrompt(full);
+    expect(p).toContain("Os obrigatórios estão preenchidos");
+    expect(p).not.toContain("Próximo assunto");
+  });
+
+  it("só com a ideia de destino e o resto obrigatório respondido, pede para fechar um destino concreto", () => {
+    const p = systemPrompt(
+      mergeProfile(emptyProfile(), {
+        destinationIdea: "montanha e comida boa",
+        when: { days: 5, month: "maio" },
+        party: { type: "couple", size: 2 },
+        pacing: "slow",
+        interests: ["museus"],
+        food: { priority: "high" },
+        lodging: { type: "hotel", breakfast: "nice" },
+        driving: "no",
+        budget: { level: "moderate" },
+        origin: "São Paulo",
+        avoid: ["multidão"],
+      }),
+    );
+    expect(p).not.toContain("Próximo assunto: nenhum");
+    expect(p).not.toContain("Os obrigatórios estão preenchidos");
+    expect(p).toContain(`Próximo assunto: ${TOPIC_LABEL.destination}`);
+    expect(p).toMatch(/destino concreto/);
+    expect(p).toMatch(/suggestDestinations[^\n]*geocode/);
+  });
+
+  it("os assuntos novos viram o próximo assunto, com o rótulo do que falta", () => {
+    const semBudget = systemPrompt(mergeProfile(emptyProfile(), { ...required, budget: undefined }));
+    expect(semBudget).toContain("Próximo assunto: o orçamento.");
+    const soTipo = systemPrompt(mergeProfile(emptyProfile(), { ...required, lodging: { type: "hotel" } }));
+    expect(soTipo).toContain("Próximo assunto: se fazem questão de café da manhã.");
+    const semDirigir = systemPrompt(mergeProfile(emptyProfile(), { ...required, driving: undefined }));
+    expect(semDirigir).toContain("Próximo assunto: se alguém vai dirigir.");
+    const semIdades = systemPrompt(mergeProfile(emptyProfile(), { ...required, party: { type: "family", size: 3, children: 1 } }));
+    expect(semIdades).toContain("Próximo assunto: a idade das crianças.");
+  });
+});
+
+describe("systemPrompt — fases do esqueleto", () => {
+  const full = () => mergeProfile(emptyProfile(), required);
+
+  it("frame em rascunho: discute, ajusta com adjustFrame, usa os números do frame e aprova com approveFrame", () => {
+    const p = systemPrompt(full(), new Date("2026-10-06T12:00:00Z"), exampleFrame());
+    expect(p).toContain("adjustFrame");
+    expect(p).toContain("approveFrame");
+    expect(p).toMatch(/não chame proposeFrame de novo/i);
+    expect(p).toContain("Hotel Baixa Sol"); // o resumo do frame vai no prompt
+    expect(p).toMatch(/updateTravelerProfile[^\n]*tipo de hospedagem|tipo de hospedagem[^\n]*updateTravelerProfile/);
+    expect(p).not.toContain("Montar roteiro está liberado");
+    expect(p).not.toContain('"Montar roteiro" está liberado');
+    expect(p).not.toContain("chame proposeFrame agora");
+  });
+
+  it("com frame, explica a exceção: frameReset (perfil mudou) pede proposeFrame de novo", () => {
+    const p = systemPrompt(full(), new Date("2026-10-06T12:00:00Z"), exampleFrame());
+    expect(p).toMatch(/frameReset[^\n]*proposeFrame/);
+  });
+
+  it("frame aprovado: o botão Montar roteiro está liberado", () => {
+    const p = systemPrompt(full(), new Date("2026-10-06T12:00:00Z"), { ...exampleFrame(), status: "approved" });
+    expect(p).toContain('O botão "Montar roteiro" está liberado');
+    // o aviso é do turno da aprovação; depois, só se a pessoa perguntar
+    expect(p).toMatch(/só no turno em que approveFrame/);
+    expect(p).toMatch(/só lembre do botão se a pessoa perguntar/);
+    expect(p).toContain("adjustFrame");
+    expect(p).not.toContain("chame proposeFrame agora");
+  });
+});

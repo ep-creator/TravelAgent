@@ -1,0 +1,328 @@
+@import "tailwindcss";
+
+/* Kyoto dusk (04/20) — tema claro (padrão) */
+:root {
+  --kyoto-0: #0a1533;
+  --kyoto-25: #1e3d6e;
+  --kyoto-50: #8294a8;
+  --kyoto-75: #ebae7e;
+  --kyoto-100: #c66c27;
+  --gradient-kyoto-dusk: linear-gradient(180deg, #0a1533 0%, #1e3d6e 25%, #8294a8 50%, #ebae7e 75%, #c66c27 100%);
+  --bg: #f5f1ea;
+  --surface: #fbf9f5;
+  --soft: #eae3d7;
+  --ink: #0a1533;
+  --ink-2: #243452;
+  --muted: #4e5e73;
+  --line: rgb(10 21 51 / 0.12);
+  --line-strong: rgb(10 21 51 / 0.26);
+  --accent: #1e3d6e;
+  --halo: rgb(30 61 110 / 0.18);
+  --map: #f2ede4;
+  /* terracota de aviso */
+  --warn: #b55c1b;
+  /* curvas de movimento */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  color-scheme: light;
+}
+
+/* Kyoto dusk (04/20) — tema escuro */
+:root[data-theme="dark"] {
+  --bg: #0a1533;
+  --surface: #111f44;
+  --soft: #1a2d5a;
+  --ink: #f2ece3;
+  --ink-2: #c5cdd8;
+  --muted: #8294a8;
+  --line: rgb(242 236 227 / 0.12);
+  --line-strong: rgb(242 236 227 / 0.26);
+  --accent: #ebae7e;
+  --halo: rgb(235 174 126 / 0.22);
+  --map: #0d1938;
+  --warn: #e08d4f;
+  color-scheme: dark;
+}
+
+/* Sem escolha salva: segue o sistema */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    --bg: #0a1533;
+    --surface: #111f44;
+    --soft: #1a2d5a;
+    --ink: #f2ece3;
+    --ink-2: #c5cdd8;
+    --muted: #8294a8;
+    --line: rgb(242 236 227 / 0.12);
+    --line-strong: rgb(242 236 227 / 0.26);
+    --accent: #ebae7e;
+    --halo: rgb(235 174 126 / 0.22);
+    --map: #0d1938;
+    --warn: #e08d4f;
+    color-scheme: dark;
+  }
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-soft: var(--soft);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-accent: var(--accent);
+  --color-halo: var(--halo);
+  --color-map: var(--map);
+  --color-warn: var(--warn);
+  --color-kyoto-terracotta: var(--kyoto-100);
+  --font-sans: var(--font-instrument-sans);
+  --font-serif: var(--font-instrument-serif);
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+}
+
+::selection {
+  background: color-mix(in srgb, var(--accent) 24%, transparent);
+  color: var(--ink);
+}
+
+input, textarea {
+  caret-color: var(--accent);
+}
+
+button, a, input, summary {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+@media (pointer: fine) {
+  html {
+    overscroll-behavior: none;
+  }
+}
+
+h1, h2 {
+  text-wrap: balance;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.btn-press {
+  transition: transform 160ms var(--ease-out), background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+.btn-press:active:not(:disabled) {
+  transform: scale(0.97);
+}
+@media (hover: hover) and (pointer: fine) {
+  .btn-lift:hover:not(:disabled) {
+    transform: translateY(-1px);
+  }
+}
+
+
+/* Mapa único (MapStage): a posição vem do JS (horizonte ou o slot da página) */
+.map-stage {
+  position: fixed;
+  z-index: 0;
+  opacity: 0;
+  transition: opacity 500ms ease;
+}
+.map-stage[data-ready="true"] { opacity: 1; }
+.map-stage.is-gliding {
+  transition:
+    opacity 500ms ease,
+    top 900ms cubic-bezier(0.65, 0, 0.35, 1),
+    left 900ms cubic-bezier(0.65, 0, 0.35, 1),
+    width 900ms cubic-bezier(0.65, 0, 0.35, 1),
+    height 900ms cubic-bezier(0.65, 0, 0.35, 1);
+}
+.map-stage canvas:focus:not(:focus-visible) { outline: none; }
+.map-stage canvas:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.map-stage .maplibregl-ctrl-attrib {
+  background: var(--surface);
+  color: var(--muted);
+  font-family: var(--font-instrument-sans), sans-serif;
+}
+.map-stage .maplibregl-ctrl-attrib a { color: var(--ink-2); }
+.map-stage .maplibregl-ctrl-attrib-button { background-color: var(--surface); }
+
+.ta-marker { display: flex; align-items: center; gap: 10px; pointer-events: none; }
+.ta-marker-dot {
+  width: 14px; height: 14px; border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 5px var(--halo);
+}
+.ta-marker-label {
+  font-family: var(--font-instrument-serif), serif;
+  font-size: 22px;
+  line-height: 1.2;
+  background: var(--bg);
+  color: var(--ink);
+  padding: 2px 8px;
+}
+
+/* pino do lugar que o atalho "espia" na tela inicial */
+.ta-peek { width: 18px; height: 18px; pointer-events: none; }
+.ta-peek span {
+  display: block; width: 18px; height: 18px; border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 0 0 var(--halo);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ta-peek span { animation: peek-pulse 1.6s ease-out infinite; }
+  @keyframes peek-pulse {
+    0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 45%, transparent); }
+    100% { box-shadow: 0 0 0 22px transparent; }
+  }
+}
+
+/* pinos numerados do roteiro */
+.ta-pin { display: flex; align-items: center; cursor: default; }
+.ta-pin-num {
+  display: grid; place-items: center;
+  width: 28px; height: 28px; border-radius: 50%;
+  background: var(--accent); color: var(--bg);
+  font: 600 13px/1 var(--font-instrument-sans), sans-serif;
+  box-shadow: 0 0 0 4px var(--halo);
+  transition: transform 300ms cubic-bezier(0.2, 0.7, 0.2, 1), box-shadow 300ms ease;
+}
+.ta-pin { position: relative; }
+.ta-pin-name {
+  position: absolute; left: calc(100% + 8px); top: 50%; margin-top: -11px;
+  font: 17px/1.2 var(--font-instrument-serif), serif;
+  background: var(--bg); color: var(--ink);
+  padding: 1px 7px;
+  max-width: 180px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  opacity: 0; transform: translateX(-4px);
+  transition: opacity 250ms ease, transform 250ms ease;
+}
+.ta-pin.is-active .ta-pin-num { transform: scale(1.18); box-shadow: 0 0 0 7px var(--halo); }
+.ta-pin.is-active .ta-pin-name, .ta-pin:hover .ta-pin-name { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .ta-pin { animation: pin-drop 280ms var(--ease-out) both; animation-delay: calc(var(--i, 0) * 45ms + 120ms); }
+  @keyframes pin-drop {
+    from { opacity: 0; translate: 0 -10px; }
+    to { opacity: 1; translate: 0 0; }
+  }
+}
+
+/* ---------- movimento ----------
+   Uma sequência de entrada na tela inicial; o resto responde a ações (enviar, aprender,
+   montar, trocar). Tudo reduz a um fade suave com prefers-reduced-motion. */
+
+.hero-letter { display: inline-block; }
+.hero { transition: opacity 260ms var(--ease-out), transform 260ms var(--ease-out); }
+.hero[data-leaving] { opacity: 0; transform: translateY(-24px); pointer-events: none; }
+
+/* lacuna do caderno: uma linha pontilhada esperando ser preenchida */
+.blank {
+  display: block;
+  height: 1.2em;
+  border-bottom: 1px dotted var(--line-strong);
+  width: 70%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* entrada: o globo sobe (MapStage), as letras assentam, depois o resto */
+  .hero-letter {
+    animation: letter-rise 900ms var(--ease-out) backwards;
+    animation-delay: calc(var(--i) * 50ms + 380ms);
+  }
+  @keyframes letter-rise {
+    from { opacity: 0; transform: translateY(0.4em); filter: blur(8px); }
+    to { opacity: 1; transform: none; filter: none; }
+  }
+  .hero-after { animation: rise 700ms var(--ease-out) 950ms backwards; }
+
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: none; }
+  }
+
+  /* conversa: cada mensagem entra; os atalhos chegam um pouco depois do texto */
+  .msg-in { animation: rise 220ms var(--ease-out) backwards; }
+  .chips-in { animation: rise 220ms var(--ease-out) 90ms backwards; }
+  .note { animation: rise 200ms var(--ease-out) backwards; }
+  .notebook-in { animation: rise 420ms var(--ease-out) 260ms backwards; }
+
+  /* carimbo: a informação nova assenta no caderno sem exagero */
+  .stamp { display: inline-block; animation: stamp 220ms var(--ease-out) backwards; }
+  @keyframes stamp {
+    from { opacity: 0; transform: scale(0.96); }
+    to { opacity: 1; transform: none; }
+  }
+
+  .ready-in { animation: ready 520ms var(--ease-out); }
+  @keyframes ready {
+    0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 40%, transparent); }
+    100% { box-shadow: 0 0 0 14px transparent; }
+  }
+
+  /* espera: a rota vai sendo traçada */
+  .route-dots path { animation: dash 900ms linear infinite; }
+  .route-dots-end { animation: blink 900ms ease-in-out infinite alternate; }
+  @keyframes dash { to { stroke-dashoffset: -14; } }
+  @keyframes blink { from { opacity: 0.35; } to { opacity: 1; } }
+}
+
+/* ---------- telas da viagem ---------- */
+.tab::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px;
+  background: var(--ink); transform: scaleX(0); transform-origin: left;
+  transition: transform 220ms var(--ease-out);
+}
+.tab[aria-selected="true"]::after { transform: scaleX(1); }
+
+.build-step[data-status="waiting"] { opacity: 0.7; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .day-in { animation: rise 220ms var(--ease-out) backwards; }
+  .item-row { animation: rise 220ms var(--ease-out) backwards; animation-delay: min(calc(var(--i, 0) * 40ms + 40ms), 240ms); }
+  .option-in { animation: rise 220ms var(--ease-out) backwards; animation-delay: min(calc(var(--i, 0) * 40ms), 200ms); }
+  .toast { animation: toast-in 240ms var(--ease-out); }
+  @keyframes toast-in { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }
+
+  .drawer { animation: drawer-in 320ms var(--ease-drawer); }
+  @keyframes drawer-in { from { transform: translateX(100%); } to { transform: none; } }
+  .scrim { animation: scrim-in 200ms ease-out; }
+  @keyframes scrim-in { from { opacity: 0; } to { opacity: 1; } }
+
+  .step-running { animation: running 1.1s ease-in-out infinite alternate; }
+  @keyframes running { from { transform: scale(0.7); opacity: 0.5; } to { transform: scale(1.2); opacity: 1; } }
+  .check-path { stroke-dasharray: 24; stroke-dashoffset: 24; animation: draw-check 320ms var(--ease-out) forwards; }
+  @keyframes draw-check { to { stroke-dashoffset: 0; } }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .msg-in, .day-in, .drawer, .toast {
+    animation: fade-only 160ms ease backwards;
+  }
+  @keyframes fade-only {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+}
+
+/* ---------- impressão / PDF ---------- */
+@media print {
+  .map-stage, .maplibregl-ctrl { display: none !important; }
+  body { background: #fff; color: #0a1533; }
+  .day-in, .item-row { animation: none !important; }
+}

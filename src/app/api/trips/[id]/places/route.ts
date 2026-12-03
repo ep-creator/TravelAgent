@@ -1,0 +1,31 @@
+import { clientKey, swapLimiter, tooManyRequests } from "@/lib/ratelimit";
+import { PlaceSearchQuerySchema, searchTripPlaces } from "@/lib/trip/search-places";
+import { defaultTripStore } from "@/lib/trip/store";
+
+/** Busca lugares reais perto da base do dia para adicionar como nova parada no roteiro. */
+export async function GET(req: Request, ctx: RouteContext<"/api/trips/[id]/places">) {
+  const limit = swapLimiter.check(clientKey(req));
+  if (!limit.ok) return tooManyRequests(limit.retryAfterS);
+
+  const { id } = await ctx.params;
+  const trip = await defaultTripStore().get(id);
+  if (!trip) return Response.json({ error: "Viagem não encontrada." }, { status: 404 });
+
+  const url = new URL(req.url);
+  const parsed = PlaceSearchQuerySchema.safeParse({
+    q: url.searchParams.get("q") ?? "",
+    day: url.searchParams.get("day") || undefined,
+    kind: url.searchParams.get("kind") || undefined,
+  });
+  if (!parsed.success) {
+    return Response.json({ error: "Digite pelo menos 2 caracteres para buscar." }, { status: 400 });
+  }
+
+  const places = await searchTripPlaces({
+    trip,
+    query: parsed.data.q,
+    day: parsed.data.day,
+    kind: parsed.data.kind,
+  });
+  return Response.json({ places });
+}

@@ -1,0 +1,79 @@
+import { mkdtempSync, writeFileSync, existsSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { createTripStore, isTripId, newTripId } from "./store";
+import type { Trip } from "./schema";
+
+const trip = (id: string): Trip => ({
+  id,
+  createdAt: "2026-10-05T12:00:00.000Z",
+  profile: { inferred: [] },
+  climate: null,
+  places: [],
+  days: [{ n: 1, title: "Dia 1", summary: "", items: [] }],
+  overview: { why: "", neighborhoods: [], checklist: [] },
+});
+
+describe("ids de viagem", () => {
+  it("gera ids de 10 caracteres seguros para URL", () => {
+    const ids = new Set(Array.from({ length: 200 }, () => newTripId()));
+    expect(ids.size).toBe(200);
+    for (const id of ids) expect(isTripId(id)).toBe(true);
+  });
+
+  it("rejeita ids que poderiam sair da pasta", () => {
+    expect(isTripId("../../etc/x")).toBe(false);
+    expect(isTripId("abc")).toBe(false);
+    expect(isTripId("abcdefghi/")).toBe(false);
+  });
+});
+
+describe("createTripStore", () => {
+  it("salva e lê de volta", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "trips-"));
+    const store = createTripStore(dir);
+    await store.save(trip("abcdefghij"));
+    expect(await store.get("abcdefghij")).toEqual(trip("abcdefghij"));
+    expect(existsSync(join(dir, "abcdefghij.json"))).toBe(true);
+  });
+
+  it("devolve null para id inválido, inexistente ou arquivo corrompido", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "trips-"));
+    const store = createTripStore(dir);
+    expect(await store.get("../secret00")).toBeNull();
+    expect(await store.get("zzzzzzzzzz")).toBeNull();
+    writeFileSync(join(dir, "broken0000.json"), "{nope");
+    expect(await store.get("broken0000")).toBeNull();
+  });
+
+  it("não salva viagem com id inválido", async () => {
+    const store = createTripStore(mkdtempSync(join(tmpdir(), "trips-")));
+    await expect(store.save(trip("../evil000"))).rejects.toThrow();
+  });
+
+  it("lista viagens ordenadas da mais recente para a mais antiga, ignorando inválidas", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "trips-list-"));
+    const store = createTripStore(dir);
+    expect(await createTripStore(join(dir, "missing")).list()).toEqual([]);
+    await store.save({
+      ...trip("aaaaaaaaaa"),
+      createdAt: "2026-10-01T10:00:00.000Z",
+      profile: { destination: { name: "Lisboa", latitude: 38.72, longitude: -9.14, kind: "city" }, inferred: [] },
+      places: [{ id: "p1", name: "Belém", kind: "sight", latitude: 38.69, longitude: -9.2, distanceM: 0, image: "https://example.com/belem.jpg" }],
+      days: [{ n: 1, title: "Dia 1", summary: "", items: [{ slot: "morning", placeId: "p1", title: "Belém", note: "", walkMinFromPrev: null, role: "anchor" }] }],
+    });
+    await store.save({
+      ...trip("bbbbbbbbbb"),
+      createdAt: "2026-10-05T10:00:00.000Z",
+      coverImage: "https://example.com/sf.jpg",
+      profile: { destination: { name: "San Francisco", latitude: 37.77, longitude: -122.42, kind: "city" }, inferred: [] },
+    });
+    writeFileSync(join(dir, "broken0000.json"), "{bad json");
+
+    const list = await store.list();
+    expect(list.map((t) => t.id)).toEqual(["bbbbbbbbbb", "aaaaaaaaaa"]);
+    expect(list[0]).toMatchObject({ destination: "San Francisco", coverImage: "https://example.com/sf.jpg", daysCount: 1, placedStops: 0 });
+    expect(list[1]).toMatchObject({ destination: "Lisboa", coverImage: "https://example.com/belem.jpg", placedStops: 1 });
+  });
+});

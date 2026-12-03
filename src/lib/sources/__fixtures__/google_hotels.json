@@ -1,0 +1,50 @@
+{
+  "search_metadata": { "status": "Success" },
+  "search_parameters": { "engine": "google_hotels", "q": "Boa Viagem, Recife", "currency": "BRL", "hl": "pt-BR", "gl": "br" },
+  "properties": [
+    {
+      "type": "vacation rental",
+      "name": "Le Sabot Ubud",
+      "gps_coordinates": { "latitude": -8.509249687194824, "longitude": 115.25045776367188 },
+      "rate_per_night": { "lowest": "R$ 114", "extracted_lowest": 114 },
+      "total_rate": { "lowest": "R$ 228", "extracted_lowest": 228 },
+      "overall_rating": 4.4355693,
+      "reviews": 123,
+      "amenities": ["Air conditioning", "Kid-friendly", "Crib"],
+      "link": "https://serpapi.com/search.json?engine=google_hotels&property_token=ChoQ5YiTp-rKmO60ARoNL2cvMTFzc2djMTNqcRAC&q=Bali+Resorts"
+    },
+    {
+      "type": "vacation rental",
+      "name": "The Pandawa Hills Ceningan",
+      "gps_coordinates": { "latitude": -8.701930046081543, "longitude": 115.44574737548828 },
+      "rate_per_night": { "lowest": "R$ 18", "extracted_lowest": 18 },
+      "total_rate": { "lowest": "R$ 36", "extracted_lowest": 36 },
+      "overall_rating": 4.7218966,
+      "reviews": 29,
+      "amenities": ["Air conditioning", "Crib", "Indoor pool"],
+      "link": "https://serpapi.com/search.json?engine=google_hotels&property_token=ChoQxJaakviXiNqEARoNL2cvMTFrajVwaGRrdxAC&q=Bali+Resorts"
+    },
+    {
+      "type": "hotel",
+      "name": "The Ritz-Carlton, Bali",
+      "gps_coordinates": { "latitude": -8.8306709, "longitude": 115.2153312 },
+      "rate_per_night": { "lowest": "R$ 332", "extracted_lowest": 332 },
+      "total_rate": { "lowest": "R$ 664", "extracted_lowest": 664 },
+      "overall_rating": 4.6,
+      "reviews": 4272,
+      "amenities": ["Breakfast ($)", "Free Wi-Fi", "Free parking"],
+      "link": "https://www.ritzcarlton.com/en/hotels/dpssw-the-ritz-carlton-bali/overview/"
+    },
+    {
+      "type": "hotel",
+      "name": "Hotel Mar Azul",
+      "gps_coordinates": { "latitude": -8.1203, "longitude": -34.9005 },
+      "rate_per_night": { "lowest": "R$ 140", "extracted_lowest": 140 },
+      "total_rate": { "lowest": "R$ 280", "extracted_lowest": 280 },
+      "overall_rating": 4.2,
+      "reviews": 800,
+      "amenities": ["Free breakfast", "Free Wi-Fi", "Pool"],
+      "link": "https://www.google.com/travel/hotels/entity/mar-azul"
+    }
+  ]
+}

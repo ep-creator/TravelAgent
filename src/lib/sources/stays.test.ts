@@ -1,0 +1,257 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import fixture from "./__fixtures__/google_hotels.json";
+import { SearchBudget } from "./serpapi";
+import { findStays } from "./stays";
+import { resetServerHealth } from "../tools/places";
+
+let dir: string;
+let savedKey: string | undefined;
+
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), "stays-test-"));
+  savedKey = process.env.SERP_API_API_KEY;
+  process.env.SERP_API_API_KEY = "segredo123";
+  resetServerHealth();
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  vi.spyOn(console, "error").mockImplementation(() => {});
+});
+
+afterEach(async () => {
+  if (savedKey === undefined) delete process.env.SERP_API_API_KEY;
+  else process.env.SERP_API_API_KEY = savedKey;
+  vi.restoreAllMocks();
+  await rm(dir, { recursive: true, force: true });
+});
+
+const q = {
+  area: "Boa Viagem",
+  city: "Recife",
+  latitude: -8.1203,
+  longitude: -34.9005,
+  checkIn: "2026-11-10",
+  checkOut: "2026-11-12",
+  adults: 2,
+  children: 0,
+  childrenAges: [] as number[],
+  type: "hotel" as const,
+  currency: "BRL",
+  targetNightly: { low: 100, high: 150 },
+};
+
+const ctx = (fetchImpl: typeof fetch) => ({
+  budget: new SearchBudget(10),
+  fetchImpl,
+  cacheDir: join(dir, "cache"),
+  usageFile: join(dir, "usage.json"),
+});
+
+const jsonFetch = (body: unknown) => vi.fn(async () => new Response(JSON.stringify(body), { status: 200 }));
+const urls = (f: ReturnType<typeof vi.fn>) => f.mock.calls.map((c) => String(c[0]));
+
+describe("findStays (Google Hotels)", () => {
+  it("devolve até 3 estadias com diária, nota e link; a primeira está na faixa", async () => {
+    const f = jsonFetch(fixture);
+    const r = await findStays(q, ctx(f as unknown as typeof fetch));
+    expect(r.source).toBe("google");
+    expect(r.fetchedAt).toBeTruthy();
+    expect(r.stays).toHaveLength(3);
+    for (const s of r.stays) {
+      expect(s.nightly).toBeDefined();
+      expect(s.rating).toBeGreaterThan(0);
+      expect(s.link).toBeTruthy();
+      expect(s.source).toBe("google");
+    }
+    const first = r.stays[0];
+    expect(first.nightly!.low).toBeGreaterThanOrEqual(70);
+    expect(first.nightly!.high).toBeLessThanOrEqual(195);
+    expect(first.nightly!.low).toBe(first.nightly!.high);
+    expect(first.total).toEqual({ low: 280, high: 280 });
+    const u = new URL(urls(f)[0]);
+    expect(u.searchParams.get("engine")).toBe("google_hotels");
+    expect(u.searchParams.get("q")).toBe("Boa Viagem, Recife");
+    expect(u.searchParams.get("currency")).toBe("BRL");
+    expect(u.searchParams.get("hl")).toBe("pt-BR");
+    expect(u.searchParams.get("gl")).toBe("br");
+    expect(u.searchParams.has("vacation_rentals")).toBe(false);
+    expect(u.searchParams.has("children_ages")).toBe(false);
+  });
+
+  it("marca o café da manhã pelas comodidades", async () => {
+    const r = await findStays(q, ctx(jsonFetch(fixture) as unknown as typeof fetch));
+    const byName = Object.fromEntries(r.stays.map((s) => [s.name, s]));
+    expect(byName["Hotel Mar Azul"].breakfast).toBe(true);
+    expect(byName["Le Sabot Ubud"].breakfast).toBe(false);
+  });
+
+  it('breakfast "required" mantém só as estadias com café', async () => {
+    const r = await findStays({ ...q, breakfast: "required" }, ctx(jsonFetch(fixture) as unknown as typeof fetch));
+    expect(r.stays.map((s) => s.name).sort()).toEqual(["Hotel Mar Azul", "The Ritz-Carlton, Bali"]);
+    expect(r.stays.every((s) => s.breakfast)).toBe(true);
+  });
+
+  it('breakfast "required" não zera a lista quando ninguém tem café', async () => {
+    const semCafe = { properties: fixture.properties.slice(0, 2) };
+    const r = await findStays({ ...q, breakfast: "required" }, ctx(jsonFetch(semCafe) as unknown as typeof fetch));
+    expect(r.stays).toHaveLength(2);
+  });
+
+  it('breakfast "nice" favorece estadia com café entre opções parecidas na faixa', async () => {
+    const empates = {
+      properties: [
+        { name: "Sem Café", rate_per_night: { extracted_lowest: 120 }, overall_rating: 4.4, reviews: 120, amenities: ["Free Wi-Fi"] },
+        { name: "Com Café", rate_per_night: { extracted_lowest: 125 }, overall_rating: 4.4, reviews: 100, amenities: ["Breakfast included"] },
+      ],
+    };
+    const r = await findStays({ ...q, breakfast: "nice" }, ctx(jsonFetch(empates) as unknown as typeof fetch));
+    expect(r.stays[0].name).toBe("Com Café");
+  });
+
+  it('type "apartment" pede vacation_rentals=true; crianças vão em children_ages separado por vírgula', async () => {
+    const f = jsonFetch(fixture);
+    await findStays({ ...q, type: "apartment", children: 2, childrenAges: [4, 9] }, ctx(f as unknown as typeof fetch));
+    const u = new URL(urls(f)[0]);
+    expect(u.searchParams.get("vacation_rentals")).toBe("true");
+    expect(u.searchParams.get("children")).toBe("2");
+    expect(u.searchParams.get("children_ages")).toBe("4,9");
+  });
+
+  it('hostel e pousada entram na consulta e mudam a chave do cache; hotel fica como está', async () => {
+    const f = jsonFetch(fixture);
+    const c = ctx(f as unknown as typeof fetch);
+    await findStays({ ...q, type: "hotel" }, c);
+    await findStays({ ...q, type: "hostel" }, c);
+    await findStays({ ...q, type: "guesthouse" }, c);
+    // a mesma consulta de novo vem do cache: sem nova busca
+    await findStays({ ...q, type: "hostel" }, c);
+    const qs = urls(f).map((x) => new URL(x).searchParams);
+    expect(qs.map((p) => p.get("q"))).toEqual(["Boa Viagem, Recife", "hostel, Boa Viagem, Recife", "pousada, Boa Viagem, Recife"]);
+    expect(qs.every((p) => !p.has("vacation_rentals"))).toBe(true);
+  });
+
+  it("extrai image, prioriza hotéis com preço e multiplica quartos para grupos 4+ em hotel", async () => {
+    const groupData = {
+      properties: [
+        { name: "Sem Preço Top", overall_rating: 4.9, reviews: 9000, amenities: ["Free Wi-Fi"], images: [{ thumbnail: "https://img.example/1.jpg" }] },
+        {
+          name: "Hotel Com Preço",
+          rate_per_night: { extracted_lowest: 200 },
+          total_rate: { extracted_lowest: 400 },
+          overall_rating: 4.5,
+          reviews: 300,
+          amenities: ["Free Wi-Fi"],
+          images: [{ thumbnail: "https://img.example/2.jpg" }],
+        },
+      ],
+    };
+    const f = jsonFetch(groupData);
+    const r = await findStays({ ...q, adults: 6, targetNightly: { low: 500, high: 700 } }, ctx(f as unknown as typeof fetch));
+    const u = new URL(urls(f)[0]);
+    expect(u.searchParams.get("adults")).toBe("2");
+    expect(r.stays[0].name).toBe("Hotel Com Preço");
+    expect(r.stays[0].nightly).toEqual({ low: 600, high: 600 });
+    expect(r.stays[0].total).toEqual({ low: 1200, high: 1200 });
+    expect(r.stays[0].image).toBe("https://img.example/2.jpg");
+  });
+});
+
+describe("findStays (reserva OpenStreetMap)", () => {
+  const osm = {
+    elements: [
+      { type: "node", id: 1, lat: -8.12, lon: -34.9, tags: { name: "Hotel Praia", tourism: "hotel" } },
+      { type: "way", id: 2, center: { lat: -8.121, lon: -34.901 }, tags: { name: "Pousada Sol", tourism: "guest_house" } },
+    ],
+  };
+
+  it("sem chave, usa o OSM com a diária-alvo e source osm", async () => {
+    delete process.env.SERP_API_API_KEY;
+    const f = jsonFetch(osm);
+    const r = await findStays(q, ctx(f as unknown as typeof fetch));
+    expect(r.source).toBe("osm");
+    expect(r.stays).toHaveLength(2);
+    for (const s of r.stays) {
+      expect(s.source).toBe("osm");
+      expect(s.nightly).toEqual(q.targetNightly);
+      expect(s.amenities).toEqual([]);
+    }
+    expect(urls(f)[0]).toContain("overpass");
+    const body = decodeURIComponent(String((f.mock.calls[0] as unknown as [string, RequestInit])[1].body));
+    expect(body).toContain("hotel|guest_house|hostel|apartment");
+    expect(body).toContain("around:1000,");
+  });
+
+  it("OSM prioriza o tipo pedido e estadias com site ou estrelas antes da distância", async () => {
+    delete process.env.SERP_API_API_KEY;
+    const mixed = {
+      elements: [
+        { type: "node", id: 1, lat: -8.1203, lon: -34.9005, tags: { name: "Hotel Vizinho", tourism: "hotel" } },
+        { type: "node", id: 2, lat: -8.124, lon: -34.904, tags: { name: "Pousada Básica", tourism: "guest_house" } },
+        { type: "node", id: 3, lat: -8.126, lon: -34.906, tags: { name: "Pousada Charme", tourism: "guest_house", website: "https://pousada.example" } },
+      ],
+    };
+    const r = await findStays({ ...q, type: "guesthouse" }, ctx(jsonFetch(mixed) as unknown as typeof fetch));
+    expect(r.stays.map((s) => s.name)).toEqual(["Pousada Charme", "Pousada Básica", "Hotel Vizinho"]);
+  });
+
+  it("properties vazio cai na reserva do OSM", async () => {
+    const f = vi.fn(async (url: string | URL | Request) =>
+      String(url).includes("serpapi.com")
+        ? new Response(JSON.stringify({ properties: [] }), { status: 200 })
+        : new Response(JSON.stringify(osm), { status: 200 }),
+    );
+    const r = await findStays(q, ctx(f as unknown as typeof fetch));
+    expect(r.source).toBe("osm");
+    expect(r.stays).toHaveLength(2);
+  });
+
+  it("sem Google e sem OSM: lista vazia, estimativa e nota", async () => {
+    delete process.env.SERP_API_API_KEY;
+    const f = vi.fn(async () => new Response("", { status: 503 }));
+    const r = await findStays(q, ctx(f as unknown as typeof fetch));
+    expect(r.stays).toEqual([]);
+    expect(r.source).toBe("estimate");
+    expect(r.note).toBeTruthy();
+  });
+
+  it("ctx.overpassOpts chega ao Overpass: prazo vencido não chega a consultar", async () => {
+    delete process.env.SERP_API_API_KEY;
+    const f = jsonFetch(osm);
+    const r = await findStays(q, { ...ctx(f as unknown as typeof fetch), overpassOpts: { deadline: Date.now() - 1 } });
+    expect(f).not.toHaveBeenCalled();
+    expect(r.source).toBe("estimate");
+  });
+
+  it("diz o motivo quando o Google falhou (reason)", async () => {
+    delete process.env.SERP_API_API_KEY;
+    const r = await findStays(q, ctx(jsonFetch(osm) as unknown as typeof fetch));
+    expect(r.reason).toBe("no-key");
+    const b = new SearchBudget(0);
+    const r2 = await findStays(q, { ...ctx(jsonFetch(osm) as unknown as typeof fetch), budget: b });
+    expect(r2.reason).toBe("no-key");
+    process.env.SERP_API_API_KEY = "segredo123";
+    const r3 = await findStays(q, { ...ctx(jsonFetch(osm) as unknown as typeof fetch), budget: b });
+    expect(r3.reason).toBe("budget");
+    const ok = await findStays(q, ctx(jsonFetch(fixture) as unknown as typeof fetch));
+    expect(ok.reason).toBeUndefined();
+  });
+
+  it("gera justificativa factual (why) para cada hotel com base no orçamento, café e bairro", async () => {
+    const data = {
+      properties: [
+        {
+          name: "Grand Alpino",
+          rate_per_night: { extracted_lowest: 130 },
+          overall_rating: 4.7,
+          reviews: 420,
+          amenities: ["Breakfast included", "Free parking"],
+        },
+      ],
+    };
+    const r = await findStays({ ...q, breakfast: "nice", area: "Centro", children: 1, childrenAges: [10] }, ctx(jsonFetch(data) as unknown as typeof fetch));
+    expect(r.stays[0].why).toContain("café da manhã incluso");
+    expect(r.stays[0].why).toContain("dentro da sua faixa de diária");
+    expect(r.stays[0].why).toContain("Centro");
+  });
+});

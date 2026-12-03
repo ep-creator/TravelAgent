@@ -1,0 +1,6 @@
+{
+  "directions": [
+    { "travel_mode": "Driving", "duration": 970, "formatted_duration": "16 min" },
+    { "travel_mode": "Transit", "duration": 3660, "formatted_duration": "1 hr 1" }
+  ]
+}

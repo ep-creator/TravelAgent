@@ -1,0 +1,43 @@
+/**
+ * Limite simples por chave (janela fixa, em memória). Protege a cota do Gemini e os serviços
+ * gratuitos (Overpass, Open-Meteo) de uso acidental em excesso. Num servidor com várias
+ * instâncias, trocar por um armazenamento compartilhado.
+ */
+
+export function createRateLimiter(o: { limit: number; windowMs: number; now?: () => number }) {
+  const now = o.now ?? Date.now;
+  const buckets = new Map<string, { start: number; count: number }>();
+
+  return {
+    check(key: string): { ok: true } | { ok: false; retryAfterS: number } {
+      const t = now();
+      let b = buckets.get(key);
+      if (!b || t - b.start > o.windowMs) {
+        b = { start: t, count: 0 };
+        buckets.set(key, b);
+        if (buckets.size > 10_000) {
+          for (const [k, v] of buckets) if (t - v.start > o.windowMs) buckets.delete(k);
+        }
+      }
+      if (b.count >= o.limit) return { ok: false, retryAfterS: Math.ceil((b.start + o.windowMs - t) / 1000) };
+      b.count++;
+      return { ok: true };
+    },
+  };
+}
+
+export function clientKey(req: Request) {
+  return req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+}
+
+export function tooManyRequests(retryAfterS: number) {
+  return Response.json(
+    { error: `Muitas solicitações seguidas. Tente de novo em ${retryAfterS} s.` },
+    { status: 429, headers: { "retry-after": String(retryAfterS) } },
+  );
+}
+
+// limites do app (por IP)
+export const chatLimiter = createRateLimiter({ limit: 30, windowMs: 60_000 });
+export const tripLimiter = createRateLimiter({ limit: 5, windowMs: 10 * 60_000 });
+export const swapLimiter = createRateLimiter({ limit: 20, windowMs: 10 * 60_000 });

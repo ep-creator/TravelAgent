@@ -1,0 +1,73 @@
+import type { UIMessage } from "ai";
+import { z } from "zod";
+import { chatModel, plannerModel } from "@/lib/agent/model";
+import { friendlyModelError } from "@/lib/agent/fallback";
+import { dropIncompleteToolCalls, userTextsOf } from "@/lib/chat/sanitize";
+import { runAgent } from "@/lib/agent/run";
+import { emptyProfile, TravelerProfileSchema } from "@/lib/profile";
+import { TripFrameSchema, type TripFrame } from "@/lib/frame/schema";
+import { chatLimiter, clientKey, tooManyRequests } from "@/lib/ratelimit";
+
+// proposeFrame tem prazo de 45 s; sobra para a conversa antes e depois
+export const maxDuration = 120;
+
+const MAX_MESSAGES = 40;
+const MAX_TEXT = 2000;
+
+const BodySchema = z.object({
+  messages: z.array(z.custom<UIMessage>((m) => typeof m === "object" && m !== null)).min(1),
+  profile: TravelerProfileSchema.optional(),
+  // validado à parte: um frame inválido (versão antiga do cliente) é descartado, sem derrubar a conversa
+  frame: z.unknown().optional(),
+});
+
+export async function POST(req: Request) {
+  if (!process.env.GOOGLE_GENERATIVE_AI_API_KEY) {
+    return Response.json(
+      { error: "Falta GOOGLE_GENERATIVE_AI_API_KEY no .env.local." },
+      { status: 500 },
+    );
+  }
+
+  const limit = chatLimiter.check(clientKey(req));
+  if (!limit.ok) return tooManyRequests(limit.retryAfterS);
+
+  const parsed = BodySchema.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) {
+    return Response.json({ error: "Requisição inválida." }, { status: 400 });
+  }
+
+  const messages = parsed.data.messages.slice(-MAX_MESSAGES);
+  const tooLong = messages.some((m) =>
+    m.parts?.some((p) => p.type === "text" && p.text.length > MAX_TEXT),
+  );
+  if (tooLong) {
+    return Response.json({ error: "Mensagem longa demais." }, { status: 413 });
+  }
+
+  let frame: TripFrame | undefined;
+  if (parsed.data.frame !== undefined) {
+    const f = TripFrameSchema.safeParse(parsed.data.frame);
+    if (f.success) frame = f.data;
+    else console.warn("[api/chat] frame inválido descartado");
+  }
+
+  const result = await runAgent({
+    model: chatModel(),
+    planner: plannerModel(),
+    messages: dropIncompleteToolCalls(messages),
+    profile: parsed.data.profile ?? emptyProfile(),
+    frame,
+    // as falas saem das mensagens, sem depender do cliente
+    userTexts: userTextsOf(messages),
+    // Parar no cliente fecha o pedido: o modelo, a planejadora e as buscas param
+    signal: req.signal,
+  });
+
+  return result.toUIMessageStreamResponse({
+    onError: (error) => {
+      console.error("[api/chat]", error);
+      return friendlyModelError(error);
+    },
+  });
+}

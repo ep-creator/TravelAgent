@@ -1,0 +1,384 @@
+"use client";
+
+import { useChat } from "@ai-sdk/react";
+import { DefaultChatTransport } from "ai";
+import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { stashHandoff } from "@/lib/chat/handoff";
+import { toolNote } from "@/lib/chat/notes";
+import { readiness } from "@/lib/chat/readiness";
+import { clearChatSession, loadChatSession, saveChatSession } from "@/lib/chat/session";
+import type { MapPoint } from "@/lib/map/points";
+import { focusOf } from "@/lib/map/focus";
+import { useMapMode } from "@/lib/map/view";
+import { activeFrameCard, isFraming, latestFrame, latestProfile, type AgentUIMessage } from "@/lib/frame/client";
+import { frameMapView, type FramePeek } from "@/lib/frame/map";
+import { emptyProfile, missingForItinerary, REQUIRED_FOR_ITINERARY } from "@/lib/profile";
+import type { Place } from "@/lib/tools/places";
+import { FrameCard } from "./frame/FrameCard";
+import { UsageFooter } from "./frame/UsageFooter";
+import { Markdown } from "./Markdown";
+import { ProfileCard } from "./ProfileCard";
+import { placeParts } from "@/lib/profile-rows";
+import { RouteDots } from "./RouteDots";
+import { SiteHeader } from "./SiteHeader";
+
+/** Erros do servidor chegam como texto ou como JSON {"error": "..."}; mostra só a frase. */
+function friendlyError(message: string): string {
+  try {
+    const parsed = JSON.parse(message) as { error?: unknown };
+    if (typeof parsed.error === "string") return parsed.error;
+  } catch {}
+  return message || "Não consegui responder agora.";
+}
+
+/** Os lugares da busca mais recente, para virar pinos no mapa. */
+function latestPlaces(messages: AgentUIMessage[]): Place[] {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const parts = messages[i].parts;
+    for (let j = parts.length - 1; j >= 0; j--) {
+      const part = parts[j];
+      if (part.type === "tool-searchPlaces" && part.state === "output-available" && part.output.ok) return part.output.places.slice(0, 8);
+    }
+  }
+  return [];
+}
+
+const NOTE_TOOLS = new Set(["tool-geocode", "tool-getClimate", "tool-searchPlaces", "tool-suggestDestinations"]);
+
+const MAP_SLOT = "chat-map chat-map-mobile";
+const NOTEBOOK_PAD = 380;
+// cartões recolhidos (versões anteriores) não mexem no mapa
+const noPeek = () => {};
+
+export function Concierge({ initialQuery }: { initialQuery: string }) {
+  const router = useRouter();
+  const transport = useMemo(() => new DefaultChatTransport<AgentUIMessage>({ api: "/api/chat" }), []);
+  const { messages, setMessages, sendMessage, status, error, regenerate, stop } = useChat<AgentUIMessage>({ transport });
+
+  // O perfil vive no cliente e vai junto em cada requisição (ainda sem banco).
+  const profile = useMemo(() => latestProfile(messages), [messages]);
+  // o esqueleto também vive no cliente: o cartão ativo mostra este (já com a aprovação, se houver)
+  const frame = useMemo(() => latestFrame(messages), [messages]);
+  const activeCard = useMemo(() => activeFrameCard(messages), [messages]);
+  const places = useMemo(() => latestPlaces(messages), [messages]);
+  const points: MapPoint[] = places.map((p, i) => ({ id: p.id, name: p.name, latitude: p.latitude, longitude: p.longitude, label: String(i + 1) }));
+  const [activeId, setActiveId] = useState<string>();
+  // o ponto espiado vale só para o cartão em que o mouse estava: um esqueleto novo o descarta
+  const [peeked, setPeeked] = useState<{ card: string; point: FramePeek } | null>(null);
+  const peek = peeked && peeked.card === activeCard ? peeked.point : undefined;
+  const onPeek = (point: FramePeek | null) => setPeeked(point && activeCard ? { card: activeCard, point } : null);
+
+  // O mapa global ocupa o painel; com destino, mergulha até ele; com lugares, mostra os pinos.
+  // Com esqueleto, mostra as bases numeradas e a rota entre elas (e espia o bairro/hotel do cartão).
+  useMapMode(
+    frame
+      ? { ...frameMapView(frame, MAP_SLOT, peek), padRight: NOTEBOOK_PAD }
+      : {
+          mode: "panel",
+          slot: MAP_SLOT,
+          padRight: NOTEBOOK_PAD,
+          focus: profile.destination ? focusOf(profile.destination) : undefined,
+          points,
+          activeId,
+        },
+  );
+
+  // Primeira mensagem vinda da tela inicial; caso contrário, retoma a conversa salva na aba.
+  const sentInitial = useRef(false);
+  const restored = useRef(false);
+  useEffect(() => {
+    if (!initialQuery || sentInitial.current) return;
+    const t = setTimeout(() => {
+      sentInitial.current = true;
+      clearChatSession();
+      sendMessage({ text: initialQuery }, { body: { profile: emptyProfile() } });
+      window.history.replaceState(null, "", "/chat"); // um F5 não reenvia
+    }, 0);
+    return () => clearTimeout(t);
+  }, [initialQuery, sendMessage]);
+
+  useEffect(() => {
+    if (initialQuery || restored.current) return;
+    const t = setTimeout(() => {
+      restored.current = true;
+      const saved = loadChatSession();
+      if (saved.length > 0) setMessages(saved);
+    }, 0);
+    return () => clearTimeout(t);
+  }, [initialQuery, setMessages]);
+
+  useEffect(() => {
+    if (status === "ready" && messages.length > 0) saveChatSession(messages);
+  }, [status, messages]);
+
+  const [input, setInput] = useState("");
+  const [confirmReset, setConfirmReset] = useState(false);
+  const confirmTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(confirmTimer.current), []);
+
+  const busy = status === "submitted" || status === "streaming";
+  const nearBottomRef = useRef(true);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const onChatScroll = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    nearBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+  };
+
+  const send = (text: string) => {
+    const t = text.trim();
+    if (!t || busy) return;
+    nearBottomRef.current = true;
+    setConfirmReset(false);
+    sendMessage({ text: t }, { body: { profile, frame: frame ?? undefined } });
+    setInput("");
+  };
+
+  const resetChat = () => {
+    if (frame && !confirmReset) {
+      setConfirmReset(true);
+      clearTimeout(confirmTimer.current);
+      confirmTimer.current = setTimeout(() => setConfirmReset(false), 4000);
+      return;
+    }
+    clearTimeout(confirmTimer.current);
+    clearChatSession();
+    setMessages([]);
+    setActiveId(undefined);
+    setPeeked(null);
+    setConfirmReset(false);
+  };
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el || !nearBottomRef.current) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el.scrollTo({ top: el.scrollHeight, behavior: reduce ? "auto" : "smooth" });
+  }, [messages, status]);
+
+  const ready = readiness(profile);
+  const totalReq = REQUIRED_FOR_ITINERARY.length;
+  const doneReq = totalReq - missingForItinerary(profile).length;
+  const buildTrip = () => {
+    const userTexts = messages
+      .filter((m) => m.role === "user")
+      .flatMap((m) => m.parts.flatMap((part) => (part.type === "text" ? [part.text] : [])));
+    stashHandoff({ profile, userTexts, frame: frame ?? undefined });
+    router.push("/trip/new");
+  };
+  const canBuild = ready.ready && frame?.status === "approved";
+  const readyText = !ready.ready || !frame ? ready.text : canBuild ? "Esqueleto aprovado. Já dá para montar o roteiro." : "Esqueleto em rascunho: aprove para montar o roteiro.";
+  const framing = isFraming(messages);
+  const waitingFirst = !!initialQuery && messages.length === 0 && !error;
+
+  return (
+    <div className="flex h-dvh flex-col">
+      <div className="pointer-events-auto">
+        <SiteHeader compact>
+          {messages.length > 0 && !busy && (
+            <button
+              type="button"
+              onClick={resetChat}
+              className={`btn-press min-h-11 rounded-full border px-4 text-sm ${
+                confirmReset ? "border-warn text-warn" : "border-line-strong text-ink-2 hover:border-ink hover:text-ink"
+              }`}
+            >
+              {confirmReset ? "Confirmar?" : "Nova conversa"}
+            </button>
+          )}
+        </SiteHeader>
+      </div>
+
+      {/* no celular o mapa fica numa faixa no topo */}
+      <div className="relative h-[34vh] flex-none lg:hidden">
+        <div id="chat-map-mobile" aria-hidden="true" className="absolute inset-0" />
+      </div>
+
+      <div className="flex min-h-0 flex-1">
+        <section id="main-content" className="pointer-events-auto flex min-h-0 w-full min-w-0 flex-col bg-bg lg:w-[600px] lg:flex-none lg:border-r lg:border-line">
+          <div className="px-8 pb-4 pt-7">
+            <h1 className="font-serif text-[44px] leading-[0.95] tracking-tight">
+              {profile.destination ? profile.destination.name : profile.destinationIdea ? "Procurando o lugar certo" : "Nova viagem"}
+            </h1>
+            {profile.destination && placeParts(profile.destination).length > 1 && (
+              <p className="mt-1.5 text-sm text-muted">{placeParts(profile.destination).slice(1).join(", ")}</p>
+            )}
+            {/* no celular o caderno fica recolhido aqui, em vez de flutuar sobre o mapa */}
+            <details className="mt-4 lg:hidden">
+              <summary className="min-h-11 cursor-pointer py-2 text-sm text-ink-2">Ver o caderno da viagem</summary>
+              <div className="mt-2">
+                <ProfileCard profile={profile} frame={frame} />
+              </div>
+            </details>
+          </div>
+
+          <div ref={scrollRef} onScroll={onChatScroll} className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-8 py-4">
+            {messages.length === 0 && !busy && !initialQuery && (
+              <p className="font-serif text-[21px] leading-[1.45] text-ink-2">
+                Me conte para onde quer ir, ou o que está com vontade de viver. Pode escrever do seu jeito.
+              </p>
+            )}
+
+            <div aria-live="polite" className="flex flex-col gap-6">
+              {messages.map((m, mi) =>
+                m.role === "user" ? (
+                  <div key={m.id} className="msg-in max-w-[82%] self-end whitespace-pre-wrap rounded-[18px] rounded-br-md bg-soft px-[18px] py-3 text-[16px] leading-relaxed">
+                    {m.parts.map((p, i) => (p.type === "text" ? <span key={i}>{p.text}</span> : null))}
+                  </div>
+                ) : (
+                  <div key={m.id} className="msg-in flex max-w-[96%] flex-col gap-3">
+                    {m.parts.map((p, i) => {
+                      if (p.type === "text") {
+                        return p.text ? (
+                          <div key={i} className="font-serif text-[21px] leading-[1.45] text-ink">
+                            <Markdown text={p.text} />
+                          </div>
+                        ) : null;
+                      }
+                      if (NOTE_TOOLS.has(p.type) && "state" in p && p.state === "output-available") {
+                        const note = toolNote(p.type.slice(5), p.output);
+                        if (!note) return null;
+                        return (
+                          <p key={i} className="note flex items-start gap-2 text-[13px] leading-snug text-muted">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="mt-px flex-none" aria-hidden="true">
+                              <path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z" />
+                              <circle cx="12" cy="9.5" r="2.4" />
+                            </svg>
+                            <span>{note}</span>
+                          </p>
+                        );
+                      }
+                      if ((p.type === "tool-proposeFrame" || p.type === "tool-adjustFrame") && p.state === "output-available" && p.output.ok) {
+                        const active = p.toolCallId === activeCard;
+                        return (
+                          <div key={i} className="msg-in">
+                            <FrameCard frame={active && frame ? frame : p.output.frame} profile={profile} active={active} onSend={send} onPeek={active ? onPeek : noPeek} />
+                          </div>
+                        );
+                      }
+                      if (p.type === "tool-suggestReplies" && p.state === "output-available" && p.output.options.length > 0 && mi === messages.length - 1 && !busy) {
+                        return (
+                          <div key={i} className="chips-in flex flex-wrap gap-2 pt-1 text-[15px]">
+                            {p.output.options.map((o) => (
+                              <button
+                                key={o}
+                                type="button"
+                                onClick={() => send(o)}
+                                className="btn-press min-h-11 rounded-full border border-line-strong px-4 hover:border-ink hover:bg-soft"
+                              >
+                                {o}
+                              </button>
+                            ))}
+                          </div>
+                        );
+                      }
+                      return null;
+                    })}
+                  </div>
+                ),
+              )}
+            </div>
+
+            {/* com esqueleto o mapa mostra as bases, não estes lugares */}
+            {places.length > 0 && !busy && !frame && (
+              <ol className="flex flex-col gap-0.5 border-l border-line pl-4 text-sm" aria-label="Lugares marcados no mapa">
+                {places.map((p, i) => (
+                  <li key={p.id}>
+                    <button
+                      type="button"
+                      onMouseEnter={() => setActiveId(p.id)}
+                      onMouseLeave={() => setActiveId(undefined)}
+                      onFocus={() => setActiveId(p.id)}
+                      onBlur={() => setActiveId(undefined)}
+                      className="flex min-h-9 items-baseline gap-2.5 text-left text-ink-2 hover:text-ink"
+                    >
+                      <span className="w-4 text-right text-xs text-muted">{i + 1}</span>
+                      <span>{p.name}</span>
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            )}
+
+            {framing && busy ? <RouteDots label="Montando o esqueleto" /> : (status === "submitted" || waitingFirst) && <RouteDots label="A agente está pensando" />}
+            {error && (
+              <div role="alert" className="rounded-2xl border border-line-strong bg-surface p-4 text-sm">
+                <p>{friendlyError(error.message)}</p>
+                <button type="button" onClick={() => regenerate({ body: { profile, frame: frame ?? undefined } })} className="mt-2 font-semibold underline underline-offset-4">
+                  Tentar de novo
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div className="flex-none px-8 pb-6 pt-3">
+            <div className={`mb-3 rounded-2xl px-4 py-2.5 text-sm transition-colors duration-300 ${canBuild ? "ready-in bg-soft" : ""}`}>
+              <div className="flex min-h-9 items-center justify-between gap-4">
+                <p className={ready.ready ? "text-ink" : "text-muted"} aria-live="polite">
+                  {readyText}
+                </p>
+                {canBuild ? (
+                  <button type="button" onClick={buildTrip} className="btn-press btn-lift min-h-11 flex-none rounded-full bg-accent px-5 font-semibold text-bg">
+                    Montar roteiro
+                  </button>
+                ) : (
+                  <span className="flex-none text-xs tabular-nums text-muted" aria-label={`${doneReq} de ${totalReq} informações obrigatórias`}>
+                    {doneReq}/{totalReq}
+                  </span>
+                )}
+              </div>
+              {!ready.ready && (
+                <div className="mt-2 h-[2px] w-full overflow-hidden rounded-full bg-line" aria-hidden="true">
+                  <div
+                    className="h-full w-full origin-left bg-accent transition-transform duration-300"
+                    style={{ transform: `scaleX(${doneReq / totalReq})` }}
+                  />
+                </div>
+              )}
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                send(input);
+              }}
+              className="flex items-center gap-2 rounded-full border border-line-strong bg-surface p-1.5 pl-5 focus-within:border-ink focus-within:ring-2 focus-within:ring-accent/30"
+            >
+              <label htmlFor="msg" className="sr-only">
+                Sua resposta
+              </label>
+              <input
+                id="msg"
+                name="message"
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                maxLength={2000}
+                autoComplete="off"
+                placeholder="Responda do seu jeito…"
+                className="min-w-0 flex-1 bg-transparent py-2.5 text-ink outline-none placeholder:text-muted"
+              />
+              {busy ? (
+                <button type="button" onClick={() => stop()} className="btn-press min-h-11 rounded-full border border-line-strong px-5 font-semibold hover:bg-soft">
+                  Parar
+                </button>
+              ) : (
+                <button type="submit" className="btn-press btn-lift min-h-11 rounded-full bg-ink px-5 font-semibold text-bg">
+                  Enviar
+                </button>
+              )}
+            </form>
+            <UsageFooter status={status} />
+          </div>
+        </section>
+
+        {/* o mapa (MapStage) fica por trás desta área; só o caderno recebe cliques */}
+        <aside className="pointer-events-none relative hidden min-w-0 flex-1 lg:block">
+          <div id="chat-map" aria-hidden="true" className="absolute inset-0" />
+          <div className="notebook-in pointer-events-auto absolute right-6 top-6 max-h-[calc(100%-3rem)] w-[330px] overflow-y-auto rounded-2xl">
+            <ProfileCard profile={profile} frame={frame} />
+          </div>
+        </aside>
+      </div>
+    </div>
+  );
+}

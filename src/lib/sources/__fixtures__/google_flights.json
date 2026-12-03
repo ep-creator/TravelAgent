@@ -1,0 +1,21 @@
+{
+  "search_metadata": { "google_flights_url": "https://www.google.com/travel/flights?hl=pt-BR" },
+  "search_parameters": { "engine": "google_flights", "departure_id": "REC", "arrival_id": "NRT", "outbound_date": "2027-04-10", "return_date": "2027-04-23", "type": 1, "currency": "BRL" },
+  "best_flights": [
+    {
+      "flights": [{ "airline": "ANA", "flight_number": "NH 962" }, { "airline": "LATAM", "flight_number": "LA 8084" }],
+      "layovers": [{ "duration": 90, "name": "Aeroporto Internacional de Guarulhos", "id": "GRU" }],
+      "total_duration": 1309,
+      "price": 12400
+    }
+  ],
+  "other_flights": [
+    {
+      "flights": [{ "airline": "Qatar Airways" }],
+      "layovers": [{ "duration": 120, "name": "Hamad", "id": "DOH" }, { "duration": 80, "name": "Dubai", "id": "DXB" }],
+      "total_duration": 1750,
+      "price": 9800
+    }
+  ],
+  "price_insights": { "lowest_price": 9800, "price_level": "high", "typical_price_range": [7000, 9500] }
+}

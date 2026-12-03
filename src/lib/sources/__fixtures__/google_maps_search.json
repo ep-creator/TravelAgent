@@ -1,0 +1,121 @@
+{
+  "search_metadata": { "status": "Success", "engine": "google_maps" },
+  "search_parameters": { "engine": "google_maps", "type": "search", "q": "atrações turísticas", "ll": "@40.7455,-73.9857,13z", "hl": "pt-BR", "gl": "br" },
+  "local_results": [
+    {
+      "position": 1,
+      "title": "Joe's Pizza Broadway",
+      "place_id": "ChIJifIePKtZwokRVZ-UdRGkZzs",
+      "gps_coordinates": { "latitude": 40.754679499999995, "longitude": -73.9870291 },
+      "rating": 4.5,
+      "reviews": 17266,
+      "price": "$",
+      "type": "Pizza restaurant",
+      "types": ["Pizza restaurant", "Pizza delivery", "Restaurant"],
+      "address": "1435 Broadway, New York, NY 10018"
+    },
+    {
+      "position": 2,
+      "title": "Empire State Building",
+      "place_id": "ChIJaXQRs6lZwokRY6EFpJnhNNE",
+      "gps_coordinates": { "latitude": 40.7484405, "longitude": -73.9856644 },
+      "rating": 4.7,
+      "reviews": 120500,
+      "type": "Tourist attraction",
+      "types": ["Tourist attraction", "Observation deck"],
+      "address": "20 W 34th St., New York, NY 10001"
+    },
+    {
+      "position": 3,
+      "title": "Little Italy Pizza",
+      "place_id": "ChIJj5R4TqhZwokRuxkrhtALBKk",
+      "gps_coordinates": { "latitude": 40.747606999999995, "longitude": -73.9848854 },
+      "rating": 4.2,
+      "reviews": 3634,
+      "price": "$",
+      "type": "Pizza restaurant",
+      "types": ["Pizza restaurant", "Italian restaurant", "Takeout Restaurant", "Pizza delivery"],
+      "address": "2 E 33rd St, New York, NY 10016"
+    },
+    {
+      "position": 4,
+      "title": "Bryant Park",
+      "place_id": "ChIJvbRGl6ZZwokRvVBCzFH3Ayk",
+      "gps_coordinates": { "latitude": 40.7536, "longitude": -73.9832 },
+      "rating": 4.7,
+      "reviews": 62300,
+      "type": "Park",
+      "types": ["Park", "Tourist attraction"],
+      "address": "New York, NY 10018"
+    },
+    {
+      "position": 5,
+      "title": "The Morgan Library & Museum",
+      "place_id": "ChIJ3b1gqqJZwokRtJ3KXgmQdHc",
+      "gps_coordinates": { "latitude": 40.7493, "longitude": -73.9815 },
+      "rating": 4.7,
+      "reviews": 6900,
+      "type": "Museum",
+      "types": ["Museum", "Library"],
+      "address": "225 Madison Ave, New York, NY 10016"
+    },
+    {
+      "position": 6,
+      "title": "Angelo's Pizza",
+      "place_id": "ChIJCTvSdPhYwokR5PDoOE7VuCc",
+      "gps_coordinates": { "latitude": 40.7638118, "longitude": -73.98294469999999 },
+      "rating": 4.2,
+      "reviews": 2036,
+      "price": "$$",
+      "type": "Pizza restaurant",
+      "types": ["Pizza restaurant", "Italian restaurant"],
+      "address": "1697 Broadway, New York, NY 10019"
+    },
+    {
+      "position": 7,
+      "title": "Hotel Pennsylvania",
+      "place_id": "ChIJ8Wq1xqVZwokRkpD0RkPqBhE",
+      "gps_coordinates": { "latitude": 40.7497, "longitude": -73.9910 },
+      "rating": 3.6,
+      "reviews": 45000,
+      "price": "$$",
+      "type": "Hotel",
+      "types": ["Hotel", "Lodging"],
+      "address": "401 7th Ave, New York, NY 10001"
+    },
+    {
+      "position": 8,
+      "title": "Stumptown Coffee Roasters",
+      "place_id": "ChIJ2wGkq6lZwokRLmQbVn0bQzA",
+      "gps_coordinates": { "latitude": 40.7461, "longitude": -73.9886 },
+      "rating": 4.4,
+      "reviews": 3100,
+      "price": "$$",
+      "type": "Coffee shop",
+      "types": ["Coffee shop", "Cafe"],
+      "address": "18 W 29th St, New York, NY 10001"
+    },
+    {
+      "position": 9,
+      "title": "Top of the Rock",
+      "place_id": "ChIJ6TOnMblZwokR0hP3aXqQmDo",
+      "gps_coordinates": { "latitude": 40.7593, "longitude": -73.9794 },
+      "rating": 4.7,
+      "reviews": 51000,
+      "type": "Scenic viewpoint",
+      "types": ["Scenic viewpoint", "Tourist attraction"],
+      "address": "30 Rockefeller Plaza, New York, NY 10112"
+    },
+    {
+      "position": 10,
+      "title": "Macy's Herald Square",
+      "place_id": "ChIJkQp0qq1ZwokR8mV3dR1uHsA",
+      "gps_coordinates": { "latitude": 40.7508, "longitude": -73.9892 },
+      "rating": 4.4,
+      "reviews": 90000,
+      "type": "Department store",
+      "types": ["Department store", "Shopping mall"],
+      "address": "151 W 34th St, New York, NY 10001"
+    }
+  ]
+}

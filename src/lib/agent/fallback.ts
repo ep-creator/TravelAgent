@@ -1,0 +1,79 @@
+import { RetryError } from "ai";
+import type { LanguageModelV4, LanguageModelV4CallOptions } from "@ai-sdk/provider";
+
+/**
+ * Encadeia modelos: se o primeiro recusar a chamada por sobrecarga/limite (429, 5xx, rede),
+ * tenta o próximo na hora, sem esperar. Evita o "Failed after 3 attempts" lento quando o
+ * Gemini está com "high demand".
+ *
+ * Só troca de modelo ANTES do streaming começar (doStream lança antes de devolver o stream);
+ * um erro no meio da resposta não é repetido para não duplicar texto.
+ */
+
+export function isOverloadError(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const e = error as { statusCode?: number; isRetryable?: boolean; name?: string; message?: string };
+  if (typeof e.statusCode === "number") return e.statusCode === 408 || e.statusCode === 429 || e.statusCode >= 500;
+  if (e.isRetryable) return true;
+  return /high demand|overloaded|unavailable|rate limit|quota|timeout|fetch failed|ECONNRESET/i.test(e.message ?? "");
+}
+
+/** O AI SDK embrulha o erro final em RetryError; devolve o erro real da última tentativa. */
+function unwrapRetry(error: unknown): unknown {
+  return RetryError.isInstance(error) ? error.lastError : error;
+}
+
+/** Segundos de espera que o Google pede num 429 (retryDelay), ou null se não vier. */
+export function retryAfterSeconds(error: unknown): number | null {
+  error = unwrapRetry(error);
+  if (!error || typeof error !== "object") return null;
+  const e = error as { responseBody?: unknown; message?: unknown };
+  for (const text of [e.responseBody, e.message]) {
+    if (typeof text !== "string") continue;
+    const m = text.match(/retryDelay"\s*:\s*"(\d+)s/);
+    if (m) return Number(m[1]);
+  }
+  return null;
+}
+
+/** Mensagem em português para o usuário, a partir de um erro do modelo. */
+export function friendlyModelError(error: unknown): string {
+  error = unwrapRetry(error);
+  if ((error as { statusCode?: number } | null)?.statusCode === 429) {
+    const s = retryAfterSeconds(error);
+    return `Chegamos ao limite gratuito do Gemini por minuto. Tente de novo em ${s ? `uns ${s} segundos` : "um minuto"}.`;
+  }
+  if (isOverloadError(error)) {
+    return "Os modelos do Gemini estão sobrecarregados agora. Espere alguns segundos e tente de novo.";
+  }
+  return "A agente teve um problema para responder. Tente de novo.";
+}
+
+export function withFallback(models: LanguageModelV4[], onFallback?: (from: string, to: string, error: unknown) => void): LanguageModelV4 {
+  if (models.length === 0) throw new Error("withFallback: lista de modelos vazia");
+  const [first] = models;
+
+  async function attempt<T>(call: (m: LanguageModelV4) => PromiseLike<T>): Promise<T> {
+    let lastError: unknown;
+    for (let i = 0; i < models.length; i++) {
+      try {
+        return await call(models[i]);
+      } catch (error) {
+        lastError = error;
+        const next = models[i + 1];
+        if (!next || !isOverloadError(error)) throw error;
+        onFallback?.(models[i].modelId, next.modelId, error);
+      }
+    }
+    throw lastError;
+  }
+
+  return {
+    specificationVersion: "v4",
+    provider: first.provider,
+    modelId: models.map((m) => m.modelId).join(" → "),
+    supportedUrls: first.supportedUrls,
+    doGenerate: (options: LanguageModelV4CallOptions) => attempt((m) => m.doGenerate(options)),
+    doStream: (options: LanguageModelV4CallOptions) => attempt((m) => m.doStream(options)),
+  };
+}
