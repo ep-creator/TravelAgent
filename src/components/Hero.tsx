@@ -18,28 +18,90 @@ const SUGGESTIONS: { text: string; peek?: MapFocus }[] = [
 const HEADLINE = "Where to?";
 const LEAVE_MS = 260;
 
-export function Hero() {
+export function Hero({ initialTrips }: { initialTrips?: TripSummary[] }) {
   const router = useRouter();
   const [leaving, setLeaving] = useState(false);
   const [query, setQuery] = useState("");
-  const [savedTrips, setSavedTrips] = useState<TripSummary[]>([]);
+  const [savedTrips, setSavedTrips] = useState<TripSummary[]>(initialTrips ?? []);
+  const [showAllTrips, setShowAllTrips] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingTitle, setEditingTitle] = useState("");
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
   const leaveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   useEffect(() => {
     setMapView({ mode: "horizon" });
     router.prefetch("/chat");
     let active = true;
-    fetch("/api/trips")
-      .then((r) => (r.ok ? (r.json() as Promise<{ trips?: TripSummary[] }>) : null))
-      .then((data) => {
-        if (active && Array.isArray(data?.trips)) setSavedTrips(data.trips);
-      })
-      .catch(() => {});
+    if (initialTrips === undefined) {
+      fetch("/api/trips")
+        .then((r) => (r.ok ? (r.json() as Promise<{ trips?: TripSummary[] }>) : null))
+        .then((data) => {
+          if (active && Array.isArray(data?.trips)) setSavedTrips(data.trips);
+        })
+        .catch(() => {});
+    }
     return () => {
       active = false;
       clearTimeout(leaveTimer.current);
     };
-  }, [router]);
+  }, [router, initialTrips]);
+
+  const renameSavedTrip = async (id: string) => {
+    const clean = editingTitle.trim();
+    if (!clean || busyId) return;
+    setBusyId(id);
+    try {
+      const res = await fetch(`/api/trips/${id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ kind: "renameTrip", title: clean }),
+      });
+      if (res.ok) {
+        setSavedTrips((prev) => prev.map((t) => (t.id === id ? { ...t, destination: clean } : t)));
+        setEditingId(null);
+      }
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const duplicateSavedTrip = async (id: string) => {
+    if (busyId) return;
+    setBusyId(id);
+    setConfirmDeleteId(null);
+    try {
+      const res = await fetch(`/api/trips/${id}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: "duplicate" }),
+      });
+      if (res.ok) {
+        const listRes = await fetch("/api/trips");
+        if (listRes.ok) {
+          const data = (await listRes.json()) as { trips?: TripSummary[] };
+          if (Array.isArray(data.trips)) setSavedTrips(data.trips);
+        }
+      }
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const deleteSavedTrip = async (id: string) => {
+    if (busyId) return;
+    setBusyId(id);
+    try {
+      const res = await fetch(`/api/trips/${id}`, { method: "DELETE" });
+      if (res.ok) {
+        setSavedTrips((prev) => prev.filter((t) => t.id !== id));
+        setConfirmDeleteId(null);
+      }
+    } finally {
+      setBusyId(null);
+    }
+  };
 
   const peek = (p?: MapFocus) => !leaving && setMapView(p ? { mode: "horizon", peek: p } : { mode: "horizon" });
 
@@ -56,9 +118,9 @@ export function Hero() {
     <main
       id="main-content"
       data-leaving={leaving || undefined}
-      className="hero pointer-events-auto relative z-10 mx-auto w-full max-w-[880px] px-5 pt-[10vh] text-center"
+      className="hero pointer-events-auto relative z-10 mx-auto w-full max-w-[880px] px-4 pb-[max(2rem,env(safe-area-inset-bottom))] pt-[5vh] text-center sm:px-5 sm:pt-[10vh]"
     >
-      <h1 aria-label={HEADLINE} className="font-serif text-[clamp(72px,13vw,168px)] leading-[0.9] tracking-[-0.02em]">
+      <h1 aria-label={HEADLINE} className="font-serif text-[clamp(52px,15vw,168px)] leading-[0.9] tracking-[-0.02em]">
         {HEADLINE.split("").map((ch, i) => (
           <span key={i} aria-hidden="true" className="hero-letter" style={{ "--i": i } as React.CSSProperties}>
             {ch === " " ? " " : ch}
@@ -67,7 +129,7 @@ export function Hero() {
       </h1>
 
       <div className="hero-after">
-        <p className="mx-auto mt-6 max-w-[34ch] text-pretty text-[19px] leading-relaxed text-ink-2">
+        <p className="mx-auto mt-5 max-w-[34ch] text-pretty text-[17px] leading-relaxed text-ink-2 sm:mt-6 sm:text-[19px]">
           Diga um lugar ou só o que você quer sentir na viagem. O resto a gente descobre conversando.
         </p>
 
@@ -76,7 +138,7 @@ export function Hero() {
             e.preventDefault();
             go(query);
           }}
-          className="mx-auto mt-9 flex max-w-[620px] items-center gap-2 rounded-full border border-line-strong bg-surface p-1.5 pl-6 shadow-[0_1px_0_var(--line)] focus-within:border-ink focus-within:ring-2 focus-within:ring-accent/30"
+          className="mx-auto mt-7 flex max-w-[620px] items-center gap-2 rounded-full border border-line-strong bg-surface p-1.5 pl-4 shadow-[0_1px_0_var(--line)] focus-within:border-ink focus-within:ring-2 focus-within:ring-accent/30 sm:mt-9 sm:pl-6"
         >
           <label htmlFor="q" className="sr-only">
             Para onde você quer ir?
@@ -90,9 +152,9 @@ export function Hero() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Lisboa, Japão em abril, praia sem muvuca…"
-            className="min-w-0 flex-1 bg-transparent py-3 text-[17px] text-ink focus:outline-none placeholder:text-muted"
+            className="min-w-0 flex-1 bg-transparent py-3 text-base text-ink focus:outline-none placeholder:text-muted sm:text-[17px]"
           />
-          <button type="submit" disabled={leaving} className="btn-press btn-lift min-h-12 rounded-full bg-ink px-6 font-semibold text-bg disabled:opacity-60">
+          <button type="submit" disabled={leaving} className="btn-press btn-lift min-h-12 flex-none rounded-full bg-ink px-5 font-semibold text-bg disabled:opacity-60 sm:px-6">
             Começar
           </button>
         </form>
@@ -117,34 +179,150 @@ export function Hero() {
 
         {savedTrips.length > 0 && (
           <section aria-label="Suas viagens" className="mx-auto mt-10 max-w-[680px] text-left">
-            <h2 className="mb-3 text-xs font-semibold uppercase tracking-[0.14em] text-muted">Suas viagens</h2>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {savedTrips.slice(0, 4).map((t) => (
-                <Link
-                  key={t.id}
-                  href={`/trip/${t.id}`}
-                  className="btn-press group flex items-center gap-3.5 rounded-2xl border border-line-strong bg-surface p-3 shadow-sm transition-colors hover:border-ink hover:bg-soft"
+            <div className="mb-3 flex items-center justify-between gap-4">
+              <h2 className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">Suas viagens</h2>
+              {savedTrips.length > 4 && (
+                <button
+                  type="button"
+                  onClick={() => setShowAllTrips((v) => !v)}
+                  className="text-xs font-medium text-ink-2 underline underline-offset-4 hover:text-ink"
                 >
-                  <div className="flex h-16 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-soft text-muted">
-                    {t.coverImage ? (
-                      <PlacePhoto src={t.coverImage} alt="" className="h-full w-full object-cover" />
+                  {showAllTrips ? "Ver menos" : `Ver todas (${savedTrips.length})`}
+                </button>
+              )}
+            </div>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {(showAllTrips ? savedTrips : savedTrips.slice(0, 4)).map((t) => {
+                const isEditing = editingId === t.id;
+                const isConfirming = confirmDeleteId === t.id;
+                const isBusy = busyId === t.id;
+                return (
+                  <article
+                    key={t.id}
+                    className="cv-auto flex flex-col justify-between rounded-2xl border border-line-strong bg-surface p-3 shadow-sm transition-colors hover:border-ink"
+                  >
+                    {isEditing ? (
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          void renameSavedTrip(t.id);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Escape") setEditingId(null);
+                        }}
+                        className="flex flex-col gap-2"
+                      >
+                        <label htmlFor={`rename-trip-${t.id}`} className="sr-only">
+                          Novo nome da viagem
+                        </label>
+                        <input
+                          id={`rename-trip-${t.id}`}
+                          value={editingTitle}
+                          onChange={(e) => setEditingTitle(e.target.value)}
+                          maxLength={80}
+                          required
+                          autoFocus
+                          className="w-full rounded-xl border border-line-strong bg-bg px-3 py-2 text-base font-medium text-ink focus:border-ink focus:outline-none focus:ring-2 focus:ring-accent/30 sm:py-1.5 sm:text-sm"
+                        />
+                        <div className="flex items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setEditingId(null)}
+                            className="btn-press min-h-9 rounded-full border border-line-strong px-3 text-xs text-ink-2 hover:bg-soft"
+                          >
+                            Cancelar
+                          </button>
+                          <button
+                            type="submit"
+                            disabled={isBusy || !editingTitle.trim()}
+                            className="btn-press min-h-9 rounded-full bg-ink px-3.5 text-xs font-semibold text-bg disabled:opacity-50"
+                          >
+                            Salvar
+                          </button>
+                        </div>
+                      </form>
                     ) : (
-                      <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.75">
-                        <path d="M12 21s-6-5.33-6-10a6 6 0 1 1 12 0c0 4.67-6 10-6 10Z" />
-                        <circle cx="12" cy="11" r="2.2" />
-                      </svg>
+                      <Link href={`/trip/${t.id}`} className="group flex items-center gap-3.5">
+                        <div className="flex h-16 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-soft text-muted">
+                          {t.coverImage ? (
+                            <PlacePhoto src={t.coverImage} alt="" className="h-full w-full object-cover" />
+                          ) : (
+                            <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.75">
+                              <path d="M12 21s-6-5.33-6-10a6 6 0 1 1 12 0c0 4.67-6 10-6 10Z" />
+                              <circle cx="12" cy="11" r="2.2" />
+                            </svg>
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate font-semibold text-[15px] text-ink group-hover:text-accent">{t.destination}</p>
+                          <p className="mt-0.5 text-xs tabular-nums text-ink-2">
+                            {t.daysCount} {t.daysCount === 1 ? "dia" : "dias"} · {t.placedStops}{" "}
+                            {t.placedStops === 1 ? "parada" : "paradas"}
+                          </p>
+                          <p className="mt-0.5 line-clamp-1 text-xs text-muted">{t.subtitle}</p>
+                        </div>
+                      </Link>
                     )}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate font-semibold text-[15px] text-ink group-hover:text-accent">{t.destination}</p>
-                    <p className="mt-0.5 text-xs tabular-nums text-ink-2">
-                      {t.daysCount} {t.daysCount === 1 ? "dia" : "dias"} · {t.placedStops}{" "}
-                      {t.placedStops === 1 ? "parada" : "paradas"}
-                    </p>
-                    <p className="mt-0.5 line-clamp-1 text-xs text-muted">{t.subtitle}</p>
-                  </div>
-                </Link>
-              ))}
+
+                    <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2 text-xs">
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => {
+                            setConfirmDeleteId(null);
+                            setEditingId(t.id);
+                            setEditingTitle(t.destination);
+                          }}
+                          className="min-h-9 rounded-md px-2.5 text-ink-2 hover:bg-soft hover:text-ink disabled:opacity-50"
+                        >
+                          Renomear
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => void duplicateSavedTrip(t.id)}
+                          className="min-h-9 rounded-md px-2.5 text-ink-2 hover:bg-soft hover:text-ink disabled:opacity-50"
+                        >
+                          {isBusy && !isEditing && !isConfirming ? "Copiando…" : "Duplicar"}
+                        </button>
+                      </div>
+                      {isConfirming ? (
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => void deleteSavedTrip(t.id)}
+                            className="min-h-9 rounded-full bg-warn px-3 font-semibold text-bg disabled:opacity-50"
+                          >
+                            Confirmar
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => setConfirmDeleteId(null)}
+                            className="min-h-9 rounded-full border border-line-strong px-2.5 text-ink-2 hover:bg-soft"
+                          >
+                            Cancelar
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => {
+                            setEditingId(null);
+                            setConfirmDeleteId(t.id);
+                          }}
+                          className="min-h-9 rounded-md px-2.5 text-muted hover:bg-soft hover:text-warn disabled:opacity-50"
+                        >
+                          Excluir
+                        </button>
+                      )}
+                    </div>
+                  </article>
+                );
+              })}
             </div>
           </section>
         )}

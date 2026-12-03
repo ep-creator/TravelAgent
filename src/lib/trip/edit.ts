@@ -45,6 +45,7 @@ export const TripEditSchema = z.discriminatedUnion("kind", [
     summary: z.string().trim().max(300).optional(),
   }),
   z.object({ kind: z.literal("swapDays"), dayA: DayNum, dayB: DayNum }),
+  z.object({ kind: z.literal("renameTrip"), title: z.string().trim().min(1).max(80) }),
   z.object({
     kind: z.literal("restore"),
     days: z.array(DaySchema).min(1),
@@ -225,6 +226,10 @@ export function applyTripEdit(trip: Trip, edit: TripEdit): Trip {
       ...trip,
       days: trip.days.map((x) => (x.n === a.n ? nextA : x.n === b.n ? nextB : x)),
     };
+  }
+
+  if (edit.kind === "renameTrip") {
+    return { ...trip, title: edit.title };
   }
 
   return trip;

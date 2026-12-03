@@ -76,4 +76,26 @@ describe("createTripStore", () => {
     expect(list[0]).toMatchObject({ destination: "San Francisco", coverImage: "https://example.com/sf.jpg", daysCount: 1, placedStops: 0 });
     expect(list[1]).toMatchObject({ destination: "Lisboa", coverImage: "https://example.com/belem.jpg", placedStops: 1 });
   });
+
+  it("remove apaga a viagem e duplicate cria cópia com novo id e título customizado", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "trips-mgr-"));
+    const store = createTripStore(dir);
+    await store.save({
+      ...trip("aaaaaaaaaa"),
+      profile: { destination: { name: "Zurique", latitude: 47.37, longitude: 8.54, kind: "city" }, inferred: [] },
+    });
+
+    const copy = await store.duplicate("aaaaaaaaaa");
+    expect(copy).not.toBeNull();
+    expect(copy!.id).not.toBe("aaaaaaaaaa");
+    expect(copy!.title).toBe("Zurique (cópia)");
+
+    const listed = await store.list();
+    expect(listed.map((x) => x.destination)).toContain("Zurique (cópia)");
+
+    expect(await store.remove("aaaaaaaaaa")).toBe(true);
+    expect(await store.get("aaaaaaaaaa")).toBeNull();
+    expect(await store.remove("aaaaaaaaaa")).toBe(false);
+    expect(await store.remove("../evil000")).toBe(false);
+  });
 });

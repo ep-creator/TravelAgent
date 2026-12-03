@@ -87,9 +87,19 @@
   scrollbar-color: var(--line-strong) transparent;
 }
 
+html,
+body {
+  overflow-x: clip;
+}
+
 body {
   background: var(--bg);
   color: var(--ink);
+}
+
+.cv-auto {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 160px;
 }
 
 ::selection {
@@ -144,11 +154,11 @@ h1, h2 {
 .map-stage[data-ready="true"] { opacity: 1; }
 .map-stage.is-gliding {
   transition:
-    opacity 500ms ease,
-    top 900ms cubic-bezier(0.65, 0, 0.35, 1),
-    left 900ms cubic-bezier(0.65, 0, 0.35, 1),
-    width 900ms cubic-bezier(0.65, 0, 0.35, 1),
-    height 900ms cubic-bezier(0.65, 0, 0.35, 1);
+    opacity 450ms ease,
+    top 480ms cubic-bezier(0.65, 0, 0.35, 1),
+    left 480ms cubic-bezier(0.65, 0, 0.35, 1),
+    width 480ms cubic-bezier(0.65, 0, 0.35, 1),
+    height 480ms cubic-bezier(0.65, 0, 0.35, 1);
 }
 .map-stage canvas:focus:not(:focus-visible) { outline: none; }
 .map-stage canvas:focus-visible {
@@ -240,16 +250,16 @@ h1, h2 {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  /* entrada: o globo sobe (MapStage), as letras assentam, depois o resto */
+  /* entrada: o globo sobe (MapStage), as letras assentam rápido via transform+opacity, depois o resto */
   .hero-letter {
-    animation: letter-rise 900ms var(--ease-out) backwards;
-    animation-delay: calc(var(--i) * 50ms + 380ms);
+    animation: letter-rise 420ms var(--ease-out) backwards;
+    animation-delay: calc(var(--i) * 22ms + 60ms);
   }
   @keyframes letter-rise {
-    from { opacity: 0; transform: translateY(0.4em); filter: blur(8px); }
-    to { opacity: 1; transform: none; filter: none; }
+    from { opacity: 0; transform: translateY(0.32em); }
+    to { opacity: 1; transform: none; }
   }
-  .hero-after { animation: rise 700ms var(--ease-out) 950ms backwards; }
+  .hero-after { animation: rise 380ms var(--ease-out) 200ms backwards; }
 
   @keyframes rise {
     from { opacity: 0; transform: translateY(8px); }

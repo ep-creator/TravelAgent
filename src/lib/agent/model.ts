@@ -1,5 +1,7 @@
 import { google } from "@ai-sdk/google";
+import { defaultAuthStore } from "../auth/db";
 import { withFallback } from "./fallback";
+import { withUsageTracking } from "./usage-tracker";
 
 /** Monta a cadeia de ids: variável de ambiente (ou padrão) + reservas, sem repetir o principal. */
 export function modelChain(
@@ -15,28 +17,37 @@ export function modelChain(
   return [main, ...rest];
 }
 
-function chained(ids: string[]) {
-  return withFallback(ids.map((id) => google(id)), (from, to, error) =>
+function chained(ids: string[], userId?: string) {
+  const models = ids.map((id) => {
+    const base = google(id);
+    if (!userId) return base;
+    return withUsageTracking(base, (info) => {
+      try {
+        defaultAuthStore().recordTokenUsage({ userId, ...info });
+      } catch {}
+    });
+  });
+  return withFallback(models, (from, to, error) =>
     console.warn(`[agente] ${from} indisponível (${(error as Error)?.message ?? error}); usando ${to}`),
   );
 }
 
-/** Modelo da conversa: Pro otimizado para uso de ferramentas, com reservas em Pro e 3.8 Flash. */
-export function chatModel() {
-  return chained(
-    modelChain(process.env.CHAT_MODEL, process.env.CHAT_FALLBACK_MODELS, {
-      primary: "gemini-3.1-pro-preview-customtools",
-      fallbacks: ["gemini-3.1-pro-preview", "gemini-3.8-flash"],
-    }),
-  );
+export const CHAT_DEFAULTS = {
+  primary: "gemini-4-neon",
+  fallbacks: ["gemini-4-carbon", "gemini-4-hydrogen"],
+};
+
+export const PLANNER_DEFAULTS = {
+  primary: "gemini-4-carbon",
+  fallbacks: ["gemini-4-neon", "gemini-4-hydrogen"],
+};
+
+/** Modelo da conversa: Gemini 4 Neon (rápido para ferramentas e múltiplos passos), com reservas Carbon e Hydrogen. */
+export function chatModel(userId?: string) {
+  return chained(modelChain(process.env.CHAT_MODEL, process.env.CHAT_FALLBACK_MODELS, CHAT_DEFAULTS), userId);
 }
 
-/** Modelo forte que monta o esqueleto e o roteiro. */
-export function plannerModel() {
-  return chained(
-    modelChain(process.env.PLANNER_MODEL, process.env.PLANNER_FALLBACK_MODELS, {
-      primary: "gemini-3.1-pro-preview",
-      fallbacks: ["gemini-3.8-flash", "gemini-3.7-flash"],
-    }),
-  );
+/** Modelo forte que monta o esqueleto, o roteiro, trocas e refinos: Gemini 4 Carbon, com reservas Neon e Hydrogen. */
+export function plannerModel(userId?: string) {
+  return chained(modelChain(process.env.PLANNER_MODEL, process.env.PLANNER_FALLBACK_MODELS, PLANNER_DEFAULTS), userId);
 }

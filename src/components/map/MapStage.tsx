@@ -13,11 +13,21 @@ import { currentTheme, subscribeTheme } from "@/lib/theme";
 
 const SPIN_DEG_PER_SEC = 2.5;
 const ORBIT_DEG_PER_SEC = 10;
-const GLIDE_MS = 900;
+const GLIDE_MS = 480;
 const RESIZE_SETTLE_MS = 150;
-const ROUTE_DRAW_MS = 1400;
+const ROUTE_DRAW_MS = 750;
 const CITY_ZOOM = 11.5;
 const OVERVIEW_ZOOM = 1.6;
+const MAX_ROAD_CACHE = 50;
+const roadRouteCache = new Map<string, Coord[]>();
+
+function setRoadCache(key: string, coords: Coord[]) {
+  if (roadRouteCache.size >= MAX_ROAD_CACHE) {
+    const oldest = roadRouteCache.keys().next().value;
+    if (oldest !== undefined) roadRouteCache.delete(oldest);
+  }
+  roadRouteCache.set(key, coords);
+}
 
 type Rect = { top: number; left: number; width: number; height: number };
 type Coord = [number, number];
@@ -60,6 +70,7 @@ export function MapStage() {
     let glideTimer: ReturnType<typeof setTimeout> | undefined;
     let cameraTimer: ReturnType<typeof setTimeout> | undefined;
     let resizeTimer: ReturnType<typeof setTimeout> | undefined;
+    let pauseTimer: ReturnType<typeof setTimeout> | undefined;
     /** Ease de volta do espiar em andamento (limpo no moveend). */
     let leavingPeek = false;
     const pins = new Map<string, Marker>();
@@ -135,7 +146,7 @@ export function MapStage() {
       slotObserver.observe(el);
     };
 
-    // ---------- giro ocioso ----------
+    // ---------- giro ocioso (RAF sob demanda) ----------
 
     const shouldSpin = () => {
       const v = getMapView();
@@ -144,21 +155,51 @@ export function MapStage() {
       return !v.focus && !v.points?.length;
     };
 
-    const spin = (t: number) => {
+    const needsLoop = () => !disposed && !document.hidden && !reduced && ((orbiting && applied?.mode === "panel" && !!applied.view3d) || shouldSpin());
+
+    const stopLoop = () => {
+      if (raf) {
+        cancelAnimationFrame(raf);
+        raf = 0;
+      }
+      lastFrame = 0;
+    };
+
+    const startLoop = () => {
+      if (raf || !map || !needsLoop()) return;
+      const now = performance.now();
+      if (now < pausedUntil) {
+        clearTimeout(pauseTimer);
+        pauseTimer = setTimeout(startLoop, Math.max(0, pausedUntil - now) + 20);
+        return;
+      }
+      lastFrame = now;
       raf = requestAnimationFrame(spin);
-      if (!map || document.hidden) return (lastFrame = t);
+    };
+
+    const spin = (t: number) => {
+      raf = 0;
+      if (!map || !needsLoop()) return;
+      if (t < pausedUntil) {
+        clearTimeout(pauseTimer);
+        pauseTimer = setTimeout(startLoop, Math.max(0, pausedUntil - t) + 20);
+        return;
+      }
       const dt = lastFrame ? Math.min(t - lastFrame, 100) / 1000 : 0;
       lastFrame = t;
-      if (t < pausedUntil) return;
       if (orbiting && applied?.mode === "panel" && applied.view3d && !reduced) {
         if (!map.isMoving()) {
           map.setBearing((map.getBearing() + ORBIT_DEG_PER_SEC * dt) % 360);
         }
+        raf = requestAnimationFrame(spin);
         return;
       }
-      if (!shouldSpin() || map.isMoving()) return;
-      const c = map.getCenter();
-      map.setCenter([c.lng + SPIN_DEG_PER_SEC * dt, c.lat]);
+      if (!shouldSpin()) return;
+      if (!map.isMoving()) {
+        const c = map.getCenter();
+        map.setCenter([c.lng + SPIN_DEG_PER_SEC * dt, c.lat]);
+      }
+      raf = requestAnimationFrame(spin);
     };
 
     // ---------- marcadores ----------
@@ -256,16 +297,26 @@ export function MapStage() {
       }
 
       if (mode === "road") {
+        const coordsParam = onRoutePts.map((p) => `${p.longitude},${p.latitude}`).join(";");
+        const cached = roadRouteCache.get(coordsParam);
+        if (cached && cached.length >= 2) {
+          const roadLine: GeoJSON.FeatureCollection = {
+            type: "FeatureCollection",
+            features: [{ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: cached } }],
+          };
+          animateCoords(cached, roadLine);
+          return;
+        }
         // Desenha a linha reta imediatamente enquanto busca a rota real por estradas
         routeCoords = straightCoords;
         routeSource()?.setData(straightLine);
         const controller = new AbortController();
         routeAbort = controller;
-        const coordsParam = onRoutePts.map((p) => `${p.longitude},${p.latitude}`).join(";");
         fetch(`/api/route?coords=${encodeURIComponent(coordsParam)}`, { signal: controller.signal })
           .then((r) => (r.ok ? (r.json() as Promise<{ coordinates?: Coord[] }>) : null))
           .then((data) => {
             if (controller.signal.aborted || lastRouteKey !== key || !data?.coordinates || data.coordinates.length < 2) return;
+            setRoadCache(coordsParam, data.coordinates);
             const roadLine: GeoJSON.FeatureCollection = {
               type: "FeatureCollection",
               features: [{ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: data.coordinates } }],
@@ -317,8 +368,9 @@ export function MapStage() {
         // Sem faixa visível (telas baixas), peekCamera devolve null e o espiar fica desligado.
         const cam = v.peek ? peekCamera(v.peek, g, window.innerHeight) : null;
         if (v.peek && cam) {
+          stopLoop();
           setPeekMarker(v.peek);
-          ease({ center: cam.center, bearing: cam.bearing, zoom: peekZoom(g, cam.center), duration: 1400 });
+          ease({ center: cam.center, bearing: cam.bearing, zoom: peekZoom(g, cam.center), duration: 750 });
         } else {
           setPeekMarker();
           if (modeChanged) ease({ center: HORIZON_CENTER, zoom, bearing: 0, pitch: 0, duration: opts.first ? 0 : GLIDE_MS });
@@ -328,6 +380,7 @@ export function MapStage() {
             map.once("moveend", () => (leavingPeek = false));
             ease({ ...restCamera(zoom), duration: GLIDE_MS });
           }
+          startLoop();
         }
         return;
       }
@@ -354,8 +407,8 @@ export function MapStage() {
         const fit = () => {
           if (!map || !b || applied !== v) return;
           const single = b[0][0] === b[1][0] && b[0][1] === b[1][1];
-          if (single) ease({ center: b[0], zoom: v.view3d ? 14.2 : 15, pitch: dayPitch, bearing: dayBearing, padding: pad, duration: 950 });
-          else map.fitBounds(b, { padding: pad, maxZoom: 15.5, pitch: dayPitch, bearing: dayBearing, duration: reduced ? 0 : 950 });
+          if (single) ease({ center: b[0], zoom: v.view3d ? 14.2 : 15, pitch: dayPitch, bearing: dayBearing, padding: pad, duration: 650 });
+          else map.fitBounds(b, { padding: pad, maxZoom: 15.5, pitch: dayPitch, bearing: dayBearing, duration: reduced ? 0 : 650 });
         };
         const move = cameraMove(prev, v, modeChanged);
         const newFocus = move === "dive";
@@ -374,7 +427,8 @@ export function MapStage() {
                 map.jumpTo({ center: target, zoom, pitch: 0, bearing: 0, padding: pad });
                 fit();
               } else {
-                map.flyTo({ center: target, zoom, pitch: 0, bearing: 0, padding: pad, duration: 5000, curve: 1.5, essential: true });
+                const diveDuration = window.innerWidth < 768 ? 950 : 1500;
+                map.flyTo({ center: target, zoom, pitch: 0, bearing: 0, padding: pad, duration: diveDuration, curve: 1.4, essential: true });
                 if (b) map.once("moveend", fit);
               }
               return;
@@ -399,10 +453,11 @@ export function MapStage() {
                   map.once("moveend", () => {
                     if (orbitGen === gen && applied === v && !reduced && performance.now() >= pausedUntil) {
                       orbiting = true;
+                      startLoop();
                     }
                   });
                 }
-                map.flyTo({ ...opts, duration: move === "orbit" ? 950 : 1200, essential: true });
+                map.flyTo({ ...opts, duration: move === "orbit" ? 700 : 850, essential: true });
               }
               return;
             }
@@ -410,17 +465,18 @@ export function MapStage() {
               return fit();
             case "center": {
               const a = at(v.activeId);
-              if (a) ease({ center: [a.longitude, a.latitude], padding: pad, duration: 700 });
+              if (a) ease({ center: [a.longitude, a.latitude], padding: pad, duration: 550 });
               return;
             }
           }
         };
 
+        startLoop();
         if (modeChanged && !opts.first) {
           // enquanto desliza: afasta para o globo inteiro; ao chegar, mergulha/enquadra
           ease({ zoom: OVERVIEW_ZOOM, pitch: 0, bearing: 0, duration: GLIDE_MS });
           clearTimeout(cameraTimer);
-          cameraTimer = setTimeout(camera, reduced ? 0 : GLIDE_MS + 60);
+          cameraTimer = setTimeout(camera, reduced ? 0 : GLIDE_MS + 40);
         } else if (map.isMoving() && newFocus) {
           clearTimeout(cameraTimer);
           cameraTimer = setTimeout(camera, 0);
@@ -450,7 +506,7 @@ export function MapStage() {
           style: editorialStyle(currentTheme()),
           center: HORIZON_CENTER,
           zoom,
-          pixelRatio: Math.min(window.devicePixelRatio || 1, 1.5),
+          pixelRatio: Math.min(window.devicePixelRatio || 1, window.innerWidth < 768 ? 1.25 : 1.5),
           attributionControl: { compact: true },
           dragRotate: true,
           pitchWithRotate: true,
@@ -465,6 +521,7 @@ export function MapStage() {
       map.on("load", () => {
         applyView(getMapView(), { first: true });
         box.dataset.ready = "true";
+        startLoop();
       });
 
       // Sem os tiles da cidade (rede bloqueada, serviço fora), mantém o contorno dos
@@ -485,6 +542,11 @@ export function MapStage() {
       const pause = () => {
         pausedUntil = performance.now() + 4000;
         orbiting = false;
+        stopLoop();
+        if (needsLoop()) {
+          clearTimeout(pauseTimer);
+          pauseTimer = setTimeout(startLoop, 4020);
+        }
       };
       map.on("mousedown", pause);
       map.on("touchstart", pause);
@@ -509,8 +571,14 @@ export function MapStage() {
         });
       });
 
-      raf = requestAnimationFrame(spin);
+      startLoop();
     })();
+
+    const onVisibilityChange = () => {
+      if (document.hidden) stopLoop();
+      else startLoop();
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
 
     const unsubView = subscribeMapView(() => applyView(getMapView()));
     const onResize = () => {
@@ -536,17 +604,19 @@ export function MapStage() {
 
     return () => {
       disposed = true;
-      cancelAnimationFrame(raf);
+      stopLoop();
       cancelAnimationFrame(slotWait);
       cancelAnimationFrame(routeAnim);
       routeAbort?.abort();
       clearTimeout(glideTimer);
       clearTimeout(cameraTimer);
       clearTimeout(resizeTimer);
+      clearTimeout(pauseTimer);
       slotObserver?.disconnect();
       boxObserver?.disconnect();
       unsubView();
       unsubTheme();
+      document.removeEventListener("visibilitychange", onVisibilityChange);
       window.removeEventListener("resize", onResize);
       window.removeEventListener("scroll", onScroll);
       cancelAnimationFrame(trackRaf);

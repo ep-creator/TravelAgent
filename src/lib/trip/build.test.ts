@@ -709,4 +709,187 @@ describe("buildTrip", () => {
     // Dia 3 (quinta) pode usar o Museu que estava fechado só na quarta
     expect(trip.days[2].items.some((it) => it.placeId === "google:closed-wed")).toBe(true);
   });
+
+  it("garante >= 2 visitas/atrações por dia intermediário (inclusive troca de base), mantendo chegada/partida leves", async () => {
+    process.env.SERP_API_API_KEY = "segredo123";
+    const serp = (params: URLSearchParams) => {
+      const [lat] = params.get("ll")!.slice(1).split(",").map(Number);
+      if (params.get("q") === "restaurantes") return { local_results: [] };
+      const prefix = lat < 40 ? "L" : "P";
+      return {
+        local_results: [1, 2, 3, 4, 5].map((k) => ({
+          title: `${prefix} Atração ${k}`,
+          place_id: `${prefix}${k}`,
+          gps_coordinates: { latitude: lat + k * 0.002, longitude: -9.14 },
+          rating: 4.8 - k * 0.1,
+          reviews: 1000 - k * 50,
+          type: "Tourist attraction",
+        })),
+      };
+    };
+    const days = [
+      { n: 1, type: "travel", title: "Chegada", summary: "", items: [I("afternoon", "google:L1", "anchor"), I("sunset", "google:L2", "anchor")] },
+      { n: 2, type: "normal", title: "Lisboa 1", summary: "", items: [{ ...I("morning", "google:L1", "anchor"), title: "L Atração 1" }] },
+      { n: 3, type: "normal", title: "Lisboa 2", summary: "", items: [] },
+      { n: 4, type: "travel", title: "Ida ao Porto", summary: "", items: [] },
+      { n: 5, type: "normal", title: "Porto 1", summary: "", items: [{ ...I("morning", "google:P1", "anchor"), title: "P Atração 1" }] },
+      { n: 6, type: "travel", title: "Volta", summary: "", items: [I("morning", "google:P2", "anchor"), I("afternoon", "google:P3", "anchor")] },
+    ];
+    const trip = await run({
+      fetchImpl: fakeFetch({ serp }),
+      model: model(plan(days as ReturnType<typeof planDays>)),
+    });
+    const nonMealPlaced = (n: number) => trip.days[n - 1].items.filter((it) => it.placeId && it.role !== "meal");
+    // Dia 1 (chegada) e Dia 6 (partida): máximo 1 atividade leve
+    expect(nonMealPlaced(1)).toHaveLength(1);
+    expect(nonMealPlaced(1)[0].role).toBe("secondary");
+    expect(nonMealPlaced(6)).toHaveLength(1);
+    expect(nonMealPlaced(6)[0].role).toBe("secondary");
+    // Todos os dias intermediários (Dias 2, 3, 4, 5 — inclusive o travel intermediário) têm >= 2 atrações
+    for (const d of [2, 3, 4, 5]) {
+      expect(nonMealPlaced(d).length).toBeGreaterThanOrEqual(2);
+    }
+  });
+
+  it("base repetida na volta (lisboa -> porto -> lisboa-2) reaproveita atrações não usadas da mesma cidade", async () => {
+    process.env.SERP_API_API_KEY = "segredo123";
+    const f = approved();
+    f.bases = [
+      { ...f.bases[0], nights: 2 },
+      { ...f.bases[1], nights: 1 },
+      { ...f.bases[0], id: "lisboa-2", name: "Lisboa", nights: 2 },
+    ];
+    f.legs = [f.legs[0], f.legs[1], { ...f.legs[1], from: "Porto", to: "Lisboa" }, f.legs[2]];
+    const serp = (params: URLSearchParams) => {
+      const [lat] = params.get("ll")!.slice(1).split(",").map(Number);
+      if (params.get("q") === "restaurantes") return { local_results: [] };
+      if (lat < 40) {
+        return {
+          local_results: [1, 2, 3, 4, 5, 6].map((k) => ({
+            title: `Lisboa Spot ${k}`,
+            place_id: `LIS${k}`,
+            gps_coordinates: { latitude: 38.72 + k * 0.002, longitude: -9.14 },
+            rating: 4.9 - k * 0.05,
+            reviews: 5000 - k * 100,
+            type: "Tourist attraction",
+          })),
+        };
+      }
+      return {
+        local_results: [1, 2, 3].map((k) => ({
+          title: `Porto Spot ${k}`,
+          place_id: `OPO${k}`,
+          gps_coordinates: { latitude: 41.15 + k * 0.002, longitude: -8.61 },
+          rating: 4.8,
+          reviews: 1000,
+          type: "Tourist attraction",
+        })),
+      };
+    };
+    const days = [
+      { n: 1, type: "travel", title: "Chegada", summary: "", items: [] },
+      { n: 2, type: "normal", title: "Lisboa", summary: "", items: [{ ...I("morning", "google:LIS1", "anchor"), title: "Lisboa Spot 1" }] },
+      { n: 3, type: "travel", title: "Porto", summary: "", items: [] },
+      { n: 4, type: "travel", title: "Volta a Lisboa", summary: "", items: [] },
+      { n: 5, type: "normal", title: "Lisboa Final", summary: "", items: [] },
+      { n: 6, type: "travel", title: "Partida", summary: "", items: [] },
+    ];
+    const trip = await run({
+      frame: f,
+      fetchImpl: fakeFetch({ serp }),
+      model: model(plan(days as ReturnType<typeof planDays>)),
+    });
+    const d5Stops = trip.days[4].items.filter((it) => it.placeId && it.role !== "meal");
+    expect(d5Stops.length).toBeGreaterThanOrEqual(2);
+    const allUsedIds = trip.days.flatMap((d) => d.items.filter((it) => it.placeId && it.role !== "meal").map((it) => it.placeId));
+    expect(new Set(allUsedIds).size).toBe(allUsedIds.length);
+  });
+
+  it("isola aliases curtos (P1..Pn) entre blocos de uma viagem longa com cidade repetida", async () => {
+    process.env.SERP_API_API_KEY = "segredo123";
+    const f = approved();
+    f.bases = [
+      { ...f.bases[0], nights: 3 },
+      { ...f.bases[1], nights: 2 },
+      { ...f.bases[0], id: "lisboa-2", name: "Lisboa", nights: 2 },
+    ];
+    f.legs = [f.legs[0], f.legs[1], { ...f.legs[1], from: "Porto", to: "Lisboa" }, f.legs[2]];
+    const serp = (params: URLSearchParams) => {
+      const [lat] = params.get("ll")!.slice(1).split(",").map(Number);
+      if (params.get("q") === "restaurantes") return { local_results: [] };
+      if (lat < 40) {
+        return {
+          local_results: [1, 2, 3, 4, 5, 6, 7, 8].map((k) => ({
+            title: `Lisboa Spot ${k}`,
+            place_id: `LIS${k}`,
+            gps_coordinates: { latitude: 38.72 + k * 0.002, longitude: -9.14 },
+            rating: 4.9 - k * 0.02,
+            reviews: 8000 - k * 200,
+            type: "Tourist attraction",
+          })),
+        };
+      }
+      return {
+        local_results: [1, 2, 3, 4, 5].map((k) => ({
+          title: `Porto Spot ${k}`,
+          place_id: `OPO${k}`,
+          gps_coordinates: { latitude: 41.15 + k * 0.002, longitude: -8.61 },
+          rating: 4.8 - k * 0.02,
+          reviews: 4000 - k * 200,
+          type: "Tourist attraction",
+        })),
+      };
+    };
+    const chunk0Days = [
+      { n: 1, type: "travel", title: "Chegada", summary: "", items: [] },
+      {
+        n: 2,
+        type: "normal",
+        title: "Lisboa Dia 2",
+        summary: "",
+        items: [
+          { ...I("morning", "P1", "anchor"), title: "Lisboa Spot 1", note: "Nota do Spot 1" },
+          { ...I("afternoon", "P2", "secondary"), title: "Lisboa Spot 2", note: "Nota do Spot 2" },
+        ],
+      },
+      {
+        n: 3,
+        type: "normal",
+        title: "Lisboa Dia 3",
+        summary: "",
+        items: [{ ...I("morning", "P3", "anchor"), title: "Lisboa Spot 3", note: "Nota do Spot 3" }],
+      },
+      { n: 4, type: "travel", title: "Para o Porto", summary: "", items: [] },
+      { n: 5, type: "normal", title: "Porto Dia 5", summary: "", items: [] },
+      { n: 6, type: "travel", title: "Volta a Lisboa", summary: "", items: [] },
+    ];
+    const chunk1Days = [
+      {
+        n: 7,
+        type: "normal",
+        title: "Lisboa Volta",
+        summary: "",
+        items: [{ ...I("morning", "P1", "anchor"), title: "Lisboa Spot 4", note: "Nota do Spot 4" }],
+      },
+      { n: 8, type: "travel", title: "Partida", summary: "", items: [] },
+    ];
+    const twoChunkModel = new MockLanguageModelV4({
+      doGenerate: [result(plan(chunk0Days as ReturnType<typeof planDays>)), result({ days: chunk1Days })],
+    });
+    const trip = await run({
+      frame: f,
+      fetchImpl: fakeFetch({ serp }),
+      model: twoChunkModel,
+    });
+    expect(trip.days).toHaveLength(8);
+    const day2Spot1 = trip.days[1].items.find((it) => it.note === "Nota do Spot 1");
+    expect(day2Spot1?.title).toBe("Lisboa Spot 1");
+    const day7Spot4 = trip.days[6].items.find((it) => it.note === "Nota do Spot 4");
+    expect(day7Spot4?.placeId).toBeTruthy();
+    expect(day7Spot4?.title).not.toBe("Lisboa Spot 1");
+    for (const d of [2, 3, 4, 5, 6, 7]) {
+      const nonMealPlaced = trip.days[d - 1].items.filter((it) => it.placeId && it.role !== "meal");
+      expect(nonMealPlaced.length).toBeGreaterThanOrEqual(2);
+    }
+  });
 });

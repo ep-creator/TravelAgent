@@ -165,47 +165,57 @@ export type StaySearch = {
   serp: SerpCtx;
 };
 
-/** Hospedagem de cada bairro, em sequência. `stays[i]` é null quando o prazo pulou o bairro. */
+/** Hospedagem de cada bairro em lotes paralelos de 3. `stays[i]` é null quando o prazo pulou o bairro. */
 export async function searchStaysFor(
   targets: StayTarget[],
   s: StaySearch,
 ): Promise<{ stays: (Stay[] | null)[]; quotaHit: boolean; limitHit: boolean; skipped: string[] }> {
-  const stays: (Stay[] | null)[] = [];
+  const stays: (Stay[] | null)[] = new Array<Stay[] | null>(targets.length).fill(null);
   let quotaHit = false;
   let limitHit = false;
   const skipped: string[] = [];
-  for (const [i, t] of targets.entries()) {
-    // Parar: os bairros seguintes ficam sem busca (o resultado não chega a ninguém)
-    if (s.serp.signal?.aborted) {
-      stays.push(null);
-      continue;
+  const CONCURRENCY = 3;
+  for (let start = 0; start < targets.length; start += CONCURRENCY) {
+    const indices: number[] = [];
+    for (let i = start; i < Math.min(start + CONCURRENCY, targets.length); i++) {
+      const t = targets[i];
+      // Parar: os bairros seguintes ficam sem busca (o resultado não chega a ninguém)
+      if (s.serp.signal?.aborted) continue;
+      if (i > 0 && s.deadline !== undefined && Date.now() >= s.deadline) {
+        skipped.push(`${t.area.name} (${t.city})`);
+        continue;
+      }
+      indices.push(i);
     }
-    if (i > 0 && s.deadline !== undefined && Date.now() >= s.deadline) {
-      skipped.push(`${t.area.name} (${t.city})`);
-      stays.push(null);
-      continue;
-    }
-    const r = await findStays(
-      {
-        area: t.area.name,
-        city: t.city,
-        latitude: t.area.latitude,
-        longitude: t.area.longitude,
-        checkIn: t.checkIn,
-        checkOut: addDays(t.checkIn, t.nights),
-        adults: s.people.adults,
-        children: s.people.children,
-        childrenAges: s.people.childrenAges,
-        type: s.type,
-        breakfast: s.breakfast,
-        currency: s.currency,
-        targetNightly: s.targetNightly,
-      },
-      { ...s.serp, ...(s.deadline !== undefined && { overpassOpts: { deadline: s.deadline } }) },
+    if (!indices.length) continue;
+    const results = await Promise.all(
+      indices.map((i) => {
+        const t = targets[i];
+        return findStays(
+          {
+            area: t.area.name,
+            city: t.city,
+            latitude: t.area.latitude,
+            longitude: t.area.longitude,
+            checkIn: t.checkIn,
+            checkOut: addDays(t.checkIn, t.nights),
+            adults: s.people.adults,
+            children: s.people.children,
+            childrenAges: s.people.childrenAges,
+            type: s.type,
+            breakfast: s.breakfast,
+            currency: s.currency,
+            targetNightly: s.targetNightly,
+          },
+          { ...s.serp, ...(s.deadline !== undefined && { overpassOpts: { deadline: s.deadline } }) },
+        );
+      }),
     );
-    stays.push(r.stays);
-    if (r.reason === "quota") quotaHit = true;
-    if (r.reason === "budget") limitHit = true;
+    for (const [ri, r] of results.entries()) {
+      stays[indices[ri]] = r.stays;
+      if (r.reason === "quota") quotaHit = true;
+      if (r.reason === "budget") limitHit = true;
+    }
   }
   return { stays, quotaHit, limitHit, skipped };
 }

@@ -1,6 +1,8 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { sourceMark } from "@/lib/frame/client";
 import { focusOf } from "@/lib/map/focus";
@@ -20,11 +22,13 @@ import { KIND_LABEL, tripSubtitle } from "@/lib/trip/view";
 import { nextZoom } from "@/lib/trip/zoom";
 import { PlacePhoto } from "../PlacePhoto";
 import { SiteHeader } from "../SiteHeader";
-import { AddStopForm } from "./AddStopForm";
 import { ItemRow } from "./ItemRow";
 import { Logistics } from "./Logistics";
-import { RefineDrawer, type RefineMode } from "./RefineDrawer";
-import { SwapPanel } from "./SwapPanel";
+import type { RefineMode } from "./RefineDrawer";
+
+const AddStopForm = dynamic(() => import("./AddStopForm").then((m) => m.AddStopForm), { ssr: false });
+const RefineDrawer = dynamic(() => import("./RefineDrawer").then((m) => m.RefineDrawer), { ssr: false });
+const SwapPanel = dynamic(() => import("./SwapPanel").then((m) => m.SwapPanel), { ssr: false });
 
 
 type Tab = "roteiro" | "visao";
@@ -37,8 +41,17 @@ function basePoints(trip: Trip): MapPoint[] {
   return (trip.frame?.bases ?? []).map((b, i) => ({ id: `base:${b.id}`, name: b.name, latitude: b.latitude, longitude: b.longitude, label: String(i + 1) }));
 }
 
-export function TripView({ initialTrip }: { initialTrip: Trip }) {
+export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip; readOnly?: boolean }) {
+  const router = useRouter();
   const [trip, setTrip] = useState(initialTrip);
+  const [renamingTrip, setRenamingTrip] = useState(false);
+  const [tripTitleDraft, setTripTitleDraft] = useState("");
+  const [confirmDeleteTrip, setConfirmDeleteTrip] = useState(false);
+  const [managingTrip, setManagingTrip] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [shareBusy, setShareBusy] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [mobileMapOpen, setMobileMapOpen] = useState(true);
   const [tab, setTab] = useState<Tab>("roteiro");
   // viagem com esqueleto abre na Logística; as antigas, no dia 1
   const [dayN, setDayN] = useState(initialTrip.frame ? LOGISTICS : 1);
@@ -164,10 +177,13 @@ export function TripView({ initialTrip }: { initialTrip: Trip }) {
   }, [zoomTo]);
   const pickStop = (placeId: string | null) => {
     setZoomTo((z) => nextZoom(z, placeId));
-    // no celular o mapa fica no topo: leva a pessoa até ele
+    // no celular o mapa fica no topo: abre o painel e leva a pessoa até ele
     if (placeId && window.innerWidth < 1024) {
+      setMobileMapOpen(true);
       const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      document.getElementById("trip-map-mobile")?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "nearest" });
+      requestAnimationFrame(() => {
+        document.getElementById("trip-map-mobile")?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "nearest" });
+      });
     }
   };
   const resetZoom = zoomTo && tab === "roteiro" && (
@@ -180,12 +196,37 @@ export function TripView({ initialTrip }: { initialTrip: Trip }) {
     </button>
   );
 
+  const shareUrl = trip.shareToken
+    ? `${typeof window !== "undefined" ? window.location.origin : ""}/trip/${trip.id}?share=${encodeURIComponent(trip.shareToken)}`
+    : null;
+
   const share = async () => {
+    const target = shareUrl ?? window.location.href;
     try {
-      await navigator.clipboard.writeText(window.location.href);
-      showToast("Link copiado. Quem abrir vê este mesmo roteiro.");
+      await navigator.clipboard.writeText(target);
+      showToast(shareUrl ? "Link somente leitura copiado." : "Link copiado.");
     } catch {
-      showToast(`Copie o endereço: ${window.location.href}`);
+      showToast(`Copie o endereço: ${target}`);
+    }
+  };
+
+  const toggleShare = async (enabled: boolean) => {
+    if (readOnly || shareBusy) return;
+    setShareBusy(true);
+    try {
+      const res = await fetch(`/api/trips/${trip.id}/share`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ enabled }),
+      });
+      const body = (await res.json()) as { shareToken?: string | null; error?: string };
+      if (!res.ok) throw new Error(body.error ?? "Não consegui atualizar o compartilhamento.");
+      setTrip((prev) => ({ ...prev, shareToken: body.shareToken ?? null }));
+      showToast(body.shareToken ? "Link de visualização ativado." : "Link revogado. A viagem voltou a ficar privada.");
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : "Não consegui atualizar o compartilhamento.", { ms: 4000 });
+    } finally {
+      setShareBusy(false);
     }
   };
 
@@ -197,39 +238,297 @@ export function TripView({ initialTrip }: { initialTrip: Trip }) {
     return { heroCover: cover, placedStops: stops, basesCount: bases, climateStat: climate };
   }, [trip]);
 
+  const tripTitle = trip.title?.trim() || dest?.name || "Sua viagem";
+
+  const duplicateTrip = async () => {
+    if (managingTrip) return;
+    setManagingTrip(true);
+    try {
+      const res = await fetch(`/api/trips/${trip.id}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action: "duplicate" }),
+      });
+      const body = (await res.json()) as { id?: string; error?: string };
+      if (!res.ok || !body.id) throw new Error(body.error ?? "Não consegui duplicar a viagem.");
+      router.push(`/trip/${body.id}`);
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : "Não consegui duplicar a viagem.", { ms: 4000 });
+      setManagingTrip(false);
+    }
+  };
+
+  const deleteTrip = async () => {
+    if (managingTrip) return;
+    setManagingTrip(true);
+    try {
+      const res = await fetch(`/api/trips/${trip.id}`, { method: "DELETE" });
+      if (!res.ok) throw new Error("Não consegui excluir a viagem.");
+      router.push("/");
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : "Não consegui excluir a viagem.", { ms: 4000 });
+      setManagingTrip(false);
+    }
+  };
+
   return (
     <div className="flex min-h-dvh flex-col lg:h-dvh">
       <div className="pointer-events-auto print:hidden">
         <SiteHeader compact>
-          <Link href="/chat" className="btn-press hidden min-h-11 items-center rounded-full border border-line-strong px-4 hover:bg-soft sm:inline-flex">
-            Conversa
-          </Link>
-          <button
-            type="button"
-            onClick={() => setRefineMode({ scope: "trip" })}
-            className="btn-press btn-lift min-h-11 rounded-full bg-accent px-4 font-semibold text-bg"
-          >
-            Ajustar viagem
-          </button>
-          <button type="button" onClick={share} className="btn-press min-h-11 rounded-full border border-line-strong px-4 hover:bg-soft">
-            Compartilhar
-          </button>
-          <button type="button" onClick={() => window.print()} className="btn-press hidden min-h-11 rounded-full border border-line-strong px-4 hover:bg-soft sm:inline-flex sm:items-center">
-            Baixar PDF
-          </button>
+          {readOnly ? (
+            <>
+              <span className="rounded-full bg-soft px-3 py-1 text-xs font-medium text-ink-2">Somente leitura</span>
+              <Link href="/" className="btn-press hidden min-h-10 items-center rounded-full border border-line-strong px-4 hover:bg-soft sm:inline-flex">
+                Início
+              </Link>
+              <button type="button" onClick={share} className="btn-press min-h-10 rounded-full border border-line-strong px-4 hover:bg-soft">
+                Compartilhar
+              </button>
+              <button type="button" onClick={() => window.print()} className="btn-press hidden min-h-10 items-center rounded-full border border-line-strong px-4 hover:bg-soft md:inline-flex">
+                Baixar PDF
+              </button>
+            </>
+          ) : (
+            <>
+              <Link href="/chat" className="btn-press hidden min-h-11 items-center rounded-full border border-line-strong px-4 hover:bg-soft md:inline-flex">
+                Conversa
+              </Link>
+              <button
+                type="button"
+                onClick={() => setRefineMode({ scope: "trip" })}
+                className="btn-press btn-lift min-h-11 rounded-full bg-accent px-3.5 font-semibold text-bg sm:px-4"
+              >
+                <span className="sm:hidden">Ajustar</span>
+                <span className="hidden sm:inline">Ajustar viagem</span>
+              </button>
+              <button
+                type="button"
+                disabled={managingTrip}
+                onClick={() => void duplicateTrip()}
+                className="btn-press hidden min-h-11 rounded-full border border-line-strong px-4 hover:bg-soft disabled:opacity-50 md:inline-flex md:items-center"
+              >
+                Duplicar
+              </button>
+              <button
+                type="button"
+                aria-expanded={shareOpen}
+                onClick={() => setShareOpen((v) => !v)}
+                className="btn-press hidden min-h-11 rounded-full border border-line-strong px-4 hover:bg-soft md:inline-flex md:items-center"
+              >
+                {trip.shareToken ? "Compartilhada" : "Compartilhar"}
+              </button>
+              <button type="button" onClick={() => window.print()} className="btn-press hidden min-h-11 rounded-full border border-line-strong px-4 hover:bg-soft md:inline-flex md:items-center">
+                Baixar PDF
+              </button>
+              {confirmDeleteTrip ? (
+                <div className="hidden items-center gap-1.5 md:flex">
+                  <button
+                    type="button"
+                    disabled={managingTrip}
+                    onClick={() => void deleteTrip()}
+                    className="btn-press min-h-11 rounded-full bg-warn px-4 text-sm font-semibold text-bg disabled:opacity-50"
+                  >
+                    Confirmar exclusão
+                  </button>
+                  <button
+                    type="button"
+                    disabled={managingTrip}
+                    onClick={() => setConfirmDeleteTrip(false)}
+                    className="btn-press min-h-11 rounded-full border border-line-strong px-3.5 text-sm hover:bg-soft"
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  disabled={managingTrip}
+                  onClick={() => setConfirmDeleteTrip(true)}
+                  className="btn-press hidden min-h-11 rounded-full border border-line-strong px-4 text-warn hover:border-warn hover:bg-soft disabled:opacity-50 md:inline-flex md:items-center"
+                >
+                  Excluir viagem
+                </button>
+              )}
+              <button
+                type="button"
+                aria-expanded={mobileMenuOpen}
+                aria-controls="trip-mobile-actions"
+                onClick={() => setMobileMenuOpen((v) => !v)}
+                className="btn-press min-h-11 rounded-full border border-line-strong px-3.5 text-sm hover:bg-soft md:hidden"
+              >
+                {mobileMenuOpen ? "Fechar" : "Opções"}
+              </button>
+            </>
+          )}
         </SiteHeader>
+        {!readOnly && mobileMenuOpen && (
+          <div id="trip-mobile-actions" className="flex flex-wrap items-center gap-2 border-b border-line bg-surface px-4 py-3 text-sm md:hidden">
+            <Link href="/chat" className="btn-press inline-flex min-h-10 items-center rounded-full border border-line-strong px-3.5 hover:bg-soft">
+              Conversa
+            </Link>
+            <button
+              type="button"
+              disabled={managingTrip}
+              onClick={() => void duplicateTrip()}
+              className="btn-press min-h-10 rounded-full border border-line-strong px-3.5 hover:bg-soft disabled:opacity-50"
+            >
+              Duplicar
+            </button>
+            <button
+              type="button"
+              aria-expanded={shareOpen}
+              onClick={() => {
+                setShareOpen((v) => !v);
+                setMobileMenuOpen(false);
+              }}
+              className="btn-press min-h-10 rounded-full border border-line-strong px-3.5 hover:bg-soft"
+            >
+              {trip.shareToken ? "Compartilhada" : "Compartilhar"}
+            </button>
+            <button type="button" onClick={() => window.print()} className="btn-press min-h-10 rounded-full border border-line-strong px-3.5 hover:bg-soft">
+              Baixar PDF
+            </button>
+            {confirmDeleteTrip ? (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={managingTrip}
+                  onClick={() => void deleteTrip()}
+                  className="btn-press min-h-10 rounded-full bg-warn px-3.5 font-semibold text-bg disabled:opacity-50"
+                >
+                  Confirmar exclusão
+                </button>
+                <button
+                  type="button"
+                  disabled={managingTrip}
+                  onClick={() => setConfirmDeleteTrip(false)}
+                  className="btn-press min-h-10 rounded-full border border-line-strong px-3 hover:bg-soft"
+                >
+                  Cancelar
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                disabled={managingTrip}
+                onClick={() => setConfirmDeleteTrip(true)}
+                className="btn-press min-h-10 rounded-full border border-line-strong px-3.5 text-warn hover:border-warn hover:bg-soft disabled:opacity-50"
+              >
+                Excluir viagem
+              </button>
+            )}
+          </div>
+        )}
+        {!readOnly && shareOpen && (
+          <div className="flex flex-col gap-3 border-b border-line bg-surface px-4 py-3.5 text-sm sm:px-6 lg:px-8">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="font-semibold text-ink">
+                  {trip.shareToken ? "Link de visualização ativo" : "Viagem privada"}
+                </p>
+                <p className="text-xs text-ink-2">
+                  {trip.shareToken
+                    ? "Quem receber este endereço vê o roteiro completo em modo somente leitura, sem precisar de conta."
+                    : "Só a sua conta vê esta viagem. Ative um link se quiser mostrar para família ou amigos."}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={shareBusy}
+                  onClick={() => void toggleShare(!trip.shareToken)}
+                  className={`btn-press min-h-9 rounded-full px-4 text-xs font-semibold disabled:opacity-50 ${
+                    trip.shareToken
+                      ? "border border-line-strong text-warn hover:border-warn hover:bg-soft"
+                      : "bg-accent text-bg"
+                  }`}
+                >
+                  {trip.shareToken ? "Desativar link" : "Ativar link somente leitura"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShareOpen(false)}
+                  className="min-h-9 rounded-full px-3 text-xs text-muted hover:bg-soft hover:text-ink"
+                >
+                  Fechar
+                </button>
+              </div>
+            </div>
+            {shareUrl && (
+              <div className="flex flex-col gap-2 rounded-xl border border-line-strong bg-bg px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+                <p className="min-w-0 break-all font-mono text-xs text-ink">{shareUrl}</p>
+                <button
+                  type="button"
+                  onClick={() => void share()}
+                  className="btn-press min-h-9 shrink-0 rounded-full bg-ink px-4 text-xs font-semibold text-bg"
+                >
+                  Copiar link
+                </button>
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
-      <div className="pointer-events-auto flex flex-none flex-wrap items-end justify-between gap-x-8 gap-y-4 border-b border-line bg-bg px-6 pt-5 lg:px-8">
-        <div className="flex items-center gap-4 pb-4">
+      <div className="pointer-events-auto flex flex-none flex-wrap items-end justify-between gap-x-8 gap-y-3 border-b border-line bg-bg px-4 pt-4 sm:px-6 sm:pt-5 lg:px-8">
+        <div className="flex items-center gap-3.5 pb-3 sm:gap-4 sm:pb-4">
           {heroCover && (
-            <div className="h-16 w-24 shrink-0 overflow-hidden rounded-2xl border border-line bg-soft sm:h-20 sm:w-32">
+            <div className="h-14 w-20 shrink-0 overflow-hidden rounded-2xl border border-line bg-soft sm:h-20 sm:w-32">
               <PlacePhoto src={heroCover} alt="" className="h-full w-full object-cover" />
             </div>
           )}
           <div className="min-w-0">
-            <h1 className="font-serif text-[clamp(36px,4.5vw,52px)] leading-[0.95] tracking-tight">{dest?.name ?? "Sua viagem"}</h1>
-            <p className="mt-1.5 text-ink-2">{tripSubtitle(trip)}</p>
+            {renamingTrip ? (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  const clean = tripTitleDraft.trim();
+                  if (!clean || patching) return;
+                  const ok = await patchTrip({ kind: "renameTrip", title: clean }, "Viagem renomeada.", false);
+                  if (ok) setRenamingTrip(false);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") setRenamingTrip(false);
+                }}
+                className="flex flex-wrap items-center gap-2"
+              >
+                <label htmlFor="trip-rename-input" className="sr-only">
+                  Nome da viagem
+                </label>
+                <input
+                  id="trip-rename-input"
+                  value={tripTitleDraft}
+                  onChange={(e) => setTripTitleDraft(e.target.value)}
+                  maxLength={80}
+                  required
+                  autoFocus
+                  className="min-w-0 rounded-xl border border-line-strong bg-surface px-3 py-1.5 font-serif text-base text-ink focus:border-ink focus:outline-none focus:ring-2 focus:ring-accent/30 sm:text-[28px]"
+                />
+                <button type="submit" disabled={patching || !tripTitleDraft.trim()} className="btn-press min-h-9 rounded-full bg-ink px-4 text-xs font-semibold text-bg disabled:opacity-50">
+                  Salvar
+                </button>
+                <button type="button" onClick={() => setRenamingTrip(false)} className="btn-press min-h-9 rounded-full border border-line-strong px-3 text-xs hover:bg-soft">
+                  Cancelar
+                </button>
+              </form>
+            ) : (
+              <div className="flex flex-wrap items-baseline gap-2.5">
+                <h1 className="font-serif text-[clamp(28px,7vw,52px)] leading-[0.95] tracking-tight">{tripTitle}</h1>
+                {!readOnly && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTripTitleDraft(tripTitle);
+                      setRenamingTrip(true);
+                    }}
+                    className="min-h-8 rounded-full px-2.5 py-0.5 text-xs text-muted hover:bg-soft hover:text-ink print:hidden"
+                  >
+                    Renomear
+                  </button>
+                )}
+              </div>
+            )}
+            <p className="mt-1.5 text-sm text-ink-2 sm:text-base">{tripSubtitle(trip)}</p>
             <p className="mt-1 text-xs tabular-nums text-muted">
               {trip.days.length} {trip.days.length === 1 ? "dia" : "dias"} · {basesCount} {basesCount === 1 ? "base" : "bases"} ·{" "}
               {placedStops} {placedStops === 1 ? "parada no mapa" : "paradas no mapa"}
@@ -237,47 +536,60 @@ export function TripView({ initialTrip }: { initialTrip: Trip }) {
             </p>
           </div>
         </div>
-        <div role="tablist" aria-label="Seções da viagem" className="flex gap-6 print:hidden">
-          {(
-            [
-              ["roteiro", "Roteiro"],
-              ["visao", "Visão geral"],
-            ] as const
-          ).map(([id, label], idx, list) => (
+        <div className="flex w-full items-center justify-between gap-4 sm:w-auto print:hidden">
+          <div role="tablist" aria-label="Seções da viagem" className="flex gap-6">
+            {(
+              [
+                ["roteiro", "Roteiro"],
+                ["visao", "Visão geral"],
+              ] as const
+            ).map(([id, label], idx, list) => (
+              <button
+                key={id}
+                id={`tab-${id}`}
+                role="tab"
+                type="button"
+                tabIndex={tab === id ? 0 : -1}
+                aria-selected={tab === id}
+                aria-controls={`panel-${id}`}
+                onClick={() => pickTab(id)}
+                onKeyDown={(e) => {
+                  let nextIdx = -1;
+                  if (e.key === "ArrowRight") nextIdx = (idx + 1) % list.length;
+                  else if (e.key === "ArrowLeft") nextIdx = (idx - 1 + list.length) % list.length;
+                  else if (e.key === "Home") nextIdx = 0;
+                  else if (e.key === "End") nextIdx = list.length - 1;
+                  if (nextIdx >= 0) {
+                    e.preventDefault();
+                    const nextId = list[nextIdx][0];
+                    pickTab(nextId);
+                    document.getElementById(`tab-${nextId}`)?.focus();
+                  }
+                }}
+                className={`tab relative min-h-11 pb-3.5 text-[15px] sm:pb-4 ${tab === id ? "font-semibold text-ink" : "text-ink-2 hover:text-ink"}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {tab === "roteiro" && (
             <button
-              key={id}
-              id={`tab-${id}`}
-              role="tab"
               type="button"
-              tabIndex={tab === id ? 0 : -1}
-              aria-selected={tab === id}
-              aria-controls={`panel-${id}`}
-              onClick={() => pickTab(id)}
-              onKeyDown={(e) => {
-                let nextIdx = -1;
-                if (e.key === "ArrowRight") nextIdx = (idx + 1) % list.length;
-                else if (e.key === "ArrowLeft") nextIdx = (idx - 1 + list.length) % list.length;
-                else if (e.key === "Home") nextIdx = 0;
-                else if (e.key === "End") nextIdx = list.length - 1;
-                if (nextIdx >= 0) {
-                  e.preventDefault();
-                  const nextId = list[nextIdx][0];
-                  pickTab(nextId);
-                  document.getElementById(`tab-${nextId}`)?.focus();
-                }
-              }}
-              className={`tab relative min-h-11 pb-4 text-[15px] ${tab === id ? "font-semibold text-ink" : "text-ink-2 hover:text-ink"}`}
+              onClick={() => setMobileMapOpen((v) => !v)}
+              className="btn-press mb-2 min-h-9 rounded-full border border-line-strong px-3 text-xs font-medium text-ink-2 hover:bg-soft lg:hidden"
             >
-              {label}
+              {mobileMapOpen ? "Ocultar mapa" : "Ver mapa"}
             </button>
-          ))}
+          )}
         </div>
       </div>
 
-      <div className="relative h-[34vh] flex-none lg:hidden print:hidden">
-        <div id="trip-map-mobile" aria-hidden="true" className="absolute inset-0" />
-        {resetZoom}
-      </div>
+      {tab === "roteiro" && mobileMapOpen && (
+        <div className="relative h-[28vh] min-h-[200px] flex-none border-b border-line lg:hidden print:hidden">
+          <div id="trip-map-mobile" aria-hidden="true" className="absolute inset-0" />
+          {resetZoom}
+        </div>
+      )}
 
       <div id="main-content" className="flex min-h-0 flex-1 flex-col lg:flex-row">
         {tab === "roteiro" ? (
@@ -342,7 +654,7 @@ export function TripView({ initialTrip }: { initialTrip: Trip }) {
               })}
             </nav>
 
-            <section key={showLogistics ? "logistica" : day.n} className="day-in pointer-events-auto min-w-0 flex-1 overflow-y-auto bg-bg px-6 py-7 lg:px-10 print:hidden">
+            <section key={showLogistics ? "logistica" : day.n} className="day-in pointer-events-auto min-w-0 flex-1 overflow-y-auto bg-bg px-4 py-6 sm:px-6 lg:px-10 lg:py-7 print:hidden">
               {showLogistics ? (
                 <Logistics trip={trip} />
               ) : (
@@ -354,32 +666,33 @@ export function TripView({ initialTrip }: { initialTrip: Trip }) {
                   zoomTo={zoomTo}
                   busy={patching}
                   addingStop={addingStop}
-                  onToggleAddStop={() => setAddingStop((v) => !v)}
-                  onOpenRefine={(initialInstruction) =>
-                    setRefineMode({ scope: "day", day: day.n, dayTitle: day.title, ...(initialInstruction ? { initialInstruction } : {}) })
-                  }
                   onHover={(id) => scheduleHover(id, id ? null : undefined)}
                   onHoverPool={(pl) => scheduleHover(pl?.id, pl ?? null)}
                   onPick={pickStop}
-                  onSwap={(index) => setSwapAt({ day: day.n, index })}
-                  onMove={(index, toIndex) => void patchTrip({ kind: "moveItem", day: day.n, index, toIndex }, "Ordem atualizada.")}
-                  onEdit={(index, patch) => void patchTrip({ kind: "updateItem", day: day.n, index, patch }, "Atividade salva.")}
-                  onMoveDay={(index, toDay, slot) => void patchTrip({ kind: "moveToDay", fromDay: day.n, index, toDay, slot }, `Movido para o Dia ${toDay}.`)}
-                  onRemove={(index) => void patchTrip({ kind: "removeItem", day: day.n, index }, "Atividade removida.")}
-                  onAddStop={async (stop) => {
-                    clearTimeout(hoverTimerRef.current);
-                    setHoveredPoolPlace(null);
-                    setActiveId(undefined);
-                    const ok = await patchTrip({ kind: "addItem", day: day.n, ...stop }, "Parada adicionada ao dia.");
-                    if (ok) setAddingStop(false);
-                  }}
-                  onSwapDay={(toDay) => void patchTrip({ kind: "swapDays", dayA: day.n, dayB: toDay }, `Dia ${day.n} trocado com o Dia ${toDay}.`)}
+                  {...(!readOnly && {
+                    onToggleAddStop: () => setAddingStop((v) => !v),
+                    onOpenRefine: (initialInstruction) =>
+                      setRefineMode({ scope: "day", day: day.n, dayTitle: day.title, ...(initialInstruction ? { initialInstruction } : {}) }),
+                    onSwap: (index) => setSwapAt({ day: day.n, index }),
+                    onMove: (index, toIndex) => void patchTrip({ kind: "moveItem", day: day.n, index, toIndex }, "Ordem atualizada."),
+                    onEdit: (index, patch) => void patchTrip({ kind: "updateItem", day: day.n, index, patch }, "Atividade salva."),
+                    onMoveDay: (index, toDay, slot) => void patchTrip({ kind: "moveToDay", fromDay: day.n, index, toDay, slot }, `Movido para o Dia ${toDay}.`),
+                    onRemove: (index) => void patchTrip({ kind: "removeItem", day: day.n, index }, "Atividade removida."),
+                    onAddStop: async (stop) => {
+                      clearTimeout(hoverTimerRef.current);
+                      setHoveredPoolPlace(null);
+                      setActiveId(undefined);
+                      const ok = await patchTrip({ kind: "addItem", day: day.n, ...stop }, "Parada adicionada ao dia.");
+                      if (ok) setAddingStop(false);
+                    },
+                    onSwapDay: (toDay) => void patchTrip({ kind: "swapDays", dayA: day.n, dayB: toDay }, `Dia ${day.n} trocado com o Dia ${toDay}.`),
+                  })}
                 />
               )}
             </section>
           </div>
         ) : (
-          <section id="panel-visao" role="tabpanel" aria-labelledby="tab-visao" className="day-in pointer-events-auto min-w-0 flex-1 overflow-y-auto bg-bg px-6 py-8 lg:px-12 print:hidden">
+          <section id="panel-visao" role="tabpanel" aria-labelledby="tab-visao" className="day-in pointer-events-auto min-w-0 flex-1 overflow-y-auto bg-bg px-4 py-6 sm:px-6 sm:py-8 lg:px-12 print:hidden">
             <Overview trip={trip} />
           </section>
         )}
@@ -405,7 +718,7 @@ export function TripView({ initialTrip }: { initialTrip: Trip }) {
         <Overview trip={trip} />
       </div>
 
-      {swapAt && (
+      {!readOnly && swapAt && (
         <SwapPanel
           trip={trip}
           at={swapAt}
@@ -437,7 +750,7 @@ export function TripView({ initialTrip }: { initialTrip: Trip }) {
         />
       )}
 
-      {refineMode && (
+      {!readOnly && refineMode && (
         <RefineDrawer
           key={refineMode.scope === "day" ? `day-${refineMode.day}-${refineMode.initialInstruction ?? ""}` : "trip"}
           trip={trip}
@@ -457,7 +770,7 @@ export function TripView({ initialTrip }: { initialTrip: Trip }) {
         <div
           role="status"
           aria-live="polite"
-          className="toast pointer-events-auto fixed bottom-6 left-1/2 z-50 flex max-w-[92vw] -translate-x-1/2 items-center gap-3 rounded-full bg-ink px-5 py-3 text-sm text-bg shadow-lg print:hidden"
+          className="toast pointer-events-auto fixed bottom-[max(1.25rem,env(safe-area-inset-bottom))] left-1/2 z-50 flex max-w-[92vw] -translate-x-1/2 items-center gap-3 rounded-full bg-ink px-5 py-3 text-sm text-bg shadow-lg print:hidden"
         >
           <span className="truncate">{toast.msg}</span>
           {toast.canUndo && (
@@ -549,7 +862,7 @@ function DayTimeline({
   let n = 0;
   return (
     <div className="max-w-[720px]">
-      <h2 className="font-serif text-[34px] leading-tight">
+      <h2 className="font-serif text-[26px] leading-tight sm:text-[34px]">
         <span className="tabular-nums text-muted">Dia {day.n}</span> {day.title}
       </h2>
       {(head.badge || head.base) && (
@@ -662,7 +975,7 @@ function DayTimeline({
                 Mais atrações em {basePoolName}{" "}
                 <span className="font-normal tabular-nums text-muted">({baseAttractionsPool.length})</span>
               </p>
-              <p className="text-xs text-ink-2">Passe o mouse para ver em 3D no mapa ou adicione com 1 clique.</p>
+              <p className="text-xs text-ink-2">Toque para ver em 3D no mapa ou adicione com 1 clique.</p>
             </div>
             <span className="rounded-full border border-line-strong px-3 py-1 text-xs font-medium text-ink-2">
               {poolOpen ? "Recolher" : "Explorar lista"}
@@ -681,9 +994,16 @@ function DayTimeline({
                     onBlur={(e) => {
                       if (!e.currentTarget.contains(e.relatedTarget)) onHoverPool?.(undefined);
                     }}
-                    className="flex items-start justify-between gap-2.5 rounded-xl border border-line bg-bg p-2.5 transition-colors hover:border-ink"
+                    className="cv-auto flex items-start justify-between gap-2.5 rounded-xl border border-line bg-bg p-2.5 transition-colors hover:border-ink"
                   >
-                    <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onHoverPool?.(p);
+                        onPick?.(p.id);
+                      }}
+                      className="flex min-w-0 flex-1 items-start gap-2.5 text-left"
+                    >
                       <PlacePhoto src={p.image} alt={p.name} className="h-12 w-12 flex-none rounded-lg bg-soft object-cover" />
                       <div className="min-w-0">
                         <p className="truncate font-semibold text-[14px] text-ink">{p.name}</p>
@@ -696,7 +1016,7 @@ function DayTimeline({
                           <p className="mt-0.5 line-clamp-1 text-[11px] text-ink-2">{p.openingHours ?? p.description}</p>
                         )}
                       </div>
-                    </div>
+                    </button>
                     <button
                       type="button"
                       disabled={busy}
@@ -710,9 +1030,9 @@ function DayTimeline({
                           place: p,
                         })
                       }
-                      className="btn-press min-h-8 flex-none rounded-full bg-ink px-3 text-[11px] font-semibold text-bg hover:opacity-90 disabled:opacity-50"
+                      className="btn-press min-h-10 flex-none rounded-full bg-ink px-3.5 text-xs font-semibold text-bg hover:opacity-90 disabled:opacity-50"
                     >
-                      + Adicionar ao dia
+                      + Adicionar
                     </button>
                   </article>
                 ))}

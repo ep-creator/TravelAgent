@@ -114,6 +114,7 @@ export function Concierge({ initialQuery }: { initialQuery: string }) {
 
   const [input, setInput] = useState("");
   const [confirmReset, setConfirmReset] = useState(false);
+  const [mobileMapOpen, setMobileMapOpen] = useState(false);
   const confirmTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(confirmTimer.current), []);
 
@@ -190,40 +191,51 @@ export function Concierge({ initialQuery }: { initialQuery: string }) {
         </SiteHeader>
       </div>
 
-      {/* no celular o mapa fica numa faixa no topo */}
-      <div className="relative h-[34vh] flex-none lg:hidden">
-        <div id="chat-map-mobile" aria-hidden="true" className="absolute inset-0" />
-      </div>
+      {/* no celular o mapa abre sob demanda para preservar espaço para a conversa e o teclado */}
+      {mobileMapOpen && (
+        <div className="relative h-[24vh] min-h-[160px] flex-none border-b border-line lg:hidden">
+          <div id="chat-map-mobile" aria-hidden="true" className="absolute inset-0" />
+        </div>
+      )}
 
       <div className="flex min-h-0 flex-1">
         <section id="main-content" className="pointer-events-auto flex min-h-0 w-full min-w-0 flex-col bg-bg lg:w-[600px] lg:flex-none lg:border-r lg:border-line">
-          <div className="px-8 pb-4 pt-7">
-            <h1 className="font-serif text-[44px] leading-[0.95] tracking-tight">
+          <div className="px-4 pb-3 pt-5 sm:px-8 sm:pb-4 sm:pt-7">
+            <h1 className="font-serif text-[32px] leading-[0.95] tracking-tight sm:text-[44px]">
               {profile.destination ? profile.destination.name : profile.destinationIdea ? "Procurando o lugar certo" : "Nova viagem"}
             </h1>
             {profile.destination && placeParts(profile.destination).length > 1 && (
               <p className="mt-1.5 text-sm text-muted">{placeParts(profile.destination).slice(1).join(", ")}</p>
             )}
-            {/* no celular o caderno fica recolhido aqui, em vez de flutuar sobre o mapa */}
-            <details className="mt-4 lg:hidden">
-              <summary className="min-h-11 cursor-pointer py-2 text-sm text-ink-2">Ver o caderno da viagem</summary>
-              <div className="mt-2">
-                <ProfileCard profile={profile} frame={frame} />
-              </div>
-            </details>
+            {/* no celular o caderno e o mapa ficam sob demanda, em vez de disputar espaço na tela */}
+            <div className="mt-3 flex flex-wrap items-start justify-between gap-2 lg:hidden">
+              <details className="min-w-0 flex-1">
+                <summary className="min-h-11 cursor-pointer py-2 text-sm text-ink-2">Ver o caderno da viagem</summary>
+                <div className="mt-2">
+                  <ProfileCard profile={profile} frame={frame} />
+                </div>
+              </details>
+              <button
+                type="button"
+                onClick={() => setMobileMapOpen((v) => !v)}
+                className="btn-press mt-1 min-h-10 shrink-0 rounded-full border border-line-strong px-3.5 text-xs font-medium text-ink hover:bg-soft"
+              >
+                {mobileMapOpen ? "Ocultar mapa" : "Ver mapa"}
+              </button>
+            </div>
           </div>
 
-          <div ref={scrollRef} onScroll={onChatScroll} className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-8 py-4">
+          <div ref={scrollRef} onScroll={onChatScroll} className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 py-3 sm:gap-6 sm:px-8 sm:py-4">
             {messages.length === 0 && !busy && !initialQuery && (
-              <p className="font-serif text-[21px] leading-[1.45] text-ink-2">
+              <p className="font-serif text-[18px] leading-[1.45] text-ink-2 sm:text-[21px]">
                 Me conte para onde quer ir, ou o que está com vontade de viver. Pode escrever do seu jeito.
               </p>
             )}
 
-            <div aria-live="polite" className="flex flex-col gap-6">
+            <div aria-live="polite" className="flex flex-col gap-5 sm:gap-6">
               {messages.map((m, mi) =>
                 m.role === "user" ? (
-                  <div key={m.id} className="msg-in max-w-[82%] self-end whitespace-pre-wrap rounded-[18px] rounded-br-md bg-soft px-[18px] py-3 text-[16px] leading-relaxed">
+                  <div key={m.id} className="msg-in max-w-[88%] self-end whitespace-pre-wrap rounded-[18px] rounded-br-md bg-soft px-4 py-2.5 text-[15px] leading-relaxed sm:max-w-[82%] sm:px-[18px] sm:py-3 sm:text-[16px]">
                     {m.parts.map((p, i) => (p.type === "text" ? <span key={i}>{p.text}</span> : null))}
                   </div>
                 ) : (
@@ -231,7 +243,7 @@ export function Concierge({ initialQuery }: { initialQuery: string }) {
                     {m.parts.map((p, i) => {
                       if (p.type === "text") {
                         return p.text ? (
-                          <div key={i} className="font-serif text-[21px] leading-[1.45] text-ink">
+                          <div key={i} className="font-serif text-[18px] leading-[1.45] text-ink sm:text-[21px]">
                             <Markdown text={p.text} />
                           </div>
                         ) : null;
@@ -287,11 +299,15 @@ export function Concierge({ initialQuery }: { initialQuery: string }) {
                   <li key={p.id}>
                     <button
                       type="button"
+                      onClick={() => {
+                        setActiveId(p.id);
+                        if (window.innerWidth < 1024) setMobileMapOpen(true);
+                      }}
                       onMouseEnter={() => setActiveId(p.id)}
                       onMouseLeave={() => setActiveId(undefined)}
                       onFocus={() => setActiveId(p.id)}
                       onBlur={() => setActiveId(undefined)}
-                      className="flex min-h-9 items-baseline gap-2.5 text-left text-ink-2 hover:text-ink"
+                      className="flex min-h-10 items-baseline gap-2.5 text-left text-ink-2 hover:text-ink"
                     >
                       <span className="w-4 text-right text-xs text-muted">{i + 1}</span>
                       <span>{p.name}</span>
@@ -312,7 +328,7 @@ export function Concierge({ initialQuery }: { initialQuery: string }) {
             )}
           </div>
 
-          <div className="flex-none px-8 pb-6 pt-3">
+          <div className="flex-none px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 sm:px-8 sm:pb-6">
             <div className={`mb-3 rounded-2xl px-4 py-2.5 text-sm transition-colors duration-300 ${canBuild ? "ready-in bg-soft" : ""}`}>
               <div className="flex min-h-9 items-center justify-between gap-4">
                 <p className={ready.ready ? "text-ink" : "text-muted"} aria-live="polite">
@@ -342,7 +358,7 @@ export function Concierge({ initialQuery }: { initialQuery: string }) {
                 e.preventDefault();
                 send(input);
               }}
-              className="flex items-center gap-2 rounded-full border border-line-strong bg-surface p-1.5 pl-5 focus-within:border-ink focus-within:ring-2 focus-within:ring-accent/30"
+              className="flex items-center gap-2 rounded-full border border-line-strong bg-surface p-1.5 pl-4 focus-within:border-ink focus-within:ring-2 focus-within:ring-accent/30 sm:pl-5"
             >
               <label htmlFor="msg" className="sr-only">
                 Sua resposta
@@ -355,7 +371,7 @@ export function Concierge({ initialQuery }: { initialQuery: string }) {
                 maxLength={2000}
                 autoComplete="off"
                 placeholder="Responda do seu jeito…"
-                className="min-w-0 flex-1 bg-transparent py-2.5 text-ink outline-none placeholder:text-muted"
+                className="min-w-0 flex-1 bg-transparent py-2.5 text-base text-ink outline-none placeholder:text-muted"
               />
               {busy ? (
                 <button type="button" onClick={() => stop()} className="btn-press min-h-11 rounded-full border border-line-strong px-5 font-semibold hover:bg-soft">

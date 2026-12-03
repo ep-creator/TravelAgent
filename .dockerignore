@@ -1,0 +1,12 @@
+node_modules
+.next
+.git
+.data
+data
+.env
+.env.*
+!.env.example
+.agents
+.superpowers
+*.log
+*.tar.gz

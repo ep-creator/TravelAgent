@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
-import { mkdir, readdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { dataPath } from "../data-dir";
 import { TripSchema, type Trip } from "./schema";
 import { tripSubtitle } from "./view";
 
@@ -52,7 +53,7 @@ export function createTripStore(dir: string) {
         return null;
       }
     },
-    async list(limit = 12): Promise<TripSummary[]> {
+    async list(limit = 12, filter?: { ownerId?: string; includeUnowned?: boolean }): Promise<TripSummary[]> {
       let entries;
       try {
         entries = await readdir(dir, { withFileTypes: true });
@@ -65,7 +66,11 @@ export function createTripStore(dir: string) {
         .filter(isTripId);
       const loaded = await Promise.all(ids.map((id) => this.get(id)));
       return loaded
-        .filter((t): t is Trip => t !== null)
+        .filter((t): t is Trip => {
+          if (!t) return false;
+          if (!filter?.ownerId) return true;
+          return t.ownerId === filter.ownerId || (!!filter.includeUnowned && !t.ownerId);
+        })
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
         .slice(0, limit)
         .map((t) => {
@@ -76,7 +81,7 @@ export function createTripStore(dir: string) {
           );
           return {
             id: t.id,
-            destination: t.profile.destination?.name ?? t.frame?.bases[0]?.name ?? "Viagem",
+            destination: t.title?.trim() || t.profile.destination?.name || t.frame?.bases[0]?.name || "Viagem",
             subtitle: tripSubtitle(t),
             daysCount: t.days.length,
             basesCount: t.frame?.bases.length ?? 1,
@@ -86,10 +91,58 @@ export function createTripStore(dir: string) {
           };
         });
     },
+    async remove(id: string): Promise<boolean> {
+      if (!isTripId(id)) return false;
+      try {
+        await unlink(join(dir, `${id}.json`));
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    async duplicate(id: string, ownerId?: string): Promise<Trip | null> {
+      const orig = await this.get(id);
+      if (!orig) return null;
+      const baseName = orig.title?.trim() || orig.profile.destination?.name || orig.frame?.bases[0]?.name || "Viagem";
+      const suffix = " (cópia)";
+      const title = `${baseName.slice(0, 80 - suffix.length)}${suffix}`;
+      const nextOwner = ownerId ?? orig.ownerId;
+      const copy: Trip = {
+        ...orig,
+        id: newTripId(),
+        createdAt: new Date().toISOString(),
+        title,
+        shareToken: null,
+        ...(nextOwner ? { ownerId: nextOwner } : {}),
+      };
+      await this.save(copy);
+      return copy;
+    },
+    async claimUnowned(ownerId: string): Promise<number> {
+      let entries;
+      try {
+        entries = await readdir(dir, { withFileTypes: true });
+      } catch {
+        return 0;
+      }
+      const ids = entries
+        .filter((e) => e.isFile() && e.name.endsWith(".json"))
+        .map((e) => e.name.slice(0, -5))
+        .filter(isTripId);
+      let claimed = 0;
+      for (const id of ids) {
+        const trip = await this.get(id);
+        if (trip && !trip.ownerId) {
+          await this.save({ ...trip, ownerId });
+          claimed++;
+        }
+      }
+      return claimed;
+    },
   };
 }
 
 export type TripStore = ReturnType<typeof createTripStore>;
 
-/** Pasta padrão: `.data/trips` na raiz do projeto (fora do git). */
-export const defaultTripStore = () => createTripStore(join(process.cwd(), ".data", "trips"));
+/** Pasta padrão: `DATA_DIR/trips` (ou `.data/trips` na raiz do projeto). */
+export const defaultTripStore = () => createTripStore(dataPath("trips"));

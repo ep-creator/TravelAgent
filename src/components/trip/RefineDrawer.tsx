@@ -110,14 +110,14 @@ export function RefineDrawer({
         role="dialog"
         aria-modal="true"
         aria-labelledby="refine-title"
-        className="drawer overscroll-contain absolute bottom-0 right-0 top-0 flex w-full max-w-[520px] flex-col gap-5 overflow-y-auto bg-surface px-8 py-8 shadow-2xl"
+        className="drawer overscroll-contain absolute bottom-0 right-0 top-0 flex w-full max-w-[520px] flex-col gap-5 overflow-y-auto bg-surface px-5 py-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-2xl sm:px-8 sm:py-8"
       >
         <div className="flex items-start justify-between gap-4">
           <div>
             <p className="text-sm text-muted">
               {mode.scope === "day" ? `Dia ${mode.day} · ${mode.dayTitle}` : `Viagem inteira · ${trip.days.length} dias`}
             </p>
-            <h2 id="refine-title" className="mt-1 font-serif text-[34px] leading-[1.05]">
+            <h2 id="refine-title" className="mt-1 font-serif text-[28px] leading-[1.05] sm:text-[34px]">
               {mode.scope === "day" ? "Como melhorar este dia?" : "O que ajustar na viagem?"}
             </h2>
           </div>
@@ -180,7 +180,7 @@ export function RefineDrawer({
                 ? "Ex.: quero um fim de tarde em um bar com vista e menos museus…"
                 : "Ex.: troque dias muito parecidos e inclua mais mercados locais…"
             }
-            className="w-full resize-none rounded-2xl border border-line-strong bg-bg px-4 py-3 text-[15px] text-ink outline-none placeholder:text-muted focus:border-ink focus:ring-2 focus:ring-accent/30"
+            className="w-full resize-none rounded-2xl border border-line-strong bg-bg px-4 py-3 text-base text-ink outline-none placeholder:text-muted focus:border-ink focus:ring-2 focus:ring-accent/30 sm:text-[15px]"
           />
           <div className="flex items-center justify-between gap-3">
             <span className="text-xs tabular-nums text-muted">{instruction.length}/400</span>

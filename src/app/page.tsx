@@ -1,14 +1,23 @@
 import { Hero } from "@/components/Hero";
 import { SiteHeader } from "@/components/SiteHeader";
+import { requirePageUser } from "@/lib/auth/session";
+import { defaultTripStore } from "@/lib/trip/store";
 
-export default function Home() {
+export const dynamic = "force-dynamic";
+
+export default async function Home() {
+  const user = await requirePageUser("/");
+  const initialTrips = await defaultTripStore().list(
+    50,
+    user ? { ownerId: user.id, includeUnowned: user.role === "admin" } : undefined,
+  );
   return (
     // pointer-events-none no contêiner: as áreas vazias deixam arrastar o globo que está por trás
     <div className="pointer-events-none relative flex min-h-screen flex-col overflow-hidden">
       <div className="pointer-events-auto">
         <SiteHeader />
       </div>
-      <Hero />
+      <Hero initialTrips={initialTrips} />
     </div>
   );
 }

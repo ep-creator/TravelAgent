@@ -127,14 +127,14 @@ export function ItemRow({
                 required
                 maxLength={120}
                 placeholder="Nome da parada…"
-                className="w-full rounded-xl border border-line-strong bg-bg px-3 py-2 text-[15px] text-ink outline-none placeholder:text-muted focus:border-ink focus:ring-2 focus:ring-accent/30"
+                className="w-full rounded-xl border border-line-strong bg-bg px-3 py-2 text-base text-ink outline-none placeholder:text-muted focus:border-ink focus:ring-2 focus:ring-accent/30 sm:text-[15px]"
               />
             </div>
             <select
               aria-label="Período"
               value={slot}
               onChange={(e) => setSlot(e.target.value as Slot)}
-              className="min-h-10 rounded-xl border border-line-strong bg-bg px-3 text-sm text-ink focus-visible:border-ink focus-visible:ring-2 focus-visible:ring-accent/30"
+              className="min-h-10 rounded-xl border border-line-strong bg-bg px-3 text-base text-ink focus-visible:border-ink focus-visible:ring-2 focus-visible:ring-accent/30 sm:text-sm"
             >
               {SLOTS.map((s) => (
                 <option key={s} value={s} className="bg-surface text-ink">
@@ -147,7 +147,7 @@ export function ItemRow({
                 aria-label="Mover para outro dia"
                 value={targetDay}
                 onChange={(e) => setTargetDay(Number(e.target.value))}
-                className="min-h-10 rounded-xl border border-line-strong bg-bg px-3 text-sm text-ink focus-visible:border-ink focus-visible:ring-2 focus-visible:ring-accent/30"
+                className="min-h-10 rounded-xl border border-line-strong bg-bg px-3 text-base text-ink focus-visible:border-ink focus-visible:ring-2 focus-visible:ring-accent/30 sm:text-sm"
               >
                 {days.map((d) => (
                   <option key={d.n} value={d.n} className="bg-surface text-ink">
@@ -170,7 +170,7 @@ export function ItemRow({
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 placeholder="Por que ir ou observação…"
-                className="w-full resize-none rounded-xl border border-line-strong bg-bg px-3 py-2 text-sm text-ink outline-none placeholder:text-muted focus:border-ink focus:ring-2 focus:ring-accent/30"
+                className="w-full resize-none rounded-xl border border-line-strong bg-bg px-3 py-2 text-base text-ink outline-none placeholder:text-muted focus:border-ink focus:ring-2 focus:ring-accent/30 sm:text-sm"
               />
             </div>
             <div>
@@ -182,7 +182,7 @@ export function ItemRow({
                 type="time"
                 value={time}
                 onChange={(e) => setTime(e.target.value)}
-                className="w-full rounded-xl border border-line-strong bg-bg px-3 py-2 text-sm tabular-nums text-ink outline-none focus:border-ink focus:ring-2 focus:ring-accent/30"
+                className="w-full rounded-xl border border-line-strong bg-bg px-3 py-2 text-base tabular-nums text-ink outline-none focus:border-ink focus:ring-2 focus:ring-accent/30 sm:text-sm"
               />
             </div>
             <div>
@@ -198,7 +198,7 @@ export function ItemRow({
                 value={durationMin}
                 onChange={(e) => setDurationMin(e.target.value)}
                 placeholder="Min…"
-                className="w-full rounded-xl border border-line-strong bg-bg px-3 py-2 text-sm tabular-nums text-ink outline-none placeholder:text-muted focus:border-ink focus:ring-2 focus:ring-accent/30"
+                className="w-full rounded-xl border border-line-strong bg-bg px-3 py-2 text-base tabular-nums text-ink outline-none placeholder:text-muted focus:border-ink focus:ring-2 focus:ring-accent/30 sm:text-sm"
               />
             </div>
           </div>
@@ -210,7 +210,7 @@ export function ItemRow({
               value={tip}
               onChange={(e) => setTip(e.target.value)}
               placeholder="Dica prática (melhor horário, ingresso, vista)…"
-              className="min-w-0 flex-1 rounded-xl border border-line-strong bg-bg px-3 py-2 text-sm text-ink outline-none placeholder:text-muted focus:border-ink focus:ring-2 focus:ring-accent/30"
+              className="min-w-0 flex-1 rounded-xl border border-line-strong bg-bg px-3 py-2 text-base text-ink outline-none placeholder:text-muted focus:border-ink focus:ring-2 focus:ring-accent/30 sm:text-sm"
             />
             <div className="flex items-center gap-2">
               <button type="button" onClick={() => setEditing(false)} className="btn-press min-h-9 rounded-full border border-line-strong px-3.5 text-xs hover:bg-soft">
@@ -235,7 +235,7 @@ export function ItemRow({
         if (!pickable || (e.target as HTMLElement).closest("button, a")) return;
         onPick!(place!.id);
       }}
-      className={`item-row grid ${pickable ? "cursor-pointer" : ""} ${zoomed ? "bg-soft ring-1 ring-inset ring-accent/30" : ""} grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1 border-b border-line ${meal ? "py-3" : "py-5"} transition-colors @[600px]:grid-cols-[92px_minmax(0,1fr)_auto] ${active && !zoomed ? "bg-soft/60" : ""}`}
+      className={`item-row cv-auto grid ${pickable ? "cursor-pointer" : ""} ${zoomed ? "bg-soft ring-1 ring-inset ring-accent/30" : ""} grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1 border-b border-line ${meal ? "py-3.5" : "py-5"} transition-colors @[600px]:grid-cols-[92px_minmax(0,1fr)_auto] ${active && !zoomed ? "bg-soft/60" : ""}`}
       style={{ "--i": i } as React.CSSProperties}
     >
       <span
@@ -359,7 +359,7 @@ export function ItemRow({
         </div>
       </div>
       {!printMode && (onSwap || onEdit || onMove || onRemove) && (
-        <div className="flex flex-col items-end gap-1.5">
+        <div className="col-span-2 mt-2 flex flex-row flex-wrap items-center justify-between gap-2 @[600px]:col-span-1 @[600px]:mt-0 @[600px]:flex-col @[600px]:items-end @[600px]:justify-start @[600px]:gap-1.5">
           {onSwap && (
             <button type="button" disabled={busy} onClick={() => onSwap(i)} className="btn-press h-fit min-h-10 rounded-full border border-line-strong px-4 text-sm hover:border-ink hover:bg-soft disabled:opacity-50">
               Trocar
@@ -367,7 +367,7 @@ export function ItemRow({
           )}
           <div className="flex items-center gap-1">
             {onEdit && (
-              <button type="button" disabled={busy} onClick={startEdit} className="btn-press min-h-8 rounded-full px-2.5 text-xs text-muted hover:bg-soft hover:text-ink disabled:opacity-50">
+              <button type="button" disabled={busy} onClick={startEdit} className="btn-press min-h-9 rounded-full px-3 text-xs text-muted hover:bg-soft hover:text-ink disabled:opacity-50">
                 Editar
               </button>
             )}
@@ -377,7 +377,7 @@ export function ItemRow({
                 disabled={busy}
                 aria-label="Subir atividade"
                 onClick={() => onMove(i - 1)}
-                className="btn-press grid h-8 w-8 place-items-center rounded-full text-muted hover:bg-soft hover:text-ink disabled:opacity-50"
+                className="btn-press grid h-9 w-9 place-items-center rounded-full text-muted hover:bg-soft hover:text-ink disabled:opacity-50"
               >
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="M12 19V5M5 12l7-7 7 7" />
@@ -390,7 +390,7 @@ export function ItemRow({
                 disabled={busy}
                 aria-label="Descer atividade"
                 onClick={() => onMove(i + 1)}
-                className="btn-press grid h-8 w-8 place-items-center rounded-full text-muted hover:bg-soft hover:text-ink disabled:opacity-50"
+                className="btn-press grid h-9 w-9 place-items-center rounded-full text-muted hover:bg-soft hover:text-ink disabled:opacity-50"
               >
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="M12 5v14M5 12l7 7 7-7" />
@@ -403,7 +403,7 @@ export function ItemRow({
                 disabled={busy}
                 aria-label="Remover atividade"
                 onClick={onRemove}
-                className="btn-press grid h-8 w-8 place-items-center rounded-full text-muted hover:bg-soft hover:text-warn disabled:opacity-50"
+                className="btn-press grid h-9 w-9 place-items-center rounded-full text-muted hover:bg-soft hover:text-warn disabled:opacity-50"
               >
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
                   <path d="M6 6l12 12M18 6L6 18" />

@@ -26,8 +26,14 @@ export function createRateLimiter(o: { limit: number; windowMs: number; now?: ()
   };
 }
 
-export function clientKey(req: Request) {
-  return req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+export function clientKey(req: Request, userId?: string) {
+  if (userId) return `user:${userId}`;
+  return (
+    req.headers.get("cf-connecting-ip")?.trim() ||
+    req.headers.get("x-real-ip")?.trim() ||
+    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    "local"
+  );
 }
 
 export function tooManyRequests(retryAfterS: number) {
@@ -37,7 +43,8 @@ export function tooManyRequests(retryAfterS: number) {
   );
 }
 
-// limites do app (por IP)
+// limites do app (por usuário autenticado ou IP)
 export const chatLimiter = createRateLimiter({ limit: 30, windowMs: 60_000 });
 export const tripLimiter = createRateLimiter({ limit: 5, windowMs: 10 * 60_000 });
 export const swapLimiter = createRateLimiter({ limit: 20, windowMs: 10 * 60_000 });
+export const authLimiter = createRateLimiter({ limit: 12, windowMs: 15 * 60_000 });

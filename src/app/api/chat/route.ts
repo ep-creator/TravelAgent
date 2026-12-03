@@ -2,6 +2,7 @@ import type { UIMessage } from "ai";
 import { z } from "zod";
 import { chatModel, plannerModel } from "@/lib/agent/model";
 import { friendlyModelError } from "@/lib/agent/fallback";
+import { requireApiUser } from "@/lib/auth/session";
 import { dropIncompleteToolCalls, userTextsOf } from "@/lib/chat/sanitize";
 import { runAgent } from "@/lib/agent/run";
 import { emptyProfile, TravelerProfileSchema } from "@/lib/profile";
@@ -29,7 +30,10 @@ export async function POST(req: Request) {
     );
   }
 
-  const limit = chatLimiter.check(clientKey(req));
+  const auth = await requireApiUser(req);
+  if (!auth.ok) return auth.response;
+
+  const limit = chatLimiter.check(clientKey(req, auth.user?.id));
   if (!limit.ok) return tooManyRequests(limit.retryAfterS);
 
   const parsed = BodySchema.safeParse(await req.json().catch(() => null));
@@ -53,8 +57,8 @@ export async function POST(req: Request) {
   }
 
   const result = await runAgent({
-    model: chatModel(),
-    planner: plannerModel(),
+    model: chatModel(auth.user?.id),
+    planner: plannerModel(auth.user?.id),
     messages: dropIncompleteToolCalls(messages),
     profile: parsed.data.profile ?? emptyProfile(),
     frame,

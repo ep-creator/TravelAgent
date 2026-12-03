@@ -91,6 +91,9 @@ export const OverviewSchema = z.object({
 export const TripSchema = z.object({
   id: z.string().regex(/^[A-Za-z0-9_-]{10}$/),
   createdAt: z.string(),
+  title: z.string().trim().min(1).max(80).optional(),
+  ownerId: z.string().min(1).max(64).optional(),
+  shareToken: z.string().min(16).max(64).nullable().optional(),
   profile: TravelerProfileSchema,
   climate: ClimateSchema.nullable(),
   coverImage: z.url({ protocol: /^https?$/ }).optional().catch(undefined),

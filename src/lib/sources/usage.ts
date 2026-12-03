@@ -1,5 +1,6 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { dirname } from "node:path";
+import { dataPath } from "../data-dir";
 
 export const SERP_MONTHLY_LIMIT = 250;
 const USAGE_TTL_MS = 5 * 60_000;
@@ -9,7 +10,7 @@ export type Usage = { used: number; limit: number; left: number; source: "accoun
 
 type Opts = { usageFile?: string; now?: () => number };
 
-const defaultFile = () => join(process.cwd(), ".data", "serp-usage.json");
+const defaultFile = () => dataPath("serp-usage.json");
 const monthOf = (t: number) => new Date(t).toISOString().slice(0, 7);
 
 /** `null` quando o arquivo existe mas não dá para ler (não deve ser sobrescrito). */

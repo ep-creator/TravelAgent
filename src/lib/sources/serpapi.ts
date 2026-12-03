@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { dataPath } from "../data-dir";
 import { recordLocalSearch } from "./usage";
 
 export { SOURCES, type Source } from "./source";
@@ -100,7 +101,7 @@ export async function serpSearch(params: Params, ctx: Ctx): Promise<SerpResult> 
   if (!key) return fail("no-key", "Falta SERP_API_API_KEY no .env.local.");
   if (ctx.signal?.aborted) return ABORTED();
 
-  const dir = ctx.cacheDir ?? join(process.cwd(), ".data", "serp-cache");
+  const dir = ctx.cacheDir ?? dataPath("serp-cache");
   const file = join(dir, `${cacheKey(params)}.json`);
 
   // com sinal, a busca é só desta chamada: Parar não pode abortar a de outra conversa

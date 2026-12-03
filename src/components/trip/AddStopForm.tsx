@@ -98,7 +98,7 @@ export function AddStopForm({
       onKeyDown={(e) => {
         if (e.key === "Escape") onCancel();
       }}
-      className="option-in mt-4 flex flex-col gap-3.5 rounded-2xl border border-line-strong bg-surface p-5"
+      className="option-in mt-4 flex flex-col gap-3.5 rounded-2xl border border-line-strong bg-surface p-4 sm:p-5"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
@@ -129,7 +129,7 @@ export function AddStopForm({
               id="add-slot"
               value={slot}
               onChange={(e) => setSlot(e.target.value as Slot)}
-              className="min-h-9 rounded-full border border-line-strong bg-bg px-3 text-sm text-ink"
+              className="min-h-9 rounded-full border border-line-strong bg-bg px-3 text-base text-ink sm:text-sm"
             >
               {SLOTS.map((s) => (
                 <option key={s} value={s} className="bg-surface text-ink">
@@ -160,7 +160,7 @@ export function AddStopForm({
               onChange={(e) => setQuery(e.target.value)}
               maxLength={80}
               placeholder="Ex.: livraria, ramen, mirante, café especial…"
-              className="min-w-0 flex-1 rounded-xl border border-line-strong bg-bg px-3.5 py-2.5 text-[15px] text-ink outline-none placeholder:text-muted focus:border-ink focus:ring-2 focus:ring-accent/30"
+              className="min-w-0 flex-1 rounded-xl border border-line-strong bg-bg px-3.5 py-2.5 text-base text-ink outline-none placeholder:text-muted focus:border-ink focus:ring-2 focus:ring-accent/30 sm:text-[15px]"
             />
             <button
               type="submit"
@@ -276,7 +276,7 @@ export function AddStopForm({
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="Ex.: Livraria Bertrand, passeio de barco, café da tarde…"
-              className="w-full rounded-xl border border-line-strong bg-bg px-3.5 py-2.5 text-[15px] text-ink outline-none placeholder:text-muted focus:border-ink focus:ring-2 focus:ring-accent/30"
+              className="w-full rounded-xl border border-line-strong bg-bg px-3.5 py-2.5 text-base text-ink outline-none placeholder:text-muted focus:border-ink focus:ring-2 focus:ring-accent/30 sm:text-[15px]"
             />
           </div>
 
@@ -292,7 +292,7 @@ export function AddStopForm({
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 placeholder="Por que ir (opcional)…"
-                className="w-full rounded-xl border border-line-strong bg-bg px-3.5 py-2 text-sm text-ink outline-none placeholder:text-muted focus:border-ink focus:ring-2 focus:ring-accent/30"
+                className="w-full rounded-xl border border-line-strong bg-bg px-3.5 py-2 text-base text-ink outline-none placeholder:text-muted focus:border-ink focus:ring-2 focus:ring-accent/30 sm:text-sm"
               />
             </div>
             <div>
@@ -306,7 +306,7 @@ export function AddStopForm({
                 value={tip}
                 onChange={(e) => setTip(e.target.value)}
                 placeholder="Dica prática (opcional)…"
-                className="w-full rounded-xl border border-line-strong bg-bg px-3.5 py-2 text-sm text-ink outline-none placeholder:text-muted focus:border-ink focus:ring-2 focus:ring-accent/30"
+                className="w-full rounded-xl border border-line-strong bg-bg px-3.5 py-2 text-base text-ink outline-none placeholder:text-muted focus:border-ink focus:ring-2 focus:ring-accent/30 sm:text-sm"
               />
             </div>
           </div>

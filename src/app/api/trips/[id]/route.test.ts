@@ -1,0 +1,75 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { defaultTripStore } from "@/lib/trip/store";
+import type { Trip } from "@/lib/trip/schema";
+import { DELETE, GET, PATCH, POST } from "./route";
+
+const tripFixture: Trip = {
+  id: "AbCdEf1234",
+  createdAt: "2026-10-05T12:00:00.000Z",
+  profile: {
+    destination: { name: "Suíça", latitude: 47.37, longitude: 8.54, kind: "country" },
+    inferred: [],
+  },
+  climate: null,
+  places: [],
+  days: [{ n: 1, type: "travel", title: "Chegada", summary: "", items: [] }],
+  overview: { why: "", neighborhoods: [], checklist: [] },
+};
+
+let cwd: string;
+
+beforeEach(async () => {
+  cwd = await mkdtemp(join(tmpdir(), "trip-id-route-"));
+  vi.spyOn(process, "cwd").mockReturnValue(cwd);
+  await defaultTripStore().save(tripFixture);
+});
+
+afterEach(async () => {
+  vi.restoreAllMocks();
+  await rm(cwd, { recursive: true, force: true });
+});
+
+const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
+
+describe("/api/trips/[id]", () => {
+  it("PATCH renameTrip atualiza o título e GET devolve a viagem renomeada", async () => {
+    const patchRes = await PATCH(
+      new Request("http://localhost/api/trips/AbCdEf1234", {
+        method: "PATCH",
+        headers: { "x-forwarded-for": "10.0.0.1" },
+        body: JSON.stringify({ kind: "renameTrip", title: "Suíça de Inverno" }),
+      }),
+      ctx("AbCdEf1234"),
+    );
+    expect(patchRes.status).toBe(200);
+    const updated = (await patchRes.json()) as Trip;
+    expect(updated.title).toBe("Suíça de Inverno");
+
+    const getRes = await GET(new Request("http://localhost/api/trips/AbCdEf1234"), ctx("AbCdEf1234"));
+    expect(((await getRes.json()) as Trip).title).toBe("Suíça de Inverno");
+  });
+
+  it("POST duplicate cria uma nova viagem com 201 e DELETE exclui", async () => {
+    const postRes = await POST(
+      new Request("http://localhost/api/trips/AbCdEf1234", {
+        method: "POST",
+        headers: { "x-forwarded-for": "10.0.0.2" },
+        body: JSON.stringify({ action: "duplicate" }),
+      }),
+      ctx("AbCdEf1234"),
+    );
+    expect(postRes.status).toBe(201);
+    const copy = (await postRes.json()) as Trip;
+    expect(copy.id).not.toBe("AbCdEf1234");
+    expect(copy.title).toBe("Suíça (cópia)");
+
+    const delRes = await DELETE(new Request("http://localhost/api/trips/AbCdEf1234", { method: "DELETE" }), ctx("AbCdEf1234"));
+    expect(delRes.status).toBe(200);
+
+    const missingRes = await GET(new Request("http://localhost/api/trips/AbCdEf1234"), ctx("AbCdEf1234"));
+    expect(missingRes.status).toBe(404);
+  });
+});

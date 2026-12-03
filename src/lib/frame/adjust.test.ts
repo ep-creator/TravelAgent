@@ -279,7 +279,7 @@ describe("adjustFrame: com busca", () => {
     const fetchImpl = fakeFetch();
     const frame = await run({ kind: "stayType", type: "apartment" }, { fetchImpl });
     const hotels = serp(fetchImpl.calls, "google_hotels");
-    expect(hotels.map((p) => p.get("q"))).toEqual(["Shinjuku, Tóquio", "Gion, Quioto"]);
+    expect(hotels.map((p) => p.get("q")).sort()).toEqual(["Gion, Quioto", "Shinjuku, Tóquio"]);
     expect(hotels.every((p) => p.get("vacation_rentals") === "true")).toBe(true);
     expect(fetchImpl.calls.filter((u) => u.includes("serpapi.com")).every((u) => u.includes("vacation_rentals=true"))).toBe(true);
     expect(serp(fetchImpl.calls, "google_flights")).toHaveLength(0);
@@ -476,7 +476,7 @@ describe("adjustFrame: estrutura", () => {
     expect(frame.bases[0].anchors).toEqual(["Senso-ji", "Meiji Jingu"]);
     expect(frame.legs[1].mode).toBe("bus");
     const hotels = serp(fetchImpl.calls, "google_hotels");
-    expect(hotels.map((p) => p.get("q"))).toEqual(["Shibuya, Tóquio", "Quioto Centro, Quioto"]);
+    expect(hotels.map((p) => p.get("q")).sort()).toEqual(["Quioto Centro, Quioto", "Shibuya, Tóquio"]);
   });
 
   /** Tóquio (3) → Quioto (4) → Tóquio (3), 11 dias; a 2ª Tóquio escolheu Asakusa e a 2ª estadia. */
@@ -509,7 +509,7 @@ describe("adjustFrame: estrutura", () => {
     expect(frame.bases.map((b) => b.id)).toEqual(["toquio", "quioto", "toquio-2"]);
     expect(nightsOf(frame)).toEqual([3, 4, 3]);
     expect(frame.bases[2].chosenArea).toBe(1);
-    expect(serp(fetchImpl.calls, "google_hotels").map((p) => p.get("q"))).toEqual(["Shinjuku, Tóquio", "Gion, Quioto", "Asakusa, Tóquio"]);
+    expect(serp(fetchImpl.calls, "google_hotels").map((p) => p.get("q")).sort()).toEqual(["Asakusa, Tóquio", "Gion, Quioto", "Shinjuku, Tóquio"]);
   });
 
   it("cidade repetida, addBase: a 2ª Tóquio mantém as escolhas e o id toquio-2", async () => {

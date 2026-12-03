@@ -152,14 +152,14 @@ export function SwapPanel({
         role="dialog"
         aria-modal="true"
         aria-labelledby="swap-title"
-        className="drawer overscroll-contain absolute bottom-0 right-0 top-0 flex w-full max-w-[520px] flex-col gap-5 overflow-y-auto bg-surface px-8 py-8 shadow-2xl"
+        className="drawer overscroll-contain absolute bottom-0 right-0 top-0 flex w-full max-w-[520px] flex-col gap-5 overflow-y-auto bg-surface px-5 py-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-2xl sm:px-8 sm:py-8"
       >
         <div className="flex items-start justify-between gap-4">
           <div>
             <p className="text-sm text-muted">
               Dia {at.day}, {SLOT_LABEL[item.slot].toLowerCase()}: {item.title}
             </p>
-            <h2 id="swap-title" className="mt-1 font-serif text-[34px] leading-[1.05]">
+            <h2 id="swap-title" className="mt-1 font-serif text-[28px] leading-[1.05] sm:text-[34px]">
               O que vocês preferem no lugar?
             </h2>
           </div>
@@ -205,7 +205,7 @@ export function SwapPanel({
             maxLength={300}
             autoComplete="off"
             placeholder="Ex.: algo com vista e mais em conta…"
-            className="min-w-0 flex-1 bg-transparent py-2.5 focus:outline-none placeholder:text-muted"
+            className="min-w-0 flex-1 bg-transparent py-2.5 text-base focus:outline-none placeholder:text-muted sm:text-[15px]"
           />
           <button type="submit" disabled={loading} className="btn-press min-h-11 rounded-full bg-ink px-5 font-semibold text-bg disabled:opacity-50">
             Buscar

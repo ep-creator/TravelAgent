@@ -133,4 +133,10 @@ describe("applyTripEdit", () => {
     expect(restored.days).toEqual(t.days);
     expect(restored.places).toEqual(t.places);
   });
+
+  it("renameTrip define um título customizado para a viagem", () => {
+    const t = baseTrip();
+    const renamed = applyTripEdit(t, { kind: "renameTrip", title: "Réveillon nos Alpes" });
+    expect(renamed.title).toBe("Réveillon nos Alpes");
+  });
 });

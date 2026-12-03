@@ -241,11 +241,11 @@ ${baseBlocks.join("\n\n")}
 
 Regras de curadoria e logística:
 - Exatamente ${days.length} dia(s), com o mesmo "n" do plano.
-- Prioridade máxima às atrações: em TODO dia "normal" ou "daytrip", preencha 2 a 3 atrações reais da lista que combinem com o perfil (${pace.rule}). Nunca devolva dia normal vazio ("free") se ainda há atrações reais disponíveis na base.${freeHalf}
+- Prioridade máxima às atrações: em TODO dia intermediário (do Dia 2 até o penúltimo dia, inclusive em dias de troca de base entre cidades), preencha NO MÍNIMO 2 atrações ou visitas reais da lista (${pace.rule}). Nunca devolva dia intermediário vazio ("free") se ainda há atrações reais disponíveis.${freeHalf}
 - Confira datas e funcionamento: respeite o dia da semana e qualquer aviso "fecha ..." ou "Horário:" na lista (ex.: não coloque museu fechado às segundas na segunda-feira).
 - type: num dia "travel" devolva "travel". Num dia "normal" devolva "normal", "daytrip" (bate-volta da lista da base) ou "free" (apenas se realmente não houver atrações).
 - Coesão geográfica (MUITO importante): agrupe no mesmo dia paradas da MESMA Zona (ex.: manhã e tarde na Zona A, ou zonas vizinhas). Nunca mande o viajante cruzar a cidade sem motivo. No início ou fim do dia, dê preferência a lugares mais perto da hospedagem.
-- Dia de deslocamento: o trecho é o do esqueleto; no máximo uma atividade leve (role "secondary") perto da hospedagem ou da chegada.
+- Dia de chegada (Dia 1) e partida (último dia): o trecho é o do esqueleto; no máximo uma atividade leve (role "secondary") perto da hospedagem ou da chegada. Em dias de troca de base no meio da viagem, inclua ao menos 2 atrações reais (antes de partir ou ao chegar na nova base).
 - slot só morning, afternoon, sunset ou evening. Nada de restaurante, café ou almoço nos itens.
 - time: informe horário sugerido no formato "HH:MM" (ex.: "09:30", "14:30") quando abertura, hora marcada ou luz do pôr do sol importarem; deixe null quando o horário puder ser livre.
 - Não repita atração na viagem. Use sempre o código curto ("P1", "P2"...) em placeId. Sem atração adequada, use placeId null.
@@ -333,30 +333,51 @@ export async function buildTrip(opts: {
     overpassOpts: { deadline },
   });
 
-  // 1. atrações por base (Google Maps; sem chave ou sem cota, OpenStreetMap)
+  // 1. atrações por base + 2. clima da primeira base (em paralelo)
   onProgress({ step: "areas", status: "running" });
   const attractionsDeadline = Date.now() + budgetMs;
   const byBase = new Map<string, Place[]>();
   const byId = new Map<string, Place>();
   const notes: string[] = [];
+  const sameCityBase = (aId?: string, bId?: string): boolean => {
+    if (!aId || !bId) return false;
+    if (aId === bId) return true;
+    const a = baseById.get(aId);
+    const b = baseById.get(bId);
+    return !!a && !!b && (norm(a.name) === norm(b.name) || haversineM(a, b) <= 20_000);
+  };
+  const month = Number(frame.dates.start.match(/^\d{4}-(\d{2})/)?.[1]) || monthFromProfile(profile);
+  const first = bases[0];
+  const climatePromise = month && first ? getClimate({ latitude: first.latitude, longitude: first.longitude, month }, fetchImpl, now) : null;
+
+  const baseAttractionResults = await Promise.all(
+    bases.map((b, i) =>
+      findAttractions(
+        {
+          base: b.name,
+          latitude: b.latitude,
+          longitude: b.longitude,
+          interests: profile.interests ?? [],
+          avoid: profile.avoid ?? [],
+          anchors: b.anchors,
+          dayTrips: b.dayTrips,
+          limit: 35,
+        },
+        ctx(attractionBudgets[i], attractionsDeadline),
+      ),
+    ),
+  );
   for (const [i, b] of bases.entries()) {
-    const r = await findAttractions(
-      {
-        base: b.name,
-        latitude: b.latitude,
-        longitude: b.longitude,
-        interests: profile.interests ?? [],
-        avoid: profile.avoid ?? [],
-        anchors: b.anchors,
-        dayTrips: b.dayTrips,
-        limit: 35,
-      },
-      ctx(attractionBudgets[i], attractionsDeadline),
-    );
+    const r = baseAttractionResults[i];
     if (r.note && r.source !== "osm") notes.push(r.note);
     const own: Place[] = [];
     for (const p of r.places) {
-      if (byId.has(p.id)) continue;
+      const existing = byId.get(p.id);
+      if (existing) {
+        // Mesma cidade visitada novamente (ex.: milao -> ... -> milao-2) compartilha o acervo da base original
+        if (sameCityBase(existing.baseId, b.id)) own.push(existing);
+        continue;
+      }
       const place = { ...p, area: b.name, baseId: b.id };
       byId.set(p.id, place);
       own.push(place);
@@ -370,13 +391,11 @@ export async function buildTrip(opts: {
     detail: [`${plural(attractions.length, "atração", "atrações")} em ${plural(bases.length, "base", "bases")}`, ...notes].join(". "),
   });
 
-  // 2. clima (mês da ida do esqueleto, na primeira base)
+  // 2. clima (resultado da busca iniciada junto com as atrações)
   onProgress({ step: "climate", status: "running" });
-  const month = Number(frame.dates.start.match(/^\d{4}-(\d{2})/)?.[1]) || monthFromProfile(profile);
-  const first = bases[0];
   let climate: Trip["climate"] = null;
-  if (month && first) {
-    const c = await getClimate({ latitude: first.latitude, longitude: first.longitude, month }, fetchImpl, now);
+  if (climatePromise) {
+    const c = await climatePromise;
     if (c.ok) climate = c;
     onProgress({ step: "climate", status: c.ok ? "done" : "failed", detail: c.ok ? `${c.avgHighC}° / ${c.avgLowC}°` : c.error });
   } else {
@@ -394,7 +413,7 @@ export async function buildTrip(opts: {
   }
   const chunkUsedIds = new Set<string>();
   const chunkUsedTitles: string[] = [];
-  const allAliases = new Map<string, Place>();
+  const aliasesByModelDay = new WeakMap<Plan["days"][number], Map<string, Place>>();
   let planOverview: Plan["overview"] | null = null;
   let planCosts: Plan["costs"] | undefined;
   const planDaysOut: Plan["days"] = [];
@@ -417,7 +436,6 @@ export async function buildTrip(opts: {
         attractions: chunkAttractions,
         profile,
       });
-      built.aliasToPlace.forEach((p, k) => allAliases.set(k, p));
       const { output } = await generateText({
         model,
         output: Output.object({ schema: PlanSchema }),
@@ -429,6 +447,7 @@ export async function buildTrip(opts: {
       planCosts = output.costs;
       planDaysOut.push(...output.days);
       for (const d of output.days) {
+        aliasesByModelDay.set(d, built.aliasToPlace);
         for (const it of d.items) {
           const resolved = it.placeId ? (built.aliasToPlace.get(it.placeId.trim().toUpperCase())?.id ?? it.placeId) : null;
           if (resolved) chunkUsedIds.add(resolved);
@@ -446,7 +465,6 @@ export async function buildTrip(opts: {
         profile,
         alreadyUsedTitles: chunkUsedTitles,
       });
-      built.aliasToPlace.forEach((p, k) => allAliases.set(k, p));
       const { output } = await generateText({
         model,
         output: Output.object({ schema: ChunkPlanSchema }),
@@ -456,6 +474,7 @@ export async function buildTrip(opts: {
       });
       planDaysOut.push(...output.days);
       for (const d of output.days) {
+        aliasesByModelDay.set(d, built.aliasToPlace);
         for (const it of d.items) {
           const resolved = it.placeId ? (built.aliasToPlace.get(it.placeId.trim().toUpperCase())?.id ?? it.placeId) : null;
           if (resolved) chunkUsedIds.add(resolved);
@@ -476,11 +495,16 @@ export async function buildTrip(opts: {
   let removed = 0;
   const used = new Set<string>();
   const usedModelDays = new Set<number>();
-  const resolveModelPlace = (pdBase: string, rawId: string | null, title: string): Place | undefined => {
+  const resolveModelPlace = (
+    pdBase: string,
+    rawId: string | null,
+    title: string,
+    chunkAliases?: Map<string, Place>,
+  ): Place | undefined => {
     const candidates: (Place | undefined)[] = [];
     if (rawId) {
       const cleanId = rawId.trim();
-      candidates.push(allAliases.get(cleanId.toUpperCase()), byId.get(cleanId), byId.get(`google:${cleanId}`));
+      candidates.push(chunkAliases?.get(cleanId.toUpperCase()), byId.get(cleanId), byId.get(`google:${cleanId}`));
     }
     const basePool = byBase.get(pdBase) ?? [];
     const nt = norm(title).trim();
@@ -490,7 +514,7 @@ export async function buildTrip(opts: {
         basePool.find((p) => !used.has(p.id) && (norm(p.name).includes(nt) || (norm(p.name).length >= 5 && nt.includes(norm(p.name))))),
       );
     }
-    return candidates.find((p): p is Place => !!p && p.baseId === pdBase && !isMealKind(p.kind) && !used.has(p.id));
+    return candidates.find((p): p is Place => !!p && sameCityBase(p.baseId, pdBase) && !isMealKind(p.kind) && !used.has(p.id));
   };
 
   /** Dia do modelo pelo `n`; pela posição só se aquele índice ainda não foi usado. */
@@ -501,11 +525,13 @@ export async function buildTrip(opts: {
     usedModelDays.add(k);
     return plan.days[k];
   };
-  let days: Day[] = planned.map((pd, i) => {
+  // Passada 1: resolve tudo o que o modelo já escolheu, garantindo que dias anteriores não roubem paradas dos seguintes
+  const resolvedDays = planned.map((pd, i) => {
     const md = modelDay(pd.n, i);
+    const mdAliases = md ? aliasesByModelDay.get(md) : undefined;
     const items: Item[] = [];
     for (const it of md?.items ?? []) {
-      const p = resolveModelPlace(pd.base, it.placeId, it.title);
+      const p = resolveModelPlace(pd.base, it.placeId, it.title, mdAliases);
       if (it.placeId && !p) {
         removed++;
         continue;
@@ -541,8 +567,9 @@ export async function buildTrip(opts: {
     }
     let type: Day["type"] = "travel";
     let dayItems = items;
-    if (pd.type === "travel") {
-      // deslocamento: no máximo 1 atividade com lugar, leve
+    const isEndpointTravel = pd.type === "travel" && (i === 0 || i === planned.length - 1);
+    if (isEndpointTravel) {
+      // chegada ou partida: no máximo 1 atividade com lugar, leve
       let kept = false;
       dayItems = items.flatMap((x) => {
         if (!x.placeId) return [x];
@@ -553,53 +580,71 @@ export async function buildTrip(opts: {
         kept = true;
         return [{ ...x, role: "secondary" as const }];
       });
-    } else {
+    } else if (pd.type !== "travel") {
       // bate-volta só quando a base tem bate-voltas no esqueleto
       const hasDayTrips = (baseById.get(pd.base)?.dayTrips.length ?? 0) > 0;
       type = md && (md.type === "free" || (md.type === "daytrip" && hasDayTrips)) ? md.type : "normal";
     }
-    if (pd.type === "normal" && type !== "daytrip") {
-      let placed = dayItems.filter((x) => x.placeId);
-      // Rede de segurança: se o dia normal ficou sem nenhuma atração fixada mas há atrações abertas na base, preenche 1–2 melhores
-      if (!placed.length) {
-        const cal = dayCalendar(frame.dates.start, pd.n);
-        const isOpen = (p: Place) => !cal || !p.closedDays?.includes(cal.weekdayKey);
-        const basePool = byBase.get(pd.base) ?? [];
-        const available = basePool.filter((p) => !used.has(p.id) && !isMealKind(p.kind) && isOpen(p));
-        const fallbackPool = available.length ? available : basePool.filter((p) => !used.has(p.id) && !isMealKind(p.kind));
-        if (fallbackPool.length) {
-          const picks = fallbackPool.slice(0, profile.pacing === "slow" ? 1 : 2);
-          type = "normal";
-          const fillSlots = ["morning", "afternoon"] as const;
-          const fillTimes = ["09:30", "14:30"] as const;
-          const addedItems: Item[] = picks.map((p, idx) => {
-            used.add(p.id);
-            return {
-              slot: fillSlots[idx] ?? "afternoon",
-              time: fillTimes[idx] ?? "14:30",
-              placeId: p.id,
-              title: p.name,
-              note: p.description ?? `${p.name} em ${baseById.get(pd.base)?.name ?? pd.base}, selecionado automaticamente entre os destaques locais.`,
-              walkMinFromPrev: null,
-              price: null,
-              role: idx === 0 ? ("anchor" as const) : ("secondary" as const),
-              durationMin: 90,
-              ...(p.openingHours ? { tip: `Horário: ${p.openingHours}.` } : {}),
-            };
-          });
-          dayItems = [...addedItems, ...dayItems.filter((x) => x.placeId || !FREE_OR_MEAL_TITLE_RE.test(x.title))];
-          placed = dayItems.filter((x) => x.placeId);
-        }
+    return { pd, md, type, dayItems };
+  });
+
+  // Passada 2: garante >= 2 visitas/atrações em todo dia intermediário (excluindo chegada e partida) quando há acervo na base
+  let days: Day[] = resolvedDays.map(({ pd, md, type: initType, dayItems: initItems }, i) => {
+    let type = initType;
+    let dayItems = initItems;
+    const isInteriorDay = i > 0 && i < resolvedDays.length - 1;
+    let placed = dayItems.filter((x) => x.placeId);
+    if (isInteriorDay && placed.length < 2) {
+      const needed = 2 - placed.length;
+      const cal = dayCalendar(frame.dates.start, pd.n);
+      const isOpen = (p: Place) => !cal || !p.closedDays?.includes(cal.weekdayKey);
+      const anchorPlace = placed[0]?.placeId ? byId.get(placed[0].placeId) : undefined;
+      const candidates = (byBase.get(pd.base) ?? [])
+        .filter((p) => !used.has(p.id) && !isMealKind(p.kind))
+        .sort((a, b) => {
+          const openDiff = Number(isOpen(b)) - Number(isOpen(a));
+          if (openDiff !== 0) return openDiff;
+          if (anchorPlace) return haversineM(anchorPlace, a) - haversineM(anchorPlace, b);
+          return 0;
+        });
+      const picks = candidates.slice(0, needed);
+      if (picks.length) {
+        if (type === "free") type = "normal";
+        const usedSlots = new Set(dayItems.map((x) => x.slot));
+        const candidateSlots = (["morning", "afternoon", "sunset"] as const).filter((s) => !usedSlots.has(s));
+        const fillTimes: Record<"morning" | "afternoon" | "sunset", string> = { morning: "09:30", afternoon: "14:30", sunset: "17:00" };
+        const addedItems: Item[] = picks.map((p, idx) => {
+          used.add(p.id);
+          const slot = candidateSlots[idx] ?? "afternoon";
+          return {
+            slot,
+            time: fillTimes[slot],
+            placeId: p.id,
+            title: p.name,
+            note: p.description ?? `${p.name} em ${baseById.get(pd.base)?.name ?? pd.base}, selecionado entre os destaques locais.`,
+            walkMinFromPrev: null,
+            price: null,
+            role: placed.length + idx === 0 ? ("anchor" as const) : ("secondary" as const),
+            durationMin: 90,
+            ...(p.openingHours ? { tip: `Horário: ${p.openingHours}.` } : {}),
+          };
+        });
+        const cleanExisting = dayItems.filter((x) => x.placeId || !FREE_OR_MEAL_TITLE_RE.test(x.title));
+        const SLOT_ORDER = ["morning", "lunch", "afternoon", "sunset", "evening"] as const;
+        dayItems = [...cleanExisting, ...addedItems].sort((a, b) => SLOT_ORDER.indexOf(a.slot) - SLOT_ORDER.indexOf(b.slot));
+        placed = dayItems.filter((x) => x.placeId);
       }
-      if (type === "normal") {
-        const substantive = dayItems.filter((x) => x.placeId || !FREE_OR_MEAL_TITLE_RE.test(x.title));
-        if (!substantive.length) {
-          type = "free";
-          warnings.push(`Dia ${pd.n} ficou livre: nenhuma atração da lista.`);
-        } else if (placed.length && !placed.some((x) => x.role === "anchor")) {
-          placed[0].role = "anchor";
-        }
+    }
+    if (type === "normal") {
+      const substantive = dayItems.filter((x) => x.placeId || !FREE_OR_MEAL_TITLE_RE.test(x.title));
+      if (!substantive.length) {
+        type = "free";
+        warnings.push(`Dia ${pd.n} ficou livre: nenhuma atração da lista.`);
+      } else if (placed.length && !placed.some((x) => x.role === "anchor")) {
+        placed[0].role = "anchor";
       }
+    } else if (isInteriorDay && placed.length && !placed.some((x) => x.role === "anchor")) {
+      placed[0].role = "anchor";
     }
     return { n: pd.n, type, base: pd.base, title: md?.title ?? `Dia ${pd.n}`, summary: md?.summary ?? "", items: dayItems };
   });
@@ -663,20 +708,19 @@ export async function buildTrip(opts: {
     }
   }
 
-  // 4. comida perto das âncoras (até 3 grupos por base) e refeições encaixadas pelo código
+  // 4. comida perto das âncoras (até 3 grupos por base) em lotes paralelos de 4 e refeições encaixadas pelo código
   onProgress({ step: "places", status: "running" });
   const foodDeadline = Date.now() + budgetMs;
   const attractionsUsed = attractionBudgets.reduce((n, b) => n + b.used, 0);
   const foodBudget = new SearchBudget(TRIP_SEARCHES - attractionsUsed);
-  const foodByBase = new Map<string, Place[]>();
-  let groupCount = 0;
+  const foodByBase = new Map<string, Place[]>(bases.map((b) => [b.id, []]));
+  const foodTasks: Array<{ base: Base; center: LatLng; radiusM: number; query?: string }> = [];
   for (const b of bases) {
     const anchors = days
       .filter((d) => d.base === b.id)
       .flatMap((d) => d.items)
       .filter((it) => it.role === "anchor" && it.placeId)
       .map((it) => byId.get(it.placeId!)!);
-    const found: Place[] = [];
     const prefFoodQuery = profile.food?.likes?.[0]
       ? `restaurantes ${profile.food.likes[0]}`
       : profile.food?.restrictions?.some((x) => /vegetari|vegan|sem carne/i.test(x))
@@ -695,11 +739,25 @@ export async function buildTrip(opts: {
       groups.push({ center, radiusM: MAX_FOOD_RADIUS_M });
     }
     for (const [gi, g] of groups.entries()) {
-      groupCount++;
-      const r = await findFood(
-        { ...g.center, radiusM: g.radiusM, limit: FOOD_LIMIT, ...(gi > 0 && prefFoodQuery ? { query: prefFoodQuery } : {}) },
-        ctx(foodBudget, foodDeadline),
-      );
+      foodTasks.push({
+        base: b,
+        center: g.center,
+        radiusM: g.radiusM,
+        ...(gi > 0 && prefFoodQuery ? { query: prefFoodQuery } : {}),
+      });
+    }
+  }
+  const groupCount = foodTasks.length;
+  for (let s = 0; s < foodTasks.length; s += 4) {
+    const batch = foodTasks.slice(s, s + 4);
+    const results = await Promise.all(
+      batch.map((t) =>
+        findFood({ ...t.center, radiusM: t.radiusM, limit: FOOD_LIMIT, ...(t.query ? { query: t.query } : {}) }, ctx(foodBudget, foodDeadline)),
+      ),
+    );
+    for (const [bi, r] of results.entries()) {
+      const b = batch[bi].base;
+      const found = foodByBase.get(b.id)!;
       for (const p of r.places) {
         if (byId.has(p.id)) continue;
         const place = { ...p, area: b.name, baseId: b.id };
@@ -707,7 +765,6 @@ export async function buildTrip(opts: {
         found.push(place);
       }
     }
-    foodByBase.set(b.id, found);
   }
   const foodCount = [...foodByBase.values()].reduce((n, f) => n + f.length, 0);
   const allPlaces = [...byId.values()];

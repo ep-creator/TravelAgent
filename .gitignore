@@ -46,5 +46,6 @@ next-env.d.ts
 
 .superpowers/
 .data/
+/data/
 .agents/
 travelagent-esqueleto.tar.gz

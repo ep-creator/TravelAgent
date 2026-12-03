@@ -116,8 +116,8 @@ Dois papéis, cada um com seu modelo (trocáveis por variável de ambiente, veja
 
 | Papel | Modelo padrão | Variáveis | Faz |
 |---|---|---|---|
-| Entrevistadora | `gemini-flash-lite-latest` → reserva `gemini-3.7-flash` | `CHAT_MODEL`, `CHAT_FALLBACK_MODELS` | Conversa, registra perfil e anotações, geocode, clima, atalhos de resposta, trocas de atividade |
-| Planejadora | `gemini-3.8-flash` → reserva `gemini-3.7-flash` | `PLANNER_MODEL`, `PLANNER_FALLBACK_MODELS` | Sugerir destinos; escolher bairros; montar o roteiro |
+| Entrevistadora | `gemini-4-neon` → reserva `gemini-4-carbon`, `gemini-4-hydrogen` | `CHAT_MODEL`, `CHAT_FALLBACK_MODELS` | Conversa, registra perfil e anotações, geocode, clima, atalhos de resposta |
+| Planejadora | `gemini-4-carbon` → reserva `gemini-4-neon`, `gemini-4-hydrogen` | `PLANNER_MODEL`, `PLANNER_FALLBACK_MODELS` | Sugerir destinos; escolher bairros; montar e refinar o roteiro; trocas de atividade |
 
 Orçamento de pedidos (o nível gratuito limita pedidos por minuto, não tokens):
 

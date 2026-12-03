@@ -1,5 +1,6 @@
 import { plannerModel } from "@/lib/agent/model";
 import { friendlyModelError } from "@/lib/agent/fallback";
+import { requireApiUser } from "@/lib/auth/session";
 import { clientKey, tooManyRequests, tripLimiter } from "@/lib/ratelimit";
 import { TripBodySchema } from "@/lib/trip/body";
 import { FRAME_REQUIRED } from "@/lib/trip/body";
@@ -9,9 +10,14 @@ import { defaultTripStore } from "@/lib/trip/store";
 
 export const maxDuration = 120;
 
-/** Lista resumos das viagens salvas localmente, da mais recente para a mais antiga. */
-export async function GET() {
-  const trips = await defaultTripStore().list(12);
+/** Lista resumos das viagens do usuário autenticado, da mais recente para a mais antiga. */
+export async function GET(req?: Request) {
+  const auth = await requireApiUser(req);
+  if (!auth.ok) return auth.response;
+  const trips = await defaultTripStore().list(
+    50,
+    auth.user ? { ownerId: auth.user.id, includeUnowned: auth.user.role === "admin" } : undefined,
+  );
   return Response.json({ trips }, { headers: { "cache-control": "no-store" } });
 }
 
@@ -20,7 +26,9 @@ export async function POST(req: Request) {
   if (!process.env.GOOGLE_GENERATIVE_AI_API_KEY) {
     return Response.json({ error: "Falta GOOGLE_GENERATIVE_AI_API_KEY no .env.local." }, { status: 500 });
   }
-  const limit = tripLimiter.check(clientKey(req));
+  const auth = await requireApiUser(req);
+  if (!auth.ok) return auth.response;
+  const limit = tripLimiter.check(clientKey(req, auth.user?.id));
   if (!limit.ok) return tooManyRequests(limit.retryAfterS);
 
   const parsed = TripBodySchema.safeParse(await req.json().catch(() => null));
@@ -35,10 +43,10 @@ export async function POST(req: Request) {
         profile: parsed.data.profile,
         userTexts: parsed.data.userTexts,
         frame,
-        model: plannerModel(),
+        model: plannerModel(auth.user?.id),
         onProgress: (e) => send({ type: "progress", ...e }),
       });
-      await store.save(trip);
+      await store.save({ ...trip, ...(auth.user ? { ownerId: auth.user.id } : {}) });
       send({ type: "done", id: trip.id });
     },
     (error) => {
