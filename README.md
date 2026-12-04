@@ -1,154 +1,310 @@
-# TravelAgent
+<div align="center">
+  <img src="public/icons/icon-512.png" width="88" alt="Ícone do TravelAgent" />
+  <h1>TravelAgent</h1>
+  <p>
+    <strong>Uma agente de viagem que pergunta antes de sugerir</strong> — conversa guiada, mapa 3D contínuo e roteiro verificável com lugares reais.
+  </p>
 
-Uma agente de viagem que pergunta antes de sugerir. A conversa constrói o perfil do viajante; com ele, o app monta um roteiro com lugares reais, mostra tudo num mapa e deixa trocar qualquer atividade.
+  <p>
+    <img src="https://img.shields.io/badge/Next.js-16-0a1533?style=flat-square&logo=nextdotjs&logoColor=f2ece3" alt="Next.js 16" />
+    <img src="https://img.shields.io/badge/React-19-1e3d6e?style=flat-square&logo=react&logoColor=f2ece3" alt="React 19" />
+    <img src="https://img.shields.io/badge/TypeScript-5-1e3d6e?style=flat-square&logo=typescript&logoColor=f2ece3" alt="TypeScript 5" />
+    <img src="https://img.shields.io/badge/Gemini-4%20Neon%20%26%20Carbon-c66c27?style=flat-square&logo=googlegemini&logoColor=f2ece3" alt="Gemini 4" />
+    <img src="https://img.shields.io/badge/MapLibre%20GL-6-0a1533?style=flat-square&logo=mapbox&logoColor=f2ece3" alt="MapLibre GL 6" />
+    <img src="https://img.shields.io/badge/Tailwind%20CSS-4-1e3d6e?style=flat-square&logo=tailwindcss&logoColor=f2ece3" alt="Tailwind CSS 4" />
+    <img src="https://img.shields.io/badge/SQLite-node%3Asqlite-4e5e73?style=flat-square&logo=sqlite&logoColor=f2ece3" alt="SQLite" />
+  </p>
 
-Especificação, diagnóstico do protótipo antigo e plano por fases: [`docs/ANALISE-RECOMECO.md`](docs/ANALISE-RECOMECO.md). Preços estimados, funil e robustez: [`docs/specs/2026-10-06-precos-funil-e-robustez.md`](docs/specs/2026-10-06-precos-funil-e-robustez.md). Esqueleto da viagem (bases, voo, hospedagem e dados do Google): [`docs/specs/2026-10-07-esqueleto-da-viagem.md`](docs/specs/2026-10-07-esqueleto-da-viagem.md).
+  <p>
+    <a href="#recursos">Recursos</a> ·
+    <a href="#tour-visual">Tour visual</a> ·
+    <a href="#como-funciona">Como funciona</a> ·
+    <a href="#comecar-localmente">Começar</a> ·
+    <a href="#deploy--self-hosting">Deploy</a> ·
+    <a href="#como-esta-organizado">Arquitetura</a>
+  </p>
+</div>
 
-## Rodar
+<br />
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="docs/images/hero-light.png" />
+    <img src="docs/images/hero-light.png" alt="Tela inicial do TravelAgent com globo 3D no horizonte e viagens salvas" width="100%" />
+  </picture>
+</p>
+
+---
+
+<a id="recursos"></a>
+## Recursos
+
+- **Entrevista orientada por funil & Caderno ao vivo** — A entrevistadora pergunta uma coisa por vez, preenche o perfil do viajante em tempo real e marca automaticamente o que foi inferido como `(deduzido)`, consultando geocodificação e clima histórico antes de responder.
+- **Esqueleto aprovável da viagem** — Antes de gerar dias detalhados, a planejadora propõe bases, noites, trechos, opções de voo, 2–3 bairros com hotéis reais, necessidade de carro por base e orçamento parcial somado pelo código.
+- **Montagem verificada no servidor** — Constrói o roteiro sobre o esqueleto aprovado (atrações primeiro, clima real, refeições encaixadas a até 800 m, tempos a pé calculados por distância) e transforma qualquer lugar inventado fora das buscas reais em tempo livre.
+- **Edição completa & Refino com IA (`/trip/[id]`)** — Troque atividades, adicione paradas, reordene itens ou dias, ajuste um dia específico ou toda a viagem via `RefineDrawer`, desfaça alterações e renomeie, duplique ou exclua viagens.
+- **Mapa 3D contínuo (`MapLibre GL`)** — Um único globo montado na raiz que desliza da tela inicial para o painel do chat e para o roteiro, exibindo pinos numerados, rotas rodoviárias (`OSRM`), contornos offline e tiles `OpenFreeMap`.
+- **Compartilhamento & PDF** — Gere links somente leitura protegidos por token (`/trip/[id]?share=...`) e exporte o roteiro com layout dedicado para impressão/PDF.
+- **Contas por convite & PWA** — Autenticação SQLite nativa (`node:sqlite`), painel administrativo `/admin` com convites e rastreamento de uso de tokens por usuário, além de manifesto web instalável no Android e iOS.
+
+---
+
+<a id="tour-visual"></a>
+## Tour visual
+
+### Tema editorial Kyoto Dusk (Claro & Escuro)
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/images/hero-light.png" alt="Tela inicial do TravelAgent no tema claro" width="100%" />
+      <br />
+      <sub><strong>Tema claro</strong> — papel quente e azul índigo profundo sobre o horizonte do globo.</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/images/hero-dark.png" alt="Tela inicial do TravelAgent no tema escuro" width="100%" />
+      <br />
+      <sub><strong>Tema escuro</strong> — paleta noturna Kyoto Dusk com acentos em terracota dourada.</sub>
+    </td>
+  </tr>
+</table>
+
+### Conversa, Caderno do Viajante & Notas de fonte
+
+<p align="center">
+  <img src="docs/images/chat-concierge.png" alt="Tela de conversa com notas de clima real, atalhos de resposta, Caderno da viagem e mapa focado em Quioto" width="100%" />
+</p>
+<p align="center">
+  <sub>A entrevistadora consulta coordenadas e clima real antes de responder, preenche o <strong>Caderno da viagem</strong> ao vivo com marcações <em>deduzido</em> e mostra o contador mensal de buscas no rodapé.</sub>
+</p>
+
+### Logística multi-base no mapa 3D
+
+<p align="center">
+  <img src="docs/images/trip-logistics.png" alt="Aba Logística mostrando voos, trechos entre bases e rota rodoviária no mapa 3D" width="100%" />
+</p>
+<p align="center">
+  <sub>A aba <strong>Logística</strong> reúne voos, trechos entre bases, hospedagens e a rota rodoviária calculada via OSRM no mapa 3D.</sub>
+</p>
+
+### Roteiro dia a dia, fotos reais e edição interativa
+
+<p align="center">
+  <img src="docs/images/trip-day.png" alt="Dia 2 do roteiro com fotos reais das atrações, linha do tempo e traçado do dia no mapa" width="100%" />
+</p>
+<p align="center">
+  <sub>Cada dia apresenta tempo estimado a pé, clima típico, galeria de atrações da base, botões para <strong>Ajustar dia com IA</strong>, adicionar paradas, trocar atividades e visualizar o traçado numerado no mapa.</sub>
+</p>
+
+---
+
+<a id="como-funciona"></a>
+## Como funciona
+
+```mermaid
+flowchart LR
+  A["1. Início (/)"] -->|"Globo 3D desliza para o painel"| B["2. Entrevistadora (gemini-4-neon)"]
+  B -->|"Geocode, clima ERA5 e lugares OSM"| C["Caderno da viagem"]
+  C -->|"Funil completo (9 obrigatórios)"| D["3. Planejadora (gemini-4-carbon)"]
+  D -->|"SerpApi + OSM + orçamento em código"| E["Esqueleto aprovável"]
+  E -->|"Aprovação + streaming NDJSON"| F["4. Montagem verificada"]
+  F -->|"OSRM + conferência anti-alucinação"| G["5. Roteiro (/trip/[id])"]
+```
+
+### O caminho do viajante
+
+1. **Início (`/`)** — `"Where to?"` sobre o horizonte do globo. Passar o mouse num atalho gira o globo até o lugar, "espiando": o ponto fica a ~35% da altura visível do arco, e destinos bem ao sul giram o globo de cabeça para baixo. Abaixo aparecem as viagens salvas com ações para abrir, renomear, duplicar ou excluir.
+2. **Conversa (`/chat`)** — A entrevistadora (`CHAT_MODEL`, padrão `gemini-4-neon`) pergunta uma coisa por vez, seguindo um funil decidido pelo código. O **Caderno da viagem** se preenche com o que ela aprende (itens inferidos ficam marcados como `deduzido`). Clima e lugares citados vêm de dados reais, com nota de fonte e pinos no mapa.
+3. **Esqueleto da viagem** — Quando o código identifica todos os campos obrigatórios, a agente chama a planejadora (`PLANNER_MODEL`, padrão `gemini-4-carbon`). São obrigatórios:
+   - destino geocodificado;
+   - quando: dias e mês/época, ou datas;
+   - quem vai, com idade das crianças;
+   - ritmo (`slow`, `balanced`, `intense`);
+   - de onde saem;
+   - orçamento (`economic`, `moderate`, `comfortable`, `luxury`);
+   - o que querem ver (interesses);
+   - tipo de hospedagem e preferência de café da manhã;
+   - se alguém vai dirigir.
+
+   A planejadora propõe **bases** (onde dormir e noites), **trechos** entre elas (trem, ônibus, carro, avião, balsa), **voo** de ida e volta, **2–3 bairros por base com hotéis reais**, uso de **carro por base** e **orçamento parcial** somado pelo código. A pessoa pode trocar bairro, hotel ou voo direto no cartão e aprovar para liberar **"Montar roteiro"**.
+4. **Montar roteiro (`/trip/new`)** — Construído sobre o esqueleto aprovado com progresso em streaming (`NDJSON`):
+   1. atrações por base, com as mais conhecidas primeiro;
+   2. clima típico;
+   3. dias: 1–3 atrações principais por dia conforme o ritmo, bate-voltas, deslocamentos e meio dia livre;
+   4. refeições encaixadas pelo código a até 800 m das atrações;
+   5. conferência no servidor (qualquer lugar fora da lista real vira "tempo livre" e os minutos a pé são calculados pela distância).
+5. **Roteiro (`/trip/[id]`)** — Seção **Logística** (voo, trechos, hospedagem e carro), dias com base e hotel, atrações em destaque com fotos, linha do tempo clicável (aproxima o mapa na parada), troca de atividade, adição de parada, refino por dia ou viagem inteira, **Visão geral** (onde ficar, como chegar, clima, orçamento e dicas antes de ir), link de compartilhamento e exportação em PDF.
+
+---
+
+<a id="comecar-localmente"></a>
+## Começar localmente
+
+### Pré-requisitos
+
+- **Node.js 24+** (compatível com `node:sqlite` usado pela camada de autenticação)
+- Chave da API do Google AI Studio (`GOOGLE_GENERATIVE_AI_API_KEY`)
+
+### Passo a passo
 
 ```bash
 npm install
-cp .env.example .env.local   # no Windows: copy .env.example .env.local
+cp .env.example .env.local   # no Windows PowerShell: Copy-Item .env.example .env.local
 # cole sua chave do Google AI Studio em GOOGLE_GENERATIVE_AI_API_KEY
 npm run dev
 ```
 
-Abra http://localhost:3000.
+Abra [http://localhost:3000](http://localhost:3000).
 
-## Comandos
+> **Primeiro acesso:** o sistema de contas por convite vem ativo por padrão fora dos testes (`AUTH_ENABLED`). Na primeira execução, acesse `/setup` para criar o administrador (ou defina `ADMIN_EMAIL`, `ADMIN_PASSWORD` e `ADMIN_NAME` no `.env.local`). Para testar localmente sem login, adicione `AUTH_ENABLED=false` no `.env.local`.
+
+### Comandos
 
 | Comando | O que faz |
 |---|---|
-| `npm run dev` | Servidor de desenvolvimento |
-| `npm test` | Testes (Vitest) — não precisam de chave nem de internet |
-| `npm run typecheck` | Checagem de tipos |
-| `npm run lint` | ESLint |
-| `npm run build` | Build de produção |
+| `npm run dev` | Servidor de desenvolvimento (executa antes `copy-maplibre-worker.mjs`) |
+| `npm test` | Testes unitários e de integração com Vitest — sem chave nem internet |
+| `npm run typecheck` | Checagem estrita de tipos TypeScript (`tsc --noEmit`) |
+| `npm run lint` | Verificação de lint com ESLint |
+| `npm run build` | Build de produção (`output: "standalone"`) |
 
-## O caminho do viajante
+---
 
-1. **Início** — "Where to?" sobre o horizonte do globo. Passar o mouse num atalho gira o globo até o lugar, "espiando": o ponto fica a ~35% da altura visível do arco, e destinos bem ao sul giram o globo de cabeça para baixo.
-2. **Conversa** — a entrevistadora (modelo leve) pergunta uma coisa por vez, seguindo um funil decidido pelo código. O caderno da viagem se preenche com o que ela aprende (o que foi deduzido aparece marcado). Clima e lugares citados vêm de dados reais, com uma nota dizendo a fonte, e os lugares viram pinos no mapa.
-3. **Esqueleto da viagem.** Quando o código vê tudo o que é obrigatório, a agente chama a planejadora (modelo forte). São obrigatórios:
-   - destino geocodificado;
-   - quando: dias e mês/época, ou as datas;
-   - quem vai, com a idade das crianças;
-   - ritmo;
-   - de onde saem;
-   - orçamento;
-   - o que querem ver;
-   - tipo de hospedagem e se fazem questão de café da manhã;
-   - se alguém vai dirigir.
+## Contas, convites & monitoramento de tokens
 
-   A planejadora propõe:
-   - as **bases**: onde dormir e quantas noites;
-   - os **trechos** entre elas (trem, ônibus, carro, avião);
-   - o **voo** de ida e volta;
-   - **2–3 bairros por base, com hotéis reais**;
-   - o **carro por base**;
-   - um orçamento parcial, somado pelo código.
+Fora do ambiente de testes (`NODE_ENV !== "test"`), o acesso é protegido por sessões em SQLite nativo (`node:sqlite`, armazenado em `DATA_DIR/travelagent.sqlite` ou `.data/travelagent.sqlite`):
 
-   O esqueleto aparece como cartão na conversa. A pessoa escolhe bairro, hotel e voo, pede menos noites ou "gastar menos", e a agente ajusta só a parte pedida. Ao aprovar, aparece o botão "Montar roteiro".
-4. **Montar roteiro.** É feito em cima do esqueleto aprovado, nesta ordem:
-   1. atrações por base, com as mais conhecidas primeiro;
-   2. clima;
-   3. dias: 1–3 atrações principais por dia conforme o ritmo, bate-voltas, dias de deslocamento e meio dia livre;
-   4. refeições, encaixadas pelo código a até 800 m das atrações;
-   5. conferência.
-5. **Roteiro** (`/trip/<id>`) — seção Logística (voo, trechos, hospedagem e carro), dias com base e hotel, atrações em destaque, linha do tempo, traçado do dia no mapa (clicar numa atividade aproxima o mapa nela), trocar atividade, visão geral (onde ficar, como chegar, clima, antes de ir), compartilhar o link e baixar PDF.
+- **`/setup`** — Cria a primeira conta administradora quando o banco ainda está vazio (também pode ser criada via variáveis `ADMIN_*`).
+- **`/login` e `/invite/[token]`** — Login por sessão em cookie `HttpOnly` (`ta_session`) e cadastro exclusivo por link de convite.
+- **`/admin`** — Painel administrativo para gerar/revogar convites e acompanhar o consumo de tokens (requisições, entrada, saída, raciocínio, cache e total mensal) por usuário.
+- **Links públicos (`?share=...`)** — Viagens compartilhadas podem ser lidas em modo somente leitura sem login quando possuem `shareToken` válido.
+- **Variáveis de ambiente:** `AUTH_ENABLED` (`true`/`false`), `COOKIE_SECURE` (`false` apenas para acesso LAN/HTTP sem HTTPS) e `DATA_DIR`.
 
-## Como está organizado
+---
 
-```
-src/
-  app/
-    page.tsx                  Início
-    chat/page.tsx             Conversa
-    trip/new/page.tsx         Montando a viagem
-    trip/[id]/page.tsx        Roteiro salvo
-    api/chat/route.ts         Agente (streaming)
-    api/trips/route.ts        Monta e salva a viagem (NDJSON de progresso)
-    api/trips/[id]/route.ts   Lê a viagem
-    api/trips/[id]/swap/      Sugere (POST) e aplica (PUT) trocas
-  components/                 Hero, Concierge, ProfileCard, Markdown, RouteDots, SiteHeader, ThemeToggle
-  components/map/MapStage.tsx O mapa único do app
-  components/trip/            TripBuilder, TripView, SwapPanel
-  lib/
-    agent/                    Prompt, ferramentas, loop, modelo + reservas
-    tools/                    geocode (Open-Meteo), climate (Open-Meteo Archive), places (Overpass/OSM)
-    sources/                  SerpApi (cache, teto, uso), voos, hotéis, atrações/comida, trajetos — com reserva
-    frame/                    Esqueleto: esquema, orçamento parcial, regras, propor, ajustar, resumo
-    trip/                     Esquema, montagem, troca, links, store, NDJSON, helpers de tela
-    map/                      Estilo, geometria do horizonte, pinos/rota, estado do mapa
-    chat/                     O que falta para o roteiro, notas de fonte, passagem do perfil
-    profile.ts                Perfil do viajante (Zod)
-    ratelimit.ts              Limite de uso por IP
-```
+## Fontes de dados & Reservas sem chave
 
-### Fontes de dados
+Com `SERP_API_API_KEY` configurada, voos, hotéis, atrações, restaurantes e tempos de trajeto vêm do Google via [SerpApi](https://serpapi.com) (plano gratuito com 250 buscas/mês).
 
-Com `SERP_API_API_KEY` no `.env.local`, voos, hotéis, atrações, restaurantes e tempos de trajeto vêm do Google pela [SerpApi](https://serpapi.com). O plano grátis dá 250 buscas por mês.
+- **Cache:** respostas armazenadas por 6 h em `.data/serp-cache/` (ou `DATA_DIR/serp-cache/`).
+- **Teto de buscas por etapa:** 20 para propor o esqueleto, 6 por ajuste e 12 para montar o roteiro.
+- **Uso do mês:** exibido em tempo real no rodapé do chat (`/api/usage`).
+- **Reserva automática:** sem chave, sem cota ou em caso de falha, cada fonte cai automaticamente para as reservas sem chave abaixo.
+- **Origem visível:** cada preço e dado informa sua fonte (`GOOGLE · data` ou `ESTIMATIVA`).
 
-- **Cache:** as respostas ficam guardadas por 6 h em `.data/serp-cache/`.
-- **Teto de buscas por etapa:** 20 para propor o esqueleto, 6 para cada ajuste e 12 para montar o roteiro.
-- **Uso do mês:** aparece no rodapé do chat.
-- **Reserva:** sem chave, sem cota ou com erro, cada fonte cai sozinha na reserva da tabela abaixo (OpenStreetMap ou estimativa da IA).
-- **Origem:** cada número diz de onde veio ("Google · data" ou "estimativa").
-
-Spec: [`docs/specs/2026-10-07-esqueleto-da-viagem.md`](docs/specs/2026-10-07-esqueleto-da-viagem.md).
-
-Reservas sem chave:
-
-| O quê | Fonte |
+| O quê | Fonte sem chave / reserva |
 |---|---|
-| Destino e coordenadas | Open-Meteo Geocoding (GeoNames) |
-| Clima típico do mês | Open-Meteo Archive (médias dos 3 últimos anos, ERA5) |
-| Restaurantes, cafés, bares, atrações, museus, parques, mirantes | Overpass API (OpenStreetMap), servidores em `OVERPASS_URLS` tentados em ordem (padrão: `overpass.openstreetmap.fr`, `overpass-api.de`, `overpass.private.coffee`; um servidor que falhou fica 5 min de fora) |
-| Mapa da cidade | OpenFreeMap (OpenStreetMap / OpenMapTiles) |
-| Voos, hospedagem, eventos | Links de busca já preenchidos (Google Flights, Booking, Google); os preços são estimativas em faixa, não cotações |
-| Texto do roteiro | Gemini (planejadora), só com os lugares buscados nos bairros escolhidos |
+| Destino e coordenadas | [Open-Meteo Geocoding](https://open-meteo.com/) (GeoNames) |
+| Clima típico do mês | [Open-Meteo Archive](https://open-meteo.com/) (médias dos últimos 3 anos, ERA5) |
+| Restaurantes, cafés, bares, atrações, museus, parques e mirantes | Overpass API (OpenStreetMap), tentando `OVERPASS_URLS` em ordem (padrão: `overpass.openstreetmap.fr`, `overpass-api.de`, `overpass.private.coffee`; servidor com falha fica 5 min em quarentena) |
+| Mapa da cidade | [OpenFreeMap](https://openfreemap.org/) (OpenStreetMap / OpenMapTiles) |
+| Rota rodoviária entre bases | [OSRM](https://project-osrm.org/) via `/api/route` |
+| Voos, hospedagem e eventos | Links de busca já preenchidos (Google Flights, Booking, Google) com preços em faixa estimada |
+| Texto e curadoria do roteiro | Gemini (planejadora), restrito aos lugares reais retornados para os bairros escolhidos |
 
-O roteiro passa por uma conferência no servidor: lugar que não está na lista real vira "tempo livre", o número de dias é o pedido e os minutos a pé são calculados pela distância.
+---
 
-### Modelos
+## Modelos de IA
 
-Dois papéis, cada um com seu modelo (trocáveis por variável de ambiente, veja `.env.example`):
+Dois papéis distintos, configuráveis via variáveis de ambiente (veja `.env.example`):
 
-| Papel | Modelo padrão | Variáveis | Faz |
+| Papel | Modelo padrão | Variáveis | Responsabilidade |
 |---|---|---|---|
-| Entrevistadora | `gemini-4-neon` → reserva `gemini-4-carbon`, `gemini-4-hydrogen` | `CHAT_MODEL`, `CHAT_FALLBACK_MODELS` | Conversa, registra perfil e anotações, geocode, clima, atalhos de resposta |
-| Planejadora | `gemini-4-carbon` → reserva `gemini-4-neon`, `gemini-4-hydrogen` | `PLANNER_MODEL`, `PLANNER_FALLBACK_MODELS` | Sugerir destinos; escolher bairros; montar e refinar o roteiro; trocas de atividade |
+| **Entrevistadora** | `gemini-4-neon` → reservas `gemini-4-carbon`, `gemini-4-hydrogen` | `CHAT_MODEL`, `CHAT_FALLBACK_MODELS` | Conversa, perfil, anotações, geocode, clima e atalhos de resposta |
+| **Planejadora** | `gemini-4-carbon` → reservas `gemini-4-neon`, `gemini-4-hydrogen` | `PLANNER_MODEL`, `PLANNER_FALLBACK_MODELS` | Sugestão de destinos, escolha de bairros, esqueleto, montagem e refinos |
 
-Orçamento de pedidos (o nível gratuito limita pedidos por minuto, não tokens):
+### Orçamento de pedidos por interação
 
 | Momento | Pedidos | Modelo |
 |---|---|---|
-| Cada mensagem na conversa | 2 | Lite |
-| Pessoa sem destino pede sugestões | +1 | Forte |
-| Montar roteiro | 2 (bairros → roteiro) | Forte |
-| Trocar atividade | 1 | Lite |
+| Cada mensagem na conversa | 2 | Entrevistadora |
+| Pessoa sem destino pede sugestões | +1 | Planejadora |
+| Montar roteiro | 2 (bairros → roteiro) | Planejadora |
+| Trocar atividade | 1 | Entrevistadora |
 
-Destino pode ser cidade, região ou país (tipo vindo do geocode): num país a planejadora escolhe cidades pelo território. Modelos recomendados no nível pago: [`docs/ANALISE-MODELOS.md`](docs/ANALISE-MODELOS.md).
+Destinos podem ser cidades, regiões ou países (`kind` vindo do geocode): para países, a planejadora escolhe cidades distribuídas pelo território. Veja também [`docs/ANALISE-MODELOS.md`](docs/ANALISE-MODELOS.md).
 
-Com 15 pedidos/minuto no Lite, dá para ~7 mensagens por minuto; uma viagem completa usa 2–3 pedidos do modelo forte (limite de 5 por minuto). `OVERPASS_URLS` lista os servidores Overpass (separados por vírgula) usados na busca de lugares; a busca tem prazo de 15 s na conversa e 30 s na montagem. Detalhes: [`docs/specs/2026-10-05-entrevistadora-e-planejadora.md`](docs/specs/2026-10-05-entrevistadora-e-planejadora.md).
+---
 
-### Mapa
+<a id="deploy--self-hosting"></a>
+## Deploy & Self-hosting
 
-Um único mapa [MapLibre GL](https://maplibre.org/) em globo, montado no `layout.tsx`. Ele sobrevive à navegação: o globo da tela inicial desliza até o espaço que cada página reserva (um elemento com id, o "slot"), mergulha até o destino, mostra os pinos e desenha a rota do dia.
+O repositório inclui configuração pronta para produção em servidor próprio com Docker e Cloudflare Tunnel:
 
-- Zoom baixo: contornos de continentes locais (`public/geo/land-110m.geojson`) — o globo aparece sem rede.
-- Zoom alto: tiles do OpenFreeMap. Se não carregarem, o mapa mantém o contorno dos continentes.
-- O worker do MapLibre 6 é copiado para `public/maplibre/` por `scripts/copy-maplibre-worker.mjs` (roda sozinho no `npm install`, `npm run dev` e `npm run build`).
+- **`Dockerfile`** — Build multi-stage sobre `node:24-slim` (`output: "standalone"`), rodando como usuário `node` (UID/GID `1000`) com volume persistente em `/app/data` e `HEALTHCHECK` em `/api/health`.
+- **`docker-compose.yml`** — Sobe `travelagent` e `cloudflared` em rede Docker isolada (`172.29.0.0/24`), sem publicar portas no host.
+- **`scripts/deploy.sh`** — Atualiza via `git pull`, gera imagem tagueada pelo SHA do commit, valida `/api/health` e mantém apenas as 3 versões mais recentes.
+- **Backups noturnos (`scripts/server/`)** — Timer `systemd` (`travelagent-backup.timer`) executando `VACUUM INTO` no SQLite + snapshot de viagens e uso da SerpApi via Restic.
 
-### Viagens salvas
+Guia completo de implantação e restauração: [`docs/DEPLOY-HOME-SERVER.md`](docs/DEPLOY-HOME-SERVER.md).
 
-Cada viagem vira um arquivo em `.data/trips/<id>.json` (fora do git). O link `/trip/<id>` abre a mesma viagem. Para publicar o app num servidor, troque `src/lib/trip/store.ts` por um banco.
+---
 
-## Decisões
+<a id="como-esta-organizado"></a>
+## Como está organizado
 
-- **Modelo trocável:** AI SDK da Vercel. `CHAT_MODEL`/`CHAT_FALLBACK_MODELS` (entrevista) e `PLANNER_MODEL`/`PLANNER_FALLBACK_MODELS` (roteiro) mudam o principal e os reservas usados na hora quando o principal está sobrecarregado.
-- **Preços só como estimativa:** voos (por pessoa, ida e volta da origem), hospedagem (por noite, no estilo escolhido) e atividades (por pessoa) aparecem em faixa mínimo–máximo, rotulados "estimativa", na moeda do orçamento do perfil (padrão BRL). O orçamento final da visão geral é somado pelo código (voos × pessoas, noites × diária, comida e transporte por dia e pessoa, atividades × pessoas), não pelo total do modelo. A agente também conversa sobre custos, sempre como estimativa.
-- **Nada inventado:** notas, horários e lugares não aparecem a não ser que venham da fonte (o horário vem do OpenStreetMap quando existe, com aviso para conferir).
-- **Movimento:** uma sequência de entrada na tela inicial; o resto responde a ações. Tudo desliga com "reduzir movimento" do sistema.
-- **Tema:** Editorial claro/escuro. Segue o sistema até o usuário escolher no botão do cabeçalho.
-- **Fontes locais** (`@fontsource`): o build funciona sem acesso ao Google Fonts.
+```text
+src/
+  app/
+    page.tsx                      Tela inicial ("Where to?" + viagens salvas)
+    chat/page.tsx                 Conversa com a entrevistadora + Caderno + Esqueleto
+    trip/new/page.tsx             Montagem do roteiro em tempo real
+    trip/[id]/page.tsx            Roteiro salvo (edição ou leitura via ?share=)
+    login/ | setup/ | invite/     Fluxo de autenticação por convite
+    admin/page.tsx                Gestão de convites e consumo de tokens
+    manifest.ts                   Manifesto PWA instalável
+    api/
+      auth/                       setup, login, logout, me, invites
+      chat/route.ts               Agente conversacional (streaming)
+      trips/route.ts              Monta e lista viagens (NDJSON de progresso)
+      trips/[id]/                 GET/PATCH/POST/DELETE, places, refine, share, swap
+      route/route.ts              Geometria rodoviária OSRM entre bases
+      usage/route.ts              Uso mensal da SerpApi
+      health/route.ts             Healthcheck (ping no SQLite)
+  components/
+    Hero, Concierge, ProfileCard, Markdown, PlacePhoto, RouteDots, SiteHeader, ThemeToggle
+    auth/                         LoginForm, SetupForm, InviteForm, AccountMenu, AdminPanel
+    frame/                        FrameCard, UsageFooter
+    map/                          MapStage, MapMode
+    trip/                         TripBuilder, TripView, Logistics, ItemRow, SwapPanel, RefineDrawer, AddStopForm
+  lib/
+    agent/                        Prompt, ferramentas, loop, cadeia de fallback e tracking de tokens
+    auth/                         Banco SQLite (usuários, sessões, convites, uso), senhas e guardas
+    chat/                         Funil de prontidão, notas de fonte, sanitização, sessão e handoff
+    frame/                        Esqueleto: schema, orçamento parcial, regras, propor, ajustar, mapa
+    map/                          Estilo claro/escuro, geometria do horizonte, câmera, pinos e OSRM
+    sources/                      SerpApi (cache, cota, uso), voos, hotéis, atrações, imagens, trajetos
+    tools/                        geocode (Open-Meteo), climate (ERA5), places (Overpass/OSM)
+    trip/                         Schema, acesso, montagem, refino, troca, edição, links, store e NDJSON
+    profile.ts / profile-rows.ts  Perfil do viajante (Zod) e exibição no caderno
+    data-dir.ts / ratelimit.ts    Diretório de dados e limite por IP
+scripts/
+  copy-maplibre-worker.mjs        Copia o worker do MapLibre 6 para public/maplibre/
+  deploy.sh                       Deploy automatizado em servidor com rollback por SHA
+  icons/                          Ícone SVG fonte e gerador dos ícones PWA
+  server/                         Serviço, timer e instalador de backup Restic
+```
+
+---
+
+## Decisões de arquitetura
+
+- **Modelo trocável:** construído sobre o Vercel AI SDK. `CHAT_MODEL` / `CHAT_FALLBACK_MODELS` e `PLANNER_MODEL` / `PLANNER_FALLBACK_MODELS` permitem trocar modelos ou contornar indisponibilidade sem alterar código.
+- **Preços sempre como estimativa somada em código:** voos (por pessoa, ida e volta), hospedagem (por noite) e atividades aparecem em faixa mínimo–máximo com origem explícita, na moeda do perfil (padrão `BRL`). O total é calculado pelo código, nunca pelo LLM.
+- **Nada inventado:** notas, horários e lugares só aparecem quando vêm de uma fonte real (horários do OpenStreetMap exibem aviso para conferir).
+- **Movimento respeitoso:** uma sequência de entrada na tela inicial; o restante responde diretamente às ações e respeita `prefers-reduced-motion`.
+- **Tema Kyoto Dusk claro/escuro:** segue a preferência do sistema até a escolha manual no cabeçalho.
+- **Fontes locais (`@fontsource`):** o build funciona offline sem depender do Google Fonts.
+
+## Documentação adicional
+
+| Documento | Conteúdo |
+|---|---|
+| [`docs/ANALISE-RECOMECO.md`](docs/ANALISE-RECOMECO.md) | Diagnóstico do protótipo inicial, especificação e plano por fases |
+| [`docs/ANALISE-MODELOS.md`](docs/ANALISE-MODELOS.md) | Análise de modelos, latência e custos por papel |
+| [`docs/DEPLOY-HOME-SERVER.md`](docs/DEPLOY-HOME-SERVER.md) | Deploy completo em Ubuntu com Docker, Cloudflare Tunnel e backup Restic |
+| [`docs/specs/2026-10-05-entrevistadora-e-planejadora.md`](docs/specs/2026-10-05-entrevistadora-e-planejadora.md) | Arquitetura de dois papéis e orçamento de chamadas |
+| [`docs/specs/2026-10-05-mapa-do-dia-e-correcoes.md`](docs/specs/2026-10-05-mapa-do-dia-e-correcoes.md) | Mapa contínuo, traçado do dia e correções de UX |
+| [`docs/specs/2026-10-06-precos-funil-e-robustez.md`](docs/specs/2026-10-06-precos-funil-e-robustez.md) | Preços estimados, funil de perguntas e resiliência |
+| [`docs/specs/2026-10-07-esqueleto-da-viagem.md`](docs/specs/2026-10-07-esqueleto-da-viagem.md) | Esqueleto da viagem (bases, voo, hospedagem e dados do Google) |
