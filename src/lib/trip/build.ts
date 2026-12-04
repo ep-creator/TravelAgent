@@ -26,6 +26,7 @@ const WALK_M_PER_MIN = 80;
 export const MAX_DAYS = 14;
 
 const MONTHS = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+const MONTHS_EN = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
 const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 
 export function monthFromProfile(profile: TravelerProfile): number | null {
@@ -33,7 +34,10 @@ export function monthFromProfile(profile: TravelerProfile): number | null {
   if (iso) return Number(iso[1]);
   const m = profile.when?.month ? norm(profile.when.month) : "";
   const i = MONTHS.findIndex((name) => m.includes(norm(name)));
-  return i >= 0 ? i + 1 : null;
+  if (i >= 0) return i + 1;
+  // perfis em inglês: nome inteiro do mês, como palavra ("May", "late November")
+  const en = MONTHS_EN.findIndex((name) => new RegExp(`\\b${name}\\b`).test(m));
+  return en >= 0 ? en + 1 : null;
 }
 
 export function walkMinutes(a: Place, b: Place) {

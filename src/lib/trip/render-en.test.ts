@@ -41,3 +41,12 @@ describe("textos da tela da viagem em inglês", () => {
     expect(analyzeDay(trip, day, "en").length).toBeGreaterThan(0);
   });
 });
+
+describe("mês em inglês", () => {
+  it("monthFromProfile entende nomes de mês em inglês", async () => {
+    const { monthFromProfile } = await import("./build");
+    expect(monthFromProfile({ inferred: [], when: { month: "May" } })).toBe(5);
+    expect(monthFromProfile({ inferred: [], when: { month: "late November" } })).toBe(11);
+    expect(monthFromProfile({ inferred: [], when: { month: "Março" } })).toBe(3);
+  });
+});

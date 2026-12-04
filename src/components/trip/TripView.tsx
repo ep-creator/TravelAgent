@@ -1229,7 +1229,7 @@ function Overview({ trip }: { trip: Trip }) {
               <p className="mt-2 text-[15px] tabular-nums text-ink-2">
                 {tx.climateLine(month ?? "", `${trip.climate.years[0]}–${trip.climate.years.at(-1)}`, Math.round(trip.climate.rainyDayShare * 10), trip.climate.avgMonthlyRainMm)}
               </p>
-              <p className="mt-1 text-xs text-muted">{trip.climate.source}. {tx.historicalAverage}</p>
+              <p className="mt-1 text-xs text-muted">{locale === "en" ? trip.climate.source.replace("dados históricos", "historical data") : trip.climate.source}. {tx.historicalAverage}</p>
             </>
           ) : (
             <p className="mt-3 text-[15px] text-ink-2">{tx.noClimate}</p>
