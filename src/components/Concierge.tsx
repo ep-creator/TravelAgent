@@ -22,7 +22,7 @@ import { ProfileCard } from "./ProfileCard";
 import { placeParts } from "@/lib/profile-rows";
 import { RouteDots } from "./RouteDots";
 import { SiteHeader } from "./SiteHeader";
-import { useT } from "@/lib/i18n/client";
+import { useLocale, useT } from "@/lib/i18n/client";
 
 /** Erros do servidor chegam como texto ou como JSON {"error": "..."}; mostra só a frase. */
 function friendlyError(message: string, fallback: string): string {
@@ -54,6 +54,7 @@ const noPeek = () => {};
 
 export function Concierge({ initialQuery }: { initialQuery: string }) {
   const router = useRouter();
+  const locale = useLocale();
   const tx = useT().chat;
   const transport = useMemo(() => new DefaultChatTransport<AgentUIMessage>({ api: "/api/chat" }), []);
   const { messages, setMessages, sendMessage, status, error, regenerate, stop } = useChat<AgentUIMessage>({ transport });
@@ -160,7 +161,7 @@ export function Concierge({ initialQuery }: { initialQuery: string }) {
     el.scrollTo({ top: el.scrollHeight, behavior: reduce ? "auto" : "smooth" });
   }, [messages, status]);
 
-  const ready = readiness(profile);
+  const ready = readiness(profile, locale);
   const totalReq = REQUIRED_FOR_ITINERARY.length;
   const doneReq = totalReq - missingForItinerary(profile).length;
   const buildTrip = () => {
@@ -251,7 +252,7 @@ export function Concierge({ initialQuery }: { initialQuery: string }) {
                         ) : null;
                       }
                       if (NOTE_TOOLS.has(p.type) && "state" in p && p.state === "output-available") {
-                        const note = toolNote(p.type.slice(5), p.output);
+                        const note = toolNote(p.type.slice(5), p.output, locale);
                         if (!note) return null;
                         return (
                           <p key={i} className="note flex items-start gap-2 text-[13px] leading-snug text-muted">

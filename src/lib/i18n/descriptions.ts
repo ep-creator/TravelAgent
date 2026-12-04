@@ -1,0 +1,42 @@
+/**
+ * Descrições dos campos dos esquemas (o que o modelo lê sobre cada campo), do português para o inglês.
+ * A chave é o texto exato do `.describe()` em português; um teste garante que nenhuma fica sem tradução.
+ */
+export const DESCRIPTIONS_EN: Record<string, string> = {
+  // geocode, clima, lugares
+  "Nome do lugar, ex.: 'Recife' ou 'Kyoto'": "Place name, e.g. 'Recife' or 'Kyoto'",
+  "Código ISO de 2 letras para desambiguar, ex.: 'BR'": "2-letter ISO code to disambiguate, e.g. 'BR'",
+  "Mês da viagem, 1 = janeiro": "Month of the trip, 1 = January",
+  "Raio da busca em metros": "Search radius in meters",
+  "Tipos de lugar": "Kinds of place",
+  // perfil
+  "Nome da cidade/região como o usuário vai reconhecer": "City/region name as the user will recognize it",
+  "Estado/província": "State/province",
+  "Copie o 'kind' do geocode: city, region ou country": "Copy the 'kind' from geocode: city, region or country",
+  "Quando ainda não há destino fixo: a vontade em texto (ex.: 'montanha e comida boa')":
+    "When there's no fixed destination yet: the wish in words (e.g. 'mountains and good food')",
+  "Cidade de onde o viajante sai": "City the traveler leaves from",
+  "Quantas crianças (menores de 18) vão": "How many children (under 18) are going",
+  "Idade de cada criança": "Age of each child",
+  "Ex.: 'com criança de 4 anos'": "E.g. 'with a 4-year-old'",
+  "Mês ou época, ex.: 'novembro'": "Month or season, e.g. 'November'",
+  "ISO yyyy-mm-dd": "ISO yyyy-mm-dd",
+  "required = faz questão de café da manhã; nice = seria bom; no = tanto faz": "required = breakfast is a must; nice = would be good; no = doesn't matter",
+  "Alguém vai dirigir? yes, no ou if-worth (se valer a pena)": "Will anyone drive? yes, no or if-worth (if it's worth it)",
+  "Anotações curtas (uma frase) sobre o que for importante e não couber nos outros campos":
+    "Short notes (one sentence each) on anything important that doesn't fit the other fields",
+  "Campos deste patch que você DEDUZIU, em vez de o usuário ter dito": "Fields in this patch that you INFERRED instead of the user saying them",
+  "Campos que o usuário corrigiu e devem ser apagados": "Fields the user corrected that must be cleared",
+  // sugestões de destino
+  "Nome do lugar (cidade ou região)": "Place name (city or region)",
+  "Uma frase com o motivo, ligada ao que a pessoa quer": "One sentence with the reason, tied to what the person wants",
+  // ajustes do esqueleto
+  "Id ou nome da base (sem distinguir maiúsculas nem acentos)": "Base id or name (case- and accent-insensitive)",
+  "Cidade da nova base": "City of the new base",
+  "Base depois da qual a nova entra": "Base after which the new one goes",
+  "Índice ou nome do bairro": "Neighborhood index or name",
+  "Índice ou nome da estadia": "Stay index or name",
+  "Índice da opção ou cheapest/best": "Option index or cheapest/best",
+  "Pedido livre para ajustar o esqueleto (ex.: trocar transporte para trem, pedir bairro mais boêmio, incluir bate-volta)":
+    "Free-form request to adjust the trip outline (e.g. switch transport to train, ask for a livelier neighborhood, add a day trip)",
+};

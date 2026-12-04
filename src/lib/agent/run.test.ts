@@ -463,6 +463,23 @@ describe("esqueleto na conversa", () => {
       warn.mockRestore();
     });
 
+    it("com o cookie ta_lang=en a agente recebe o prompt em inglês", async () => {
+      const { POST } = await import("@/app/api/chat/route");
+      const model = new MockLanguageModelV4({ doStream: [says("ok")] });
+      models.chat = model;
+      const req = new Request("http://localhost/api/chat", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-forwarded-for": "10.0.0.7", cookie: "ta_lang=en" },
+        body: JSON.stringify({ messages: [userMsg("hi")], profile: complete }),
+      });
+      const res = await POST(req);
+      expect(res.status).toBe(200);
+      await res.text();
+      const prompt = JSON.stringify(model.doStreamCalls[0].prompt);
+      expect(prompt).toContain("You speak English");
+      expect(prompt).toContain("call proposeFrame now");
+    });
+
     it("messages ou profile malformados continuam com 400", async () => {
       const { POST } = await import("@/app/api/chat/route");
       expect((await POST(post({ messages: [] }, "10.0.0.4"))).status).toBe(400);

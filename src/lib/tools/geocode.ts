@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { Locale } from "@/lib/i18n/locale";
 
 /**
  * Geocodificação via Open-Meteo (dados GeoNames). Sem chave de API.
@@ -65,13 +66,13 @@ function kindFromNominatim(addresstype?: string): DestinationKind {
   return "city";
 }
 
-async function searchNominatim(query: string, countryCode: string | undefined, fetchImpl: typeof fetch): Promise<Place[]> {
+async function searchNominatim(query: string, countryCode: string | undefined, fetchImpl: typeof fetch, locale: Locale = "pt"): Promise<Place[]> {
   const url = new URL(NOMINATIM_ENDPOINT);
   url.searchParams.set("q", query);
   url.searchParams.set("format", "jsonv2");
   url.searchParams.set("limit", "3");
   url.searchParams.set("addressdetails", "1");
-  url.searchParams.set("accept-language", "pt");
+  url.searchParams.set("accept-language", locale);
   if (countryCode) url.searchParams.set("countrycodes", countryCode.toLowerCase());
   try {
     const res = await fetchImpl(url, {
@@ -136,12 +137,13 @@ export type GeocodeResult =
 export async function geocode(
   input: GeocodeInput,
   fetchImpl: typeof fetch = fetch,
+  locale: Locale = "pt",
 ): Promise<GeocodeResult> {
   const { query, countryCode } = GeocodeInputSchema.parse(input);
   const url = new URL(ENDPOINT);
   url.searchParams.set("name", query);
   url.searchParams.set("count", "5");
-  url.searchParams.set("language", "pt");
+  url.searchParams.set("language", locale);
   url.searchParams.set("format", "json");
   if (countryCode) url.searchParams.set("countryCode", countryCode.toUpperCase());
 
@@ -180,7 +182,7 @@ export async function geocode(
       candidates.every((c) => (c.population ?? 0) < SMALL_PLACE_MAX_POP));
 
   if (needsRegionCheck) {
-    const nom = await searchNominatim(query, countryCode, fetchImpl);
+    const nom = await searchNominatim(query, countryCode, fetchImpl, locale);
     if (nom.length > 0) {
       if (candidates.length === 0) return { ok: true, candidates: nom.slice(0, 3) };
       const regions = nom.filter((c) => c.kind === "country" || c.kind === "region");

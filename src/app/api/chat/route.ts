@@ -68,6 +68,8 @@ export async function POST(req: Request) {
     userTexts: userTextsOf(messages),
     // Parar no cliente fecha o pedido: o modelo, a planejadora e as buscas param
     signal: req.signal,
+    // o idioma da tela (botão PT/EN ou navegador): a agente responde nele
+    locale: localeFromRequest(req),
   });
 
   return result.toUIMessageStreamResponse({

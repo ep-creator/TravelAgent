@@ -85,11 +85,20 @@ const KNOWN: Record<string, string> = {
   "O café da manhã é no hotel.": "Breakfast is at the hotel.",
   "O roteiro não tem dias.": "The itinerary has no days.",
   "Aprove o esqueleto primeiro.": "Approve the trip outline first.",
+  // ferramentas do chat (o modelo e as notas leem estes erros)
+  "Não consegui consultar o serviço de clima agora.": "Couldn't reach the weather service right now.",
+  "Resposta inesperada do serviço de clima.": "Unexpected response from the weather service.",
+  "Sem dados de clima para esse lugar e mês.": "No weather data for that place and month.",
+  "Não consegui consultar o serviço de mapas agora.": "Couldn't reach the map service right now.",
+  "Resposta inesperada do serviço de mapas.": "Unexpected response from the map service.",
 };
 
 const PATTERNS: [RegExp, (m: RegExpMatchArray) => string][] = [
   [/^Dia (\d+) não existe no roteiro\.$/, (m) => `Day ${m[1]} isn't in the itinerary.`],
   [/^Este convite foi emitido para (.+)\.$/, (m) => `This invite was issued for ${m[1]}.`],
+  [/^Serviço de clima respondeu (\d+)\.$/, (m) => `The weather service answered ${m[1]}.`],
+  [/^Serviço de mapas respondeu (\d+)\.$/, (m) => `The map service answered ${m[1]}.`],
+  [/^OpenStreetMap indisponível \((.*)\)\.$/, (m) => `OpenStreetMap unavailable (${m[1]}).`],
 ];
 
 /** A mensagem no idioma pedido; uma mensagem desconhecida passa como está. */
