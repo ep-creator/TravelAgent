@@ -203,6 +203,13 @@ describe("refineTrip e o idioma da viagem", () => {
     expect(p).toContain("You are adjusting the itinerary");
     expect(p).not.toContain("Você está ajustando");
   });
+  it("reconhece pedidos de comida/bar em inglês e busca nightlife no Overpass", async () => {
+    const f = overpassReturning([]);
+    const m = modelReturning(out);
+    await refineTrip({ trip: { ...baseTrip(), lang: "en" }, request: { scope: "day", day: 2, instruction: "More food and bars" }, model: m, fetchImpl: f });
+    const bodies = (f as unknown as ReturnType<typeof vi.fn>).mock.calls.map((c) => decodeURIComponent(String((c[1] as RequestInit)?.body ?? "")));
+    expect(bodies.some((b) => b.includes('(bar|pub)'))).toBe(true);
+  });
 });
 
 describe("descrições dos esquemas de ajuste e troca", () => {

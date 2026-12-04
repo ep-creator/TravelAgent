@@ -236,4 +236,16 @@ describe("suggestSwaps e o idioma da viagem", () => {
     await suggestSwaps({ trip, day: 1, index: 1, request: "", model: m, fetchImpl: emptyOverpass });
     expect(JSON.stringify(m.doGenerateCalls[0].prompt)).toContain("O viajante quer trocar");
   });
+  it("viagem em inglês sem destino lança erro em inglês", async () => {
+    const noDest: Trip = {
+      ...trip,
+      lang: "en",
+      profile: { inferred: [] },
+      frame: undefined,
+      days: [{ n: 1, title: "Day 1", summary: "", items: [{ slot: "lunch", placeId: null, title: "Free lunch", note: "", walkMinFromPrev: null, role: "meal" }] }],
+    };
+    await expect(suggestSwaps({ trip: noDest, day: 1, index: 0, request: "", model: modelReturning([]), fetchImpl: emptyOverpass })).rejects.toThrow(
+      "The trip has no destination set.",
+    );
+  });
 });

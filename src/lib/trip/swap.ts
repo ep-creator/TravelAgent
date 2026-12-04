@@ -142,7 +142,7 @@ export async function suggestSwaps(opts: {
     const nearPlace = near?.placeId ? byId.get(near.placeId) : undefined;
     anchor = nearPlace ?? own ?? trip.profile.destination ?? null;
     if (nearPlace) anchorLabel = T.fromPlace(nearPlace.name);
-    if (!anchor) throw new SwapError("A viagem não tem destino definido.");
+    if (!anchor) throw new SwapError(T.noDestination);
     const fresh = await searchPlaces(
       { latitude: anchor.latitude, longitude: anchor.longitude, radiusM: MEAL_RADIUS_M, kinds: [...MEAL_KINDS], limit: 20 },
       fetchImpl,
@@ -153,13 +153,13 @@ export async function suggestSwaps(opts: {
   } else {
     // viagem antiga (sem papel): a parada anterior; senão a própria; senão o destino
     anchor = before ?? own ?? trip.profile.destination ?? null;
-    if (!anchor) throw new SwapError("A viagem não tem destino definido.");
+    if (!anchor) throw new SwapError(T.noDestination);
     const kinds = KINDS_BY_SLOT[item.slot];
     const fresh = await searchPlaces({ latitude: anchor.latitude, longitude: anchor.longitude, radiusM: 1500, kinds, limit: 20 }, fetchImpl);
     source = [...trip.places, ...(fresh.ok ? fresh.places : [])];
     accepts = (p) => kinds.includes(p.kind);
   }
-  if (!anchor) throw new SwapError("A viagem não tem destino definido.");
+  if (!anchor) throw new SwapError(T.noDestination);
 
   const pool = new Map<string, Place>();
   for (const p of source) {

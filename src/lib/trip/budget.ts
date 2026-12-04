@@ -1,4 +1,4 @@
-import { intlTag, type Locale } from "@/lib/i18n/locale";
+import { intlTag, localeOrDefault, type Locale } from "@/lib/i18n/locale";
 import { frameBudget, frameDays } from "@/lib/frame/budget";
 import type { TravelerProfile } from "@/lib/profile";
 import type { Source } from "@/lib/sources/serpapi";
@@ -81,7 +81,7 @@ export function estimateBudget(trip: Trip): Budget | null {
   if (priced.length) lines.push({ key: "activities", label: "Atrações e passeios", range: times(activitiesPerPerson, people) });
   const total = lines.reduce<Range>((sum, l) => plus(sum, l.range), { low: 0, high: 0 });
 
-  return { currency: currencyOf(trip.profile), people, peopleAssumed, nights, lines, total };
+  return { currency: currencyOf(trip.profile, localeOrDefault(trip.lang)), people, peopleAssumed, nights, lines, total };
 }
 
 /**
@@ -97,7 +97,7 @@ function budgetFromFrame(trip: Trip, frame: NonNullable<Trip["frame"]>): Budget 
     lines.push({ key: "activities", label: "Atrações e passeios", range: times(perPerson, people), source: "estimate" });
   }
   const total = lines.reduce<Range>((sum, l) => plus(sum, l.range), { low: 0, high: 0 });
-  return { currency: currencyOf(trip.profile), people, peopleAssumed: false, nights: Math.max(1, frameDays(frame) - 1), lines, total };
+  return { currency: frame.currency || currencyOf(trip.profile, localeOrDefault(trip.lang)), people, peopleAssumed: false, nights: Math.max(1, frameDays(frame) - 1), lines, total };
 }
 
 const FREE: Record<Locale, string> = { pt: "Grátis", en: "Free" };

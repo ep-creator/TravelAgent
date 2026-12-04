@@ -327,7 +327,7 @@ function foodPlaceKind(r: Local, allowedKinds?: PlaceKind[]): PlaceKind {
 
 export async function findFood(q: FoodQuery, ctx: Ctx): Promise<{ places: Place[]; source: Source }> {
   const limit = q.limit ?? DEFAULT_FOOD;
-  const searchQuery = q.query?.trim() || "restaurantes";
+  const searchQuery = q.query?.trim() || (ctx.locale === "en" ? "restaurants" : "restaurantes");
   const osmKinds: PlaceKind[] = q.kinds?.length ? q.kinds : ["food", "cafe"];
   const maxDistM = Math.max(q.radiusM * 2, 5_000);
   const res = await googleQuery(searchQuery, 16, q, ctx);

@@ -22,6 +22,10 @@ describe("localizeError", () => {
     expect(localizeError("Dia 4 não existe no roteiro.", "en")).toBe("Day 4 isn't in the itinerary.");
     expect(localizeError("Este convite foi emitido para a@b.com.", "en")).toBe("This invite was issued for a@b.com.");
     expect(localizeError("E-mail ou senha incorretos.", "en")).toBe("Wrong email or password.");
+    expect(localizeError("OpenStreetMap indisponível (tempo esgotado).", "en")).toBe("OpenStreetMap unavailable (timed out).");
+    expect(localizeError("OpenStreetMap indisponível (falha de rede; resposta inválida).", "en")).toBe(
+      "OpenStreetMap unavailable (network error; invalid response).",
+    );
   });
   it("português e desconhecidas passam como estão", () => {
     expect(localizeError("Viagem não encontrada.", "pt")).toBe("Viagem não encontrada.");

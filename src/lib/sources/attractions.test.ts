@@ -456,4 +456,11 @@ describe("findAttractions em inglês", () => {
     );
     expect(r.note).toBe("Couldn't find attractions for Nowhere.");
   });
+  it("findFood sem query em inglês busca 'restaurants' com hl=en", async () => {
+    const f = jsonFetch(fixture);
+    await findFood({ latitude: 40.7455, longitude: -73.9857, radiusM: 800 }, { ...ctx(f as unknown as typeof fetch), locale: "en" });
+    const u = new URL(serpUrls(f)[0]);
+    expect(u.searchParams.get("q")).toBe("restaurants");
+    expect(u.searchParams.get("hl")).toBe("en");
+  });
 });

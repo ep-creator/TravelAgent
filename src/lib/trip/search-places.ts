@@ -4,6 +4,7 @@ import { SearchBudget } from "@/lib/sources/serpapi";
 import { haversineM, type LatLng, type Place } from "@/lib/tools/places";
 import { isMealKind } from "./meals";
 import type { Trip } from "./schema";
+import { localeOrDefault } from "@/lib/i18n/locale";
 
 export const PlaceSearchQuerySchema = z.object({
   q: z.string().trim().min(2).max(80),
@@ -108,6 +109,7 @@ export async function searchTripPlaces(opts: {
     cacheDir: opts.cacheDir,
     usageFile: opts.usageFile,
     overpassOpts: { deadline },
+    locale: localeOrDefault(opts.trip.lang),
   };
 
   if (kind !== "attraction") {

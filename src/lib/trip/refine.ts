@@ -170,8 +170,8 @@ Rules:
 } satisfies Record<Locale, unknown>;
 
 const FOOD_INTENT_RE =
-  /\b(bar(?:es)?|pub|drink|noite|balada|cervej\w*|vinho|gastronomi\w*|comida|restaurante\w*|cafe|café|ramen|sushi|pizza|vegetari\w*|vegan\w*|tapas|mercado\w*)\b/iu;
-const NIGHTLIFE_INTENT_RE = /\b(bar(?:es)?|pub|drink|noite|balada|cervej\w*|vinho|cocktail)\b/iu;
+  /\b(bar(?:es|s)?|pub|drinks?|cocktails?|noite|nightlife|evening|balada|clubs?|cervej\w*|beer|vinho|wine|gastronomi\w*|comida|food|restaurante\w*|restaurants?|cafe|café|coffee|ramen|sushi|pizza|vegetari\w*|vegan\w*|tapas|mercado\w*|markets?|dinner|lunch|breakfast|eat(?:ing)?)\b/iu;
+const NIGHTLIFE_INTENT_RE = /\b(bar(?:es|s)?|pub|drinks?|noite|nightlife|evening|balada|clubs?|cervej\w*|beer|vinho|wine|cocktails?)\b/iu;
 
 function foodIntent(instruction: string): { query?: string; kinds?: PlaceKind[] } {
   const m = instruction.match(FOOD_INTENT_RE);
@@ -295,7 +295,7 @@ export async function refineTrip(opts: {
     brief,
     avoidLine,
     climateLine,
-    currency: currencyOf(trip.profile, locale),
+    currency: trip.frame?.currency || currencyOf(trip.profile, locale),
     current: JSON.stringify(currentSummary),
     blocks: baseBlocks.join("\n\n"),
     days: targetDays.length,

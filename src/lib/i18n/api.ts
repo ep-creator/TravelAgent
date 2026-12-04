@@ -98,7 +98,16 @@ const PATTERNS: [RegExp, (m: RegExpMatchArray) => string][] = [
   [/^Este convite foi emitido para (.+)\.$/, (m) => `This invite was issued for ${m[1]}.`],
   [/^Serviço de clima respondeu (\d+)\.$/, (m) => `The weather service answered ${m[1]}.`],
   [/^Serviço de mapas respondeu (\d+)\.$/, (m) => `The map service answered ${m[1]}.`],
-  [/^OpenStreetMap indisponível \((.*)\)\.$/, (m) => `OpenStreetMap unavailable (${m[1]}).`],
+  [
+    /^OpenStreetMap indisponível \((.*)\)\.$/,
+    (m) => {
+      const reason = m[1]
+        .replaceAll("tempo esgotado", "timed out")
+        .replaceAll("falha de rede", "network error")
+        .replaceAll("resposta inválida", "invalid response");
+      return `OpenStreetMap unavailable (${reason}).`;
+    },
+  ],
 ];
 
 /** A mensagem no idioma pedido; uma mensagem desconhecida passa como está. */

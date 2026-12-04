@@ -48,6 +48,7 @@ export function dayMapPoints(trip: Trip, day: Day): MapPoint[] {
 
 /** Tempo sugerido no lugar: "~45 min", "~2 h", "~1 h 30". */
 export function formatDuration(min: number, _locale: Locale = "pt"): string {
+  void _locale;
   const total = Math.round(min);
   const h = Math.floor(total / 60);
   const m = total % 60;

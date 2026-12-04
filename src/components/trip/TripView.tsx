@@ -836,7 +836,7 @@ function DayTimeline({
 }) {
   const locale = useLocale();
   const tx = useT().trip;
-  const currency = currencyOf(trip.profile);
+  const currency = trip.frame?.currency || currencyOf(trip.profile, localeOrDefault(trip.lang));
   const head = dayHeader(trip, day);
   const insights = printMode ? [] : analyzeDay(trip, day, locale);
   const contentLocale = localeOrDefault(trip.lang);

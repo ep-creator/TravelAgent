@@ -224,7 +224,7 @@ function planPrompt(o: {
     baseBlocks: baseBlocks.join("\n\n"),
     paceRule: pace.rule,
     freeHalf,
-    currency: currencyOf(profile, o.locale),
+    currency: frame.currency || currencyOf(profile, o.locale),
   });
   return { prompt, aliasToPlace };
 }
@@ -646,7 +646,7 @@ export async function buildTrip(opts: {
       const resolved = await Promise.allSettled(
         candidates.map(async (c) => {
           const timeout = new Promise<null>((r) => setTimeout(() => r(null), AUTO_GROUND_TIMEOUT_MS));
-          const lookup = geocode({ query: c.title }, fetchImpl).then((res) => {
+          const lookup = geocode({ query: c.title }, fetchImpl, locale).then((res) => {
             if (!res.ok) return null;
             return res.candidates
               .map((cand) => ({ cand, d: haversineM(c.base, cand) }))
