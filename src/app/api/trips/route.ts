@@ -8,6 +8,7 @@ import { localeFromRequest } from "@/lib/i18n/request";
 import { buildTrip, TripInputError } from "@/lib/trip/build";
 import { ndjsonStream } from "@/lib/trip/ndjson";
 import { defaultTripStore } from "@/lib/trip/store";
+import { localizeError, msg } from "@/lib/i18n/api";
 
 export const maxDuration = 120;
 
@@ -25,15 +26,15 @@ export async function GET(req?: Request) {
 /** Monta e salva uma viagem. Responde em NDJSON: eventos de progresso e, no fim, {type:"done", id}. */
 export async function POST(req: Request) {
   if (!process.env.GOOGLE_GENERATIVE_AI_API_KEY) {
-    return Response.json({ error: "Falta GOOGLE_GENERATIVE_AI_API_KEY no .env.local." }, { status: 500 });
+    return Response.json({ error: msg(req).noApiKey }, { status: 500 });
   }
   const auth = await requireApiUser(req);
   if (!auth.ok) return auth.response;
   const limit = tripLimiter.check(clientKey(req, auth.user?.id));
-  if (!limit.ok) return tooManyRequests(limit.retryAfterS);
+  if (!limit.ok) return tooManyRequests(limit.retryAfterS, localeFromRequest(req));
 
   const parsed = TripBodySchema.safeParse(await req.json().catch(() => null));
-  if (!parsed.success) return Response.json({ error: "Perfil inválido." }, { status: 400 });
+  if (!parsed.success) return Response.json({ error: msg(req).invalidProfile }, { status: 400 });
   const frame = parsed.data.frame;
   if (frame?.status !== "approved") {
     return Response.json({ error: frameRequired(localeFromRequest(req)) }, { status: 400 });
@@ -54,8 +55,8 @@ export async function POST(req: Request) {
     },
     (error) => {
       console.error("[api/trips]", error);
-      if (error instanceof TripInputError) return error.message;
-      return friendlyModelError(error);
+      if (error instanceof TripInputError) return localizeError(error.message, localeFromRequest(req));
+      return friendlyModelError(error, localeFromRequest(req));
     },
   );
   return new Response(stream, {

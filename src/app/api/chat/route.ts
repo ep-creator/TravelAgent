@@ -8,6 +8,8 @@ import { runAgent } from "@/lib/agent/run";
 import { emptyProfile, TravelerProfileSchema } from "@/lib/profile";
 import { TripFrameSchema, type TripFrame } from "@/lib/frame/schema";
 import { chatLimiter, clientKey, tooManyRequests } from "@/lib/ratelimit";
+import { msg } from "@/lib/i18n/api";
+import { localeFromRequest } from "@/lib/i18n/request";
 
 // proposeFrame tem prazo de 45 s; sobra para a conversa antes e depois
 export const maxDuration = 120;
@@ -25,7 +27,7 @@ const BodySchema = z.object({
 export async function POST(req: Request) {
   if (!process.env.GOOGLE_GENERATIVE_AI_API_KEY) {
     return Response.json(
-      { error: "Falta GOOGLE_GENERATIVE_AI_API_KEY no .env.local." },
+      { error: msg(req).noApiKey },
       { status: 500 },
     );
   }
@@ -34,11 +36,11 @@ export async function POST(req: Request) {
   if (!auth.ok) return auth.response;
 
   const limit = chatLimiter.check(clientKey(req, auth.user?.id));
-  if (!limit.ok) return tooManyRequests(limit.retryAfterS);
+  if (!limit.ok) return tooManyRequests(limit.retryAfterS, localeFromRequest(req));
 
   const parsed = BodySchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
-    return Response.json({ error: "Requisição inválida." }, { status: 400 });
+    return Response.json({ error: msg(req).badRequest }, { status: 400 });
   }
 
   const messages = parsed.data.messages.slice(-MAX_MESSAGES);
@@ -46,7 +48,7 @@ export async function POST(req: Request) {
     m.parts?.some((p) => p.type === "text" && p.text.length > MAX_TEXT),
   );
   if (tooLong) {
-    return Response.json({ error: "Mensagem longa demais." }, { status: 413 });
+    return Response.json({ error: msg(req).messageTooLong }, { status: 413 });
   }
 
   let frame: TripFrame | undefined;
@@ -74,7 +76,7 @@ export async function POST(req: Request) {
     keepAliveMs: 15_000,
     onError: (error) => {
       console.error("[api/chat]", error);
-      return friendlyModelError(error);
+      return friendlyModelError(error, localeFromRequest(req));
     },
   });
 }
