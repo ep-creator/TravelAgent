@@ -337,7 +337,7 @@ describe("proposeFrame", () => {
         () => null,
         (e: unknown) => e,
       );
-      await vi.advanceTimersByTimeAsync(60_000); // 75 s − 15 s reservados para as buscas
+      await vi.advanceTimersByTimeAsync(150_000); // 165 s − 15 s reservados para as buscas
       const err = await settled;
       expect(err).toBeInstanceOf(FrameError);
       expect((err as Error).message).toBe("A planejadora demorou demais; tente de novo.");

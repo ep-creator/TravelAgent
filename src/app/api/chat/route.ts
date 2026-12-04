@@ -11,8 +11,10 @@ import { chatLimiter, clientKey, tooManyRequests } from "@/lib/ratelimit";
 import { msg } from "@/lib/i18n/api";
 import { localeFromRequest } from "@/lib/i18n/request";
 
-// proposeFrame tem prazo de 45 s; sobra para a conversa antes e depois
-export const maxDuration = 120;
+// proposeFrame tem prazo de 165 s (2,5 min para a planejadora + buscas); sobra para a conversa antes e depois
+export const maxDuration = 240;
+/** Limite por modelo na planejadora do esqueleto antes de trocar para a reserva, dentro dos 150 s totais. */
+const FRAME_MODEL_TIMEOUT_MS = 120_000;
 
 const MAX_MESSAGES = 40;
 const MAX_TEXT = 2000;
@@ -60,7 +62,7 @@ export async function POST(req: Request) {
 
   const result = await runAgent({
     model: chatModel(auth.user?.id),
-    planner: plannerModel(auth.user?.id),
+    planner: plannerModel(auth.user?.id, { modelTimeoutMs: FRAME_MODEL_TIMEOUT_MS }),
     messages: dropIncompleteToolCalls(messages),
     profile: parsed.data.profile ?? emptyProfile(),
     frame,

@@ -439,7 +439,7 @@ describe("esqueleto na conversa", () => {
 
     it("aceita o corpo com frame e o repassa à agente", async () => {
       const { POST, maxDuration } = await import("@/app/api/chat/route");
-      expect(maxDuration).toBe(120);
+      expect(maxDuration).toBe(240);
       const model = new MockLanguageModelV4({ doStream: [says("ok")] });
       models.chat = model;
       models.planner = plannerMock();

@@ -34,8 +34,6 @@ function chained(ids: string[], userId?: string, fallbackOpts?: FallbackOptions)
   );
 }
 
-export const PLANNER_MODEL_TIMEOUT_MS = 35_000;
-
 export const CHAT_DEFAULTS = {
   primary: "gemini-4-neon",
   fallbacks: ["gemini-4-carbon", "gemini-4-hydrogen"],
@@ -52,8 +50,6 @@ export function chatModel(userId?: string) {
 }
 
 /** Modelo forte que monta o esqueleto, o roteiro, trocas e refinos: Gemini 4 Carbon, com reservas Neon e Hydrogen. */
-export function plannerModel(userId?: string) {
-  return chained(modelChain(process.env.PLANNER_MODEL, process.env.PLANNER_FALLBACK_MODELS, PLANNER_DEFAULTS), userId, {
-    modelTimeoutMs: PLANNER_MODEL_TIMEOUT_MS,
-  });
+export function plannerModel(userId?: string, fallbackOpts?: FallbackOptions) {
+  return chained(modelChain(process.env.PLANNER_MODEL, process.env.PLANNER_FALLBACK_MODELS, PLANNER_DEFAULTS), userId, fallbackOpts);
 }
