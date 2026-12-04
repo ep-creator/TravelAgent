@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- Ícone do TravelAgent: céu "kyoto dusk" do app, o horizonte do globo da tela inicial, o sol se pondo e a rota.
+       Conteúdo importante dentro do círculo seguro do ícone maskable (raio 205 no centro). -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0a1533"/>
+      <stop offset="0.34" stop-color="#1e3d6e"/>
+      <stop offset="0.58" stop-color="#8294a8"/>
+      <stop offset="0.76" stop-color="#ebae7e"/>
+      <stop offset="1" stop-color="#c66c27"/>
+    </linearGradient>
+    <radialGradient id="sun" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#fff4e3"/>
+      <stop offset="0.55" stop-color="#ffe2bd"/>
+      <stop offset="1" stop-color="#ffe2bd" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="globe"><circle cx="256" cy="770" r="420"/></clipPath>
+  </defs>
+  <rect width="512" height="512" fill="url(#sky)"/>
+  <g transform="translate(0 -36)">
+  <circle cx="256" cy="352" r="118" fill="url(#sun)" opacity="0.55"/>
+  <circle cx="256" cy="352" r="64" fill="#fff1dc"/>
+  <circle cx="256" cy="770" r="420" fill="#0a1533"/>
+  <g clip-path="url(#globe)" fill="none" stroke="#1e3d6e" stroke-width="5">
+    <ellipse cx="256" cy="770" rx="150" ry="420"/>
+    <ellipse cx="256" cy="770" rx="300" ry="420"/>
+    <line x1="256" y1="340" x2="256" y2="1200"/>
+    <ellipse cx="256" cy="770" rx="420" ry="300"/>
+  </g>
+  <circle cx="256" cy="770" r="420" fill="none" stroke="#ebae7e" stroke-width="7"/>
+  <path d="M118 372 Q256 112 394 372" fill="none" stroke="#fbf9f5" stroke-width="12" stroke-linecap="round" stroke-dasharray="0.1 30"/>
+  <circle cx="118" cy="372" r="15" fill="#fbf9f5"/>
+  <circle cx="394" cy="372" r="15" fill="#fbf9f5"/>
+  </g>
+</svg>

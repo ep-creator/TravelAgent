@@ -22,7 +22,10 @@ const serif = localFont({
 
 export const metadata: Metadata = {
   title: "TravelAgent",
+  applicationName: "TravelAgent",
   description: "Uma agente de viagem que pergunta antes de sugerir.",
+  // iPhone "Adicionar à Tela de Início": nome e barra de status (o ícone vem de app/apple-icon.png)
+  appleWebApp: { capable: true, title: "TravelAgent", statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = {
