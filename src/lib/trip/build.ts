@@ -15,6 +15,10 @@ import { dayPlan, type PlannedDay } from "./days";
 import { assignMeals, isMealKind, MEAL_RADIUS_M } from "./meals";
 import { PlanSchema, type Day, type Item, type Plan, type ProgressEvent, type Trip } from "./schema";
 import { newTripId } from "./store";
+import { BUILD_TEXT } from "./build.text";
+import { localizeError } from "@/lib/i18n/api";
+import { localeOrDefault, type Locale } from "@/lib/i18n/locale";
+import { describedIn } from "@/lib/i18n/schema";
 
 export class TripInputError extends Error {}
 
@@ -55,7 +59,7 @@ export function withWalkTimes(day: Day, byId: Map<string, Place>): Day {
 export const TRIP_SEARCHES = 24;
 /** Máximo de dias gerados por chamada ao modelo para manter o mesmo nível de detalhe nos dias finais. */
 const CHUNK_DAYS = 6;
-const FREE_OR_MEAL_TITLE_RE = /\b(livre|descanso|almo[cç]o|jantar|caf[eé] da manh[aã])\b/i;
+const FREE_OR_MEAL_TITLE_RE = /\b(livre|descanso|almo[cç]o|jantar|caf[eé] da manh[aã]|free|rest|lunch|dinner|breakfast)\b/i;
 const MAX_AUTO_GROUND_ITEMS = 8;
 const AUTO_GROUND_DIST_M = 120_000;
 const AUTO_GROUND_TIMEOUT_MS = 4_000;
@@ -72,21 +76,6 @@ const FOOD_SEARCHES_PER_BASE = 2;
 /** Lugares para comer por grupo de âncoras. */
 const FOOD_LIMIT = 20;
 
-const PACE: Record<NonNullable<TravelerProfile["pacing"]>, { label: string; rule: string }> = {
-  slow: { label: "tranquilo", rule: "1 âncora + 1 secundária" },
-  balanced: { label: "moderado", rule: "2 âncoras" },
-  intense: { label: "intenso", rule: "3 âncoras" },
-};
-
-const MODE: Record<TripFrame["legs"][number]["mode"], string> = {
-  flight: "Avião",
-  train: "Trem",
-  bus: "Ônibus",
-  car: "Carro",
-  ferry: "Balsa",
-};
-
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** Trecho do esqueleto usado em cada dia de deslocamento: chegada, troca de base (na ordem) e volta. */
 function legsByDay(frame: TripFrame, days: PlannedDay[]): Map<number, TripFrame["legs"][number]> {
@@ -101,17 +90,17 @@ function legsByDay(frame: TripFrame, days: PlannedDay[]): Map<number, TripFrame[
   return out;
 }
 
-const DIRS = ["N", "NE", "L", "SE", "S", "SO", "O", "NO"] as const;
+type W = (typeof BUILD_TEXT)[Locale];
 
-function compass(from: LatLng, to: LatLng): string {
+function compass(from: LatLng, to: LatLng, dirs: readonly string[]): string {
   const dLat = to.latitude - from.latitude;
   const dLng = (to.longitude - from.longitude) * Math.cos(((from.latitude + to.latitude) / 2) * (Math.PI / 180));
   if (Math.abs(dLat) < 1e-6 && Math.abs(dLng) < 1e-6) return "";
   const deg = ((Math.atan2(dLng, dLat) * 180) / Math.PI + 360) % 360;
-  return DIRS[Math.round(deg / 45) % 8];
+  return dirs[Math.round(deg / 45) % 8];
 }
 
-function zoneLabels(list: Place[], origin: LatLng): Map<string, { zone: string; distM: number; dir: string }> {
+function zoneLabels(list: Place[], origin: LatLng, w: W): Map<string, { zone: string; distM: number; dir: string }> {
   const sorted = [...list].sort((a, b) => haversineM(origin, a) - haversineM(origin, b));
   const seeds: LatLng[] = [];
   const out = new Map<string, { zone: string; distM: number; dir: string }>();
@@ -121,8 +110,8 @@ function zoneLabels(list: Place[], origin: LatLng): Map<string, { zone: string; 
       idx = seeds.length;
       seeds.push({ latitude: p.latitude, longitude: p.longitude });
     }
-    const zone = idx < 26 ? `Zona ${String.fromCharCode(65 + idx)}` : `Zona ${idx + 1}`;
-    out.set(p.id, { zone, distM: Math.round(haversineM(origin, p)), dir: compass(origin, p) });
+    const zone = w.zone(idx < 26 ? String.fromCharCode(65 + idx) : `${idx + 1}`);
+    out.set(p.id, { zone, distM: Math.round(haversineM(origin, p)), dir: compass(origin, p, w.dirs) });
   }
   return out;
 }
@@ -133,27 +122,25 @@ function formatDist(distM: number, dir: string, refLabel: string): string {
 }
 
 const WEEKDAY_KEYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const;
-const WEEKDAY_PT = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"] as const;
-const WEEKDAY_SHORT: Record<string, string> = { sun: "dom", mon: "seg", tue: "ter", wed: "qua", thu: "qui", fri: "sex", sat: "sáb" };
 
-function dayCalendar(startIso: string, n: number): { dateLabel: string; weekdayKey: string; weekdayPt: string } | null {
+function dayCalendar(startIso: string, n: number, w: W): { dateLabel: string; weekdayKey: string; weekdayPt: string } | null {
   const m = startIso.match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (!m) return null;
   const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + n - 1));
   const wd = d.getUTCDay();
   const dd = String(d.getUTCDate()).padStart(2, "0");
   const mm = String(d.getUTCMonth() + 1).padStart(2, "0");
-  return { dateLabel: `${dd}/${mm}`, weekdayKey: WEEKDAY_KEYS[wd], weekdayPt: WEEKDAY_PT[wd] };
+  return { dateLabel: w.dateLabel(dd, mm), weekdayKey: WEEKDAY_KEYS[wd], weekdayPt: w.weekdays[wd] };
 }
 
-function attractionLine(alias: string, p: Place, geo?: { zone: string; distM: number; dir: string }, refLabel = "do centro", isAnchorMatch = false) {
-  const rating = p.rating !== undefined ? ` | nota ${p.rating}${p.reviews !== undefined ? ` (${p.reviews} avaliações)` : ""}` : "";
+function attractionLine(alias: string, p: Place, w: W, geo?: { zone: string; distM: number; dir: string }, refLabel = w.fromCenter, isAnchorMatch = false) {
+  const rating = p.rating !== undefined ? w.rating(p.rating, p.reviews) : "";
   const cuisine = p.cuisine ? ` | ${p.cuisine}` : "";
   const placeGeo = geo ? ` | ${geo.zone} · ${formatDist(geo.distM, geo.dir, refLabel)}` : "";
-  const closed = p.closedDays?.length ? ` | fecha ${p.closedDays.map((k) => WEEKDAY_SHORT[k] ?? k).join(", ")}` : "";
-  const hours = p.openingHours ? ` | Horário: ${p.openingHours}` : "";
+  const closed = p.closedDays?.length ? w.closed(p.closedDays.map((k) => w.weekdayShort[k] ?? k).join(", ")) : "";
+  const hours = p.openingHours ? w.hours(p.openingHours) : "";
   const desc = p.description ? ` | ${p.description.slice(0, 120)}` : "";
-  const star = isAnchorMatch ? " | ★ destaque do esqueleto" : "";
+  const star = isAnchorMatch ? w.star : "";
   return `- ${alias} | ${p.name} | ${p.kind}${placeGeo}${cuisine}${rating}${closed}${hours}${desc}${star}`;
 }
 
@@ -166,18 +153,20 @@ function planPrompt(o: {
   attractions: Map<string, Place[]>;
   profile: TravelerProfile;
   alreadyUsedTitles?: string[];
+  locale: Locale;
 }): { prompt: string; aliasToPlace: Map<string, Place> } {
   const { frame, days, profile } = o;
+  const w = BUILD_TEXT[o.locale];
   const baseName = new Map(frame.bases.map((b) => [b.id, b.name]));
   const legs = legsByDay(frame, days);
   const aliasToPlace = new Map<string, Place>();
   let seq = 1;
   const dayLines = days.map((d) => {
     const leg = legs.get(d.n);
-    const cal = dayCalendar(frame.dates.start, d.n);
+    const cal = dayCalendar(frame.dates.start, d.n, w);
     const when = cal ? ` (${cal.dateLabel}, ${cal.weekdayPt})` : "";
-    const how = leg ? ` (${MODE[leg.mode]} ${leg.from} → ${leg.to}${leg.durationMin ? `, ~${Math.round(leg.durationMin / 60)} h` : ""})` : "";
-    return `- Dia ${d.n}${when} — ${baseName.get(d.base) ?? d.base} — ${d.type}${how}`;
+    const how = leg ? ` (${w.mode[leg.mode]} ${leg.from} → ${leg.to}${leg.durationMin ? `, ~${Math.round(leg.durationMin / 60)} h` : ""})` : "";
+    return w.dayLine(d.n, when, baseName.get(d.base) ?? d.base, d.type, how);
   });
   const baseBlocks = o.bases.map((b) => {
     const list = o.attractions.get(b.id) ?? [];
@@ -190,12 +179,12 @@ function planPrompt(o: {
           ? { latitude: area.latitude, longitude: area.longitude }
           : { latitude: b.latitude, longitude: b.longitude };
     const stayLine = stay
-      ? `Hospedagem escolhida: ${stay.name}${area ? ` (bairro ${area.name})` : ""}`
+      ? w.stay(stay.name, area?.name)
       : area
-        ? `Bairro escolhido: ${area.name}`
+        ? w.area(area.name)
         : "";
-    const zones = zoneLabels(list, origin);
-    const refLabel = stay || area ? "da hospedagem" : "do centro";
+    const zones = zoneLabels(list, origin, w);
+    const refLabel = stay || area ? w.fromLodging : w.fromCenter;
     const normAnchors = b.anchors.map(norm).filter(Boolean);
     const isAnchorMatch = (name: string) => {
       const n = norm(name);
@@ -204,60 +193,35 @@ function planPrompt(o: {
     const lines = list.map((p) => {
       const alias = `P${seq++}`;
       aliasToPlace.set(alias, p);
-      return attractionLine(alias, p, zones.get(p.id), refLabel, isAnchorMatch(p.name));
+      return attractionLine(alias, p, w, zones.get(p.id), refLabel, isAnchorMatch(p.name));
     });
     return [
       `### ${b.name} (${b.id})`,
       stayLine,
-      b.anchors.length ? `Âncoras sugeridas no esqueleto: ${b.anchors.join(", ")}` : "",
-      b.dayTrips.length ? `Bate-voltas possíveis (dia "daytrip"): ${b.dayTrips.join(", ")}` : "",
-      lines.length ? lines.join("\n") : "(nenhuma atração encontrada — use tempo livre)",
+      b.anchors.length ? w.anchors(b.anchors.join(", ")) : "",
+      b.dayTrips.length ? w.dayTrips(b.dayTrips.join(", ")) : "",
+      lines.length ? lines.join("\n") : w.noAttractions,
     ]
       .filter(Boolean)
       .join("\n");
   });
-  const pace = PACE[profile.pacing ?? "balanced"];
+  const pace = w.pace[profile.pacing ?? "balanced"];
   const smallChild = frame.people.childrenAges.some((a) => a < 6);
-  const freeHalf =
-    smallChild || profile.pacing === "slow"
-      ? `\n- Inclua um meio dia livre a cada ~4 dias (um período sem atração, placeId null), ${smallChild ? "porque há criança pequena" : "pelo ritmo tranquilo"}.`
-      : "";
-  const avoidLine = profile.avoid?.length ? `\nEvitar estritamente: ${profile.avoid.join(", ")}.` : "";
-  const usedLine = o.alreadyUsedTitles?.length
-    ? `\n- Lugares/passeios já usados nos dias anteriores (NÃO repita em nenhum dia deste bloco): ${o.alreadyUsedTitles.join(", ")}.`
-    : "";
-  const prompt = `Monte o roteiro de ${days.length} dia(s) em cima do esqueleto aprovado, pensando PRIMEIRO nas melhores atrações e passeios para ESTE viajante e encaixando-os nos dias certos. As refeições NÃO são com você: o código encaixa café, almoço e jantar perto das âncoras.${usedLine}
-
-Dossiê do viajante:
-${o.brief}${avoidLine}
-
-Clima típico: ${o.climateLine}
-
-Plano de dias (fixo: não mude a ordem nem a base — confira o dia da semana para não agendar lugar fechado):
-${dayLines.join("\n")}
-
-Atrações reais por base (use o código curto exato como "P1", "P2" em placeId, nos dias da base delas):
-${baseBlocks.join("\n\n")}
-
-Regras de curadoria e logística:
-- Exatamente ${days.length} dia(s), com o mesmo "n" do plano.
-- Prioridade máxima às atrações: em TODO dia intermediário (do Dia 2 até o penúltimo dia, inclusive em dias de troca de base entre cidades), preencha NO MÍNIMO 2 atrações ou visitas reais da lista (${pace.rule}). Nunca devolva dia intermediário vazio ("free") se ainda há atrações reais disponíveis.${freeHalf}
-- Confira datas e funcionamento: respeite o dia da semana e qualquer aviso "fecha ..." ou "Horário:" na lista (ex.: não coloque museu fechado às segundas na segunda-feira).
-- type: num dia "travel" devolva "travel". Num dia "normal" devolva "normal", "daytrip" (bate-volta da lista da base) ou "free" (apenas se realmente não houver atrações).
-- Coesão geográfica (MUITO importante): agrupe no mesmo dia paradas da MESMA Zona (ex.: manhã e tarde na Zona A, ou zonas vizinhas). Nunca mande o viajante cruzar a cidade sem motivo. No início ou fim do dia, dê preferência a lugares mais perto da hospedagem.
-- Dia de chegada (Dia 1) e partida (último dia): o trecho é o do esqueleto; no máximo uma atividade leve (role "secondary") perto da hospedagem ou da chegada. Em dias de troca de base no meio da viagem, inclua ao menos 2 atrações reais (antes de partir ou ao chegar na nova base).
-- slot só morning, afternoon, sunset ou evening. Nada de restaurante, café ou almoço nos itens.
-- time: informe horário sugerido no formato "HH:MM" (ex.: "09:30", "14:30") quando abertura, hora marcada ou luz do pôr do sol importarem; deixe null quando o horário puder ser livre.
-- Não repita atração na viagem. Use sempre o código curto ("P1", "P2"...) em placeId. Sem atração adequada, use placeId null.
-- title e summary do dia: dê títulos memoráveis com bairro, clima ou ritmo do dia (ex.: "Alfama pelas vielas e miradouros no pôr do sol"), nunca genéricos como "Dia 2".
-- note: 1 a 2 frases vivas e específicas para ESTE viajante — explique por que o lugar combina com o grupo, o que observar lá e por que vale o passeio.
-- durationMin: tempo realista no lugar.
-- tip: inclua uma dica prática concreta em TODA âncora (se precisa comprar ingresso antecipado / horário marcado, melhor horário para evitar fila, teleférico/passe ou ponto de vista).
-- price: ingresso estimado por pessoa, em faixa, na moeda ${currencyOf(profile)} (0–0 se grátis); null sem lugar.
-- Nunca cite lugar que não esteja na lista. Nada de notas nem horários de funcionamento inventados.
-- Textos em português do Brasil.
-- overview.why: 2 frases sobre a lógica da viagem. neighborhoods: os bairros escolhidos no esqueleto, com o motivo. checklist: 3 a 6 itens práticos específicos para o destino e para o roteiro (ex.: deslocamento aeroporto–bairro, passe de transporte local, reservas antecipadas para as âncoras escolhidas).
-- overview.essentials: preencha TODOS os 7 campos de preparação prática com detalhes concretos para ESTE destino, origem, mês/clima e roteiro (nada genérico): documents (visto/passaporte/vacina/seguro), money (moeda, cartão, impostos e gorjeta típica), connectivity (tomada/voltagem e chip/eSIM), gettingAround (aeroporto→bairro, transporte público/estacionamento/pedágio), packing (roupa certa para o clima real e passeios), safetyAndEtiquette (cuidados reais de segurança e etiqueta local), bookings (o que reservar antes e com quanta antecedência).`;
+  const freeHalf = smallChild || profile.pacing === "slow" ? w.freeHalf(smallChild) : "";
+  const avoidLine = profile.avoid?.length ? w.avoid(profile.avoid.join(", ")) : "";
+  const usedLine = o.alreadyUsedTitles?.length ? w.used(o.alreadyUsedTitles.join(", ")) : "";
+  const prompt = w.body({
+    days: days.length,
+    usedLine,
+    brief: o.brief,
+    avoidLine,
+    climateLine: o.climateLine,
+    dayLines: dayLines.join("\n"),
+    baseBlocks: baseBlocks.join("\n\n"),
+    paceRule: pace.rule,
+    freeHalf,
+    currency: currencyOf(profile, o.locale),
+  });
   return { prompt, aliasToPlace };
 }
 
@@ -312,13 +276,16 @@ export async function buildTrip(opts: {
   const { profile, model, fetchImpl = fetch, now = new Date(), onProgress } = opts;
   const frame = opts.frame;
   if (frame?.status !== "approved") throw new TripInputError(FRAME_REQUIRED);
-  if (missingForItinerary(profile).length) throw new TripInputError(`Falta no perfil: ${missingText(profile)}.`);
+  // o idioma da viagem é o do esqueleto aprovado (sem lang = português, como as viagens antigas)
+  const locale = localeOrDefault(frame.lang);
+  const w = BUILD_TEXT[locale];
+  if (missingForItinerary(profile).length) throw new TripInputError(w.missingProfile(missingText(profile, locale)));
 
   const planned = dayPlan(frame).slice(0, MAX_DAYS);
   const baseIds = [...new Set(planned.map((d) => d.base))];
   const bases = baseIds.map((id) => frame.bases.find((b) => b.id === id)).filter((b): b is Base => !!b);
   const baseById = new Map(bases.map((b) => [b.id, b]));
-  const brief = buildBrief(profile, opts.userTexts ?? []);
+  const brief = buildBrief(profile, opts.userTexts ?? [], locale);
   const budgetMs = opts.placesBudgetMs ?? PLACES_BUDGET_MS;
   // teto de buscas: as atrações ficam com TRIP_SEARCHES − 2 por base (ao menos 1), repartidas entre as bases; o resto é da comida
   const attractionSearches = Math.max(1, TRIP_SEARCHES - FOOD_SEARCHES_PER_BASE * bases.length);
@@ -331,6 +298,7 @@ export async function buildTrip(opts: {
     cacheDir: opts.cacheDir,
     usageFile: opts.usageFile,
     overpassOpts: { deadline },
+    locale,
   });
 
   // 1. atrações por base + 2. clima da primeira base (em paralelo)
@@ -388,7 +356,7 @@ export async function buildTrip(opts: {
   onProgress({
     step: "areas",
     status: attractions.length ? "done" : "failed",
-    detail: [`${plural(attractions.length, "atração", "atrações")} em ${plural(bases.length, "base", "bases")}`, ...notes].join(". "),
+    detail: [w.attractionsFound(attractions.length, bases.length), ...notes].join(". "),
   });
 
   // 2. clima (resultado da busca iniciada junto com as atrações)
@@ -397,16 +365,16 @@ export async function buildTrip(opts: {
   if (climatePromise) {
     const c = await climatePromise;
     if (c.ok) climate = c;
-    onProgress({ step: "climate", status: c.ok ? "done" : "failed", detail: c.ok ? `${c.avgHighC}° / ${c.avgLowC}°` : c.error });
+    onProgress({ step: "climate", status: c.ok ? "done" : "failed", detail: c.ok ? `${c.avgHighC}° / ${c.avgLowC}°` : localizeError(c.error, locale) });
   } else {
-    onProgress({ step: "climate", status: "done", detail: "Sem mês definido; o clima fica de fora." });
+    onProgress({ step: "climate", status: "done", detail: w.climateDetail });
   }
 
   // 3. plano (modelo): em blocos de até CHUNK_DAYS dias para manter a mesma riqueza até o fim; refeições ficam com o código
   onProgress({ step: "plan", status: "running" });
   const climateLine = climate
-    ? `máximas ~${climate.avgHighC} °C, mínimas ~${climate.avgLowC} °C, chuva em ${Math.round(climate.rainyDayShare * 100)}% dos dias (média ${climate.years.join("–")})`
-    : "desconhecido";
+    ? w.climateLine(climate.avgHighC, climate.avgLowC, Math.round(climate.rainyDayShare * 100), climate.years.join("–"))
+    : w.climateUnknown;
   const chunks: PlannedDay[][] = [];
   for (let start = 0; start < planned.length; start += CHUNK_DAYS) {
     chunks.push(planned.slice(start, start + CHUNK_DAYS));
@@ -435,10 +403,11 @@ export async function buildTrip(opts: {
         bases: chunkBases,
         attractions: chunkAttractions,
         profile,
+        locale,
       });
       const { output } = await generateText({
         model,
-        output: Output.object({ schema: PlanSchema }),
+        output: Output.object({ schema: describedIn(PlanSchema, locale) }),
         prompt: built.prompt,
         maxRetries: 1,
         providerOptions: { google: { thinkingConfig: { thinkingLevel: "medium" } } },
@@ -464,10 +433,11 @@ export async function buildTrip(opts: {
         attractions: chunkAttractions,
         profile,
         alreadyUsedTitles: chunkUsedTitles,
+        locale,
       });
       const { output } = await generateText({
         model,
-        output: Output.object({ schema: ChunkPlanSchema }),
+        output: Output.object({ schema: describedIn(ChunkPlanSchema, locale) }),
         prompt: built.prompt,
         maxRetries: 1,
         providerOptions: { google: { thinkingConfig: { thinkingLevel: "medium" } } },
@@ -596,7 +566,7 @@ export async function buildTrip(opts: {
     let placed = dayItems.filter((x) => x.placeId);
     if (isInteriorDay && placed.length < 2) {
       const needed = 2 - placed.length;
-      const cal = dayCalendar(frame.dates.start, pd.n);
+      const cal = dayCalendar(frame.dates.start, pd.n, w);
       const isOpen = (p: Place) => !cal || !p.closedDays?.includes(cal.weekdayKey);
       const anchorPlace = placed[0]?.placeId ? byId.get(placed[0].placeId) : undefined;
       const candidates = (byBase.get(pd.base) ?? [])
@@ -621,12 +591,12 @@ export async function buildTrip(opts: {
             time: fillTimes[slot],
             placeId: p.id,
             title: p.name,
-            note: p.description ?? `${p.name} em ${baseById.get(pd.base)?.name ?? pd.base}, selecionado entre os destaques locais.`,
+            note: p.description ?? w.pickedNote(p.name, baseById.get(pd.base)?.name ?? pd.base),
             walkMinFromPrev: null,
             price: null,
             role: placed.length + idx === 0 ? ("anchor" as const) : ("secondary" as const),
             durationMin: 90,
-            ...(p.openingHours ? { tip: `Horário: ${p.openingHours}.` } : {}),
+            ...(p.openingHours ? { tip: w.hoursTip(p.openingHours) } : {}),
           };
         });
         const cleanExisting = dayItems.filter((x) => x.placeId || !FREE_OR_MEAL_TITLE_RE.test(x.title));
@@ -639,16 +609,16 @@ export async function buildTrip(opts: {
       const substantive = dayItems.filter((x) => x.placeId || !FREE_OR_MEAL_TITLE_RE.test(x.title));
       if (!substantive.length) {
         type = "free";
-        warnings.push(`Dia ${pd.n} ficou livre: nenhuma atração da lista.`);
+        warnings.push(w.dayLeftFree(pd.n));
       } else if (placed.length && !placed.some((x) => x.role === "anchor")) {
         placed[0].role = "anchor";
       }
     } else if (isInteriorDay && placed.length && !placed.some((x) => x.role === "anchor")) {
       placed[0].role = "anchor";
     }
-    return { n: pd.n, type, base: pd.base, title: md?.title ?? `Dia ${pd.n}`, summary: md?.summary ?? "", items: dayItems };
+    return { n: pd.n, type, base: pd.base, title: md?.title ?? w.dayTitle(pd.n), summary: md?.summary ?? "", items: dayItems };
   });
-  if (removed) warnings.unshift(`${plural(removed, "item fora da lista removido", "itens fora da lista removidos")}.`);
+  if (removed) warnings.unshift(w.removed(removed));
 
   // 3b. auto-grounding (apenas em uso real): tenta geocodificar até 8 paradas nomeadas sem placeId antes de buscar comida
   if (opts.fetchImpl === undefined) {
@@ -722,9 +692,9 @@ export async function buildTrip(opts: {
       .filter((it) => it.role === "anchor" && it.placeId)
       .map((it) => byId.get(it.placeId!)!);
     const prefFoodQuery = profile.food?.likes?.[0]
-      ? `restaurantes ${profile.food.likes[0]}`
-      : profile.food?.restrictions?.some((x) => /vegetari|vegan|sem carne/i.test(x))
-        ? "restaurantes vegetarianos"
+      ? w.foodQueryLike(profile.food.likes[0])
+      : profile.food?.restrictions?.some((x) => /vegetari|vegan|sem carne|no meat/i.test(x))
+        ? w.foodQueryVeg
         : undefined;
     const groups = groupAnchors(anchors);
     if (!groups.length && foodBudget.remaining > 0) {
@@ -785,6 +755,7 @@ export async function buildTrip(opts: {
       breakfastIncluded: i > 0 && stayOf(days[i - 1].base!)?.breakfast === true,
       food: profile.food,
       stayPlace: stayAsPlace(d.base),
+      locale,
     }),
   );
   onProgress({
@@ -792,9 +763,9 @@ export async function buildTrip(opts: {
     status: groupCount && !foodCount ? "failed" : "done",
     detail: groupCount
       ? foodCount
-        ? `${plural(foodCount, "lugar para comer", "lugares para comer")} perto das atrações.`
-        : "Não achei onde comer perto das atrações; as refeições ficam livres."
-      : "Sem atrações para buscar comida perto.",
+        ? w.foodFound(foodCount)
+        : w.foodNone
+      : w.foodNoAnchors,
   });
 
   // 5. conferência final: caminhada entre paradas, fotos extras para capa/âncoras (apenas em uso real) e avisos
@@ -829,5 +800,7 @@ export async function buildTrip(opts: {
       },
     }),
     frame,
+    // português não grava o campo: a viagem fica igual às de antes
+    ...(locale === "en" ? { lang: "en" as const } : {}),
   };
 }

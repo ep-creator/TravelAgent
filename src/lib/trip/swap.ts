@@ -2,7 +2,7 @@ import { generateText, Output, type LanguageModel } from "ai";
 import { z } from "zod";
 import { haversineM, searchPlaces, type LatLng, type Place, type PlaceKind } from "@/lib/tools/places";
 import { withWalkTimes } from "./build";
-import { BREAKFAST_TITLE, isMealKind, MEAL_KINDS, MEAL_RADIUS_M } from "./meals";
+import { isBreakfastTitle, isMealKind, MEAL_KINDS, MEAL_RADIUS_M } from "./meals";
 import type { Item, Slot, Trip } from "./schema";
 
 export class SwapError extends Error {}
@@ -31,7 +31,7 @@ const OptionsSchema = z.object({
 
 export type SwapOption = { place: Place; why: string; tip?: string; durationMin?: number };
 
-const isHotelBreakfast = (it: Item) => it.role === "meal" && !it.placeId && it.title === BREAKFAST_TITLE;
+const isHotelBreakfast = (it: Item) => it.role === "meal" && !it.placeId && isBreakfastTitle(it.title);
 
 function locate(trip: Trip, day: number, index: number) {
   const d = trip.days.find((x) => x.n === day);

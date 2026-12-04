@@ -30,6 +30,33 @@ export const DESCRIPTIONS_EN: Record<string, string> = {
   // sugestões de destino
   "Nome do lugar (cidade ou região)": "Place name (city or region)",
   "Uma frase com o motivo, ligada ao que a pessoa quer": "One sentence with the reason, tied to what the person wants",
+  // roteiro dia a dia (PlanSchema)
+  "Número do dia, igual ao do plano de dias": "Day number, the same as in the day plan",
+  'Dia "travel" fica "travel"; num dia "normal" use "normal", "daytrip" (bate-volta) ou "free" (livre)':
+    'A "travel" day stays "travel"; on a "normal" day use "normal", "daytrip" (day trip) or "free" (free day)',
+  "Título curto do dia": "Short title for the day",
+  "Uma frase sobre o espírito do dia": "One sentence about the spirit of the day",
+  "Horário sugerido de início (ex.: '09:30') quando horário/fila importa, ou null se flexível":
+    "Suggested start time (e.g. '09:30') when timing or lines matter, or null if flexible",
+  "id EXATO da atração na lista (ex.: 'P1'), ou null para tempo livre": "EXACT id of the attraction in the list (e.g. 'P1'), or null for free time",
+  "Nome da atração da lista, ou algo como 'Tarde livre'": "Name of the attraction from the list, or something like 'Free afternoon'",
+  "Por que encaixa neste viajante, em 1 frase": "Why it fits this traveler, in 1 sentence",
+  "anchor = o centro do período; secondary = complemento perto dela": "anchor = the center of the time slot; secondary = a nearby complement",
+  "Tempo sugerido no lugar, em minutos": "Suggested time at the place, in minutes",
+  "Dica prática curta (horário, ingresso, fila), ou null": "Short practical tip (timing, tickets, lines), or null",
+  "Ingresso estimado por pessoa (0–0 se grátis); null sem lugar": "Estimated ticket per person (0–0 if free); null without a place",
+  "Visto, passaporte, vacinas e seguro-viagem para quem sai da origem": "Visa, passport, vaccines and travel insurance for someone leaving from the origin",
+  "Moeda local, cartão vs espécie, impostos (ex.: sales tax) e cultura de gorjetas": "Local currency, card vs cash, taxes (e.g. sales tax) and tipping culture",
+  "Tomadas, voltagem e dica de internet/eSIM": "Plugs, voltage and an internet/eSIM tip",
+  "Como ir do aeroporto ao hotel, passe de transporte local, pedágios e estacionamento": "Getting from the airport to the hotel, local transport passes, tolls and parking",
+  "O que levar na mala considerando o clima real da época e os passeios": "What to pack for the real weather of the season and the outings",
+  "Cuidados reais de segurança, golpes comuns e etiqueta local": "Real safety precautions, common scams and local etiquette",
+  "O que precisa reservar com antecedência (atrações disputadas, parques, carro, restaurantes) e quando":
+    "What needs booking in advance (popular attractions, parks, car, restaurants) and when",
+  "Voo ida e volta por pessoa, saindo da cidade de origem": "Round-trip flight per person, from the origin city",
+  "Diária de hospedagem para o grupo todo, no estilo do perfil": "Nightly lodging for the whole group, in the profile's style",
+  "Comida por dia por pessoa": "Food per day per person",
+  "Transporte local por dia por pessoa": "Local transport per day per person",
   // planejadora do esqueleto
   "Nome real do bairro, como os moradores chamam": "Real neighborhood name, as locals call it",
   "Latitude aproximada do coração do bairro": "Approximate latitude of the heart of the neighborhood",
