@@ -90,6 +90,15 @@ docker exec travelagent node -e "fetch('http://127.0.0.1:3000/api/health').then(
 ```
 
 - **Data:** `/srv/travelagent` holds `travelagent.sqlite` (accounts, invites, token usage), `trips/` and `serp-cache/`.
+- **Nightly backup** (04:00, after STUDIA's 03:30): `travelagent-backup.timer` copies the database consistently
+  (`VACUUM INTO` inside the container), `trips/` and `serp-usage.json` into **STUDIA's restic repository** with tag
+  `travelagent` (same password, and the weekly Windows copy brings it along). Keeps 14 daily / 8 weekly / 6 monthly.
+  Install once: `cd /opt/travelagent-app && git pull --ff-only && sudo bash scripts/server/instalar-backup.sh`.
+  Run now: `sudo systemctl start travelagent-backup.service`; log: `journalctl -u travelagent-backup.service -n 20`.
+- **Restore** (as root, with `/etc/studia/backup.env` sourced):
+  `restic restore latest --tag travelagent --target /tmp/ta-restore`, then
+  `ta stop travelagent`, copy `/tmp/ta-restore/var/backups/travelagent-staging/travelagent/*` over `/srv/travelagent/`
+  (delete the old `travelagent.sqlite-wal`/`-shm` first), `chown -R 1000:1000 /srv/travelagent`, `ta start travelagent`.
 - **Quick manual backup** (consistent SQLite copy while running):
   `docker exec travelagent node -e "new (require('node:sqlite').DatabaseSync)('/app/data/travelagent.sqlite').exec(\"VACUUM INTO '/app/data/backup.sqlite'\")"`
   then `tar -czf ~/travelagent-$(date +%F).tar.gz -C /srv/travelagent backup.sqlite trips && rm /srv/travelagent/backup.sqlite`.

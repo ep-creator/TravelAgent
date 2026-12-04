@@ -1,0 +1,10 @@
+[Unit]
+Description=Backup do TravelAgent (banco consistente + viagens -> restic do STUDIA)
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/travelagent-backup.sh
+Nice=10
+IOSchedulingClass=idle
