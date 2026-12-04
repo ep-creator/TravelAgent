@@ -5,6 +5,8 @@ import { defaultAuthStore, ensureAdminFromEnv } from "@/lib/auth/db";
 import { getCurrentUser, isAuthEnabled } from "@/lib/auth/session";
 import { canEditTrip, canReadTrip } from "@/lib/trip/access";
 import { defaultTripStore } from "@/lib/trip/store";
+import { getDict } from "@/lib/i18n/dict";
+import { getLocale } from "@/lib/i18n/server";
 
 export const dynamic = "force-dynamic";
 
@@ -15,12 +17,13 @@ export async function generateMetadata({ params, searchParams }: PageProps<"/tri
   const { id } = await params;
   const shareRaw = (await searchParams).share;
   const share = typeof shareRaw === "string" ? shareRaw : null;
-  const [trip, user] = await Promise.all([getTrip(id), getUser()]);
+  const [trip, user, locale] = await Promise.all([getTrip(id), getUser(), getLocale()]);
+  const fallback = getDict(locale).trip.pageTitle;
   if (!trip || !canReadTrip(trip, user, share)) {
-    return { title: "Viagem · TravelAgent" };
+    return { title: fallback };
   }
   const title = trip.title?.trim() || trip.profile.destination?.name;
-  return { title: title ? `${title} · TravelAgent` : "Viagem · TravelAgent" };
+  return { title: title ? `${title} · TravelAgent` : fallback };
 }
 
 export default async function TripPage({ params, searchParams }: PageProps<"/trip/[id]">) {

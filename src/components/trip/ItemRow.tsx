@@ -4,12 +4,12 @@ import { useState } from "react";
 import type { Place } from "@/lib/tools/places";
 import { formatItemPrice } from "@/lib/trip/budget";
 import { formatDuration, legGuidance, mealNote } from "@/lib/trip/dayview";
-import { SLOTS, SLOT_LABEL, type Day, type Slot } from "@/lib/trip/schema";
+import { SLOTS, type Day, type Slot } from "@/lib/trip/schema";
+import { useLocale, useT } from "@/lib/i18n/client";
+import { numberFmt, ratingFmt as ratingFmtOf } from "@/lib/i18n/format";
 import { KIND_LABEL } from "@/lib/trip/view";
 import { PlacePhoto } from "../PlacePhoto";
 
-const numFmt = new Intl.NumberFormat("pt-BR");
-const ratingFmt = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 /**
  * Uma linha da linha do tempo do dia. Âncora: nome maior, duração, ingresso e dica.
@@ -56,6 +56,11 @@ export function ItemRow({
   printMode?: boolean;
 }) {
   const it = day.items[i];
+  const locale = useLocale();
+  const t = useT();
+  const tx = t.item;
+  const numFmt = numberFmt(locale);
+  const ratingFmt = ratingFmtOf(locale);
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(it.title);
   const [note, setNote] = useState(it.note);
@@ -118,7 +123,7 @@ export function ItemRow({
           <div className="grid gap-2.5 sm:grid-cols-[1fr_auto_auto]">
             <div>
               <label htmlFor={`edit-title-${day.n}-${i}`} className="sr-only">
-                Título da atividade
+                {tx.titleLabel}
               </label>
               <input
                 id={`edit-title-${day.n}-${i}`}
@@ -126,32 +131,32 @@ export function ItemRow({
                 onChange={(e) => setTitle(e.target.value)}
                 required
                 maxLength={120}
-                placeholder="Nome da parada…"
+                placeholder={tx.titlePlaceholder}
                 className="w-full rounded-xl border border-line-strong bg-bg px-3 py-2 text-base text-ink outline-none placeholder:text-muted focus:border-ink focus:ring-2 focus:ring-accent/30 sm:text-[15px]"
               />
             </div>
             <select
-              aria-label="Período"
+              aria-label={tx.slot}
               value={slot}
               onChange={(e) => setSlot(e.target.value as Slot)}
               className="min-h-10 rounded-xl border border-line-strong bg-bg px-3 text-base text-ink focus-visible:border-ink focus-visible:ring-2 focus-visible:ring-accent/30 sm:text-sm"
             >
               {SLOTS.map((s) => (
                 <option key={s} value={s} className="bg-surface text-ink">
-                  {SLOT_LABEL[s]}
+                  {t.slots[s]}
                 </option>
               ))}
             </select>
             {days && days.length > 1 && onMoveDay && (
               <select
-                aria-label="Mover para outro dia"
+                aria-label={tx.moveToDay}
                 value={targetDay}
                 onChange={(e) => setTargetDay(Number(e.target.value))}
                 className="min-h-10 rounded-xl border border-line-strong bg-bg px-3 text-base text-ink focus-visible:border-ink focus-visible:ring-2 focus-visible:ring-accent/30 sm:text-sm"
               >
                 {days.map((d) => (
                   <option key={d.n} value={d.n} className="bg-surface text-ink">
-                    Dia {d.n}
+                    {t.trip.dayN(d.n)}
                   </option>
                 ))}
               </select>
@@ -161,7 +166,7 @@ export function ItemRow({
           <div className="grid gap-2.5 sm:grid-cols-[1fr_110px_110px]">
             <div>
               <label htmlFor={`edit-note-${day.n}-${i}`} className="sr-only">
-                Descrição
+                {tx.description}
               </label>
               <textarea
                 id={`edit-note-${day.n}-${i}`}
@@ -169,13 +174,13 @@ export function ItemRow({
                 maxLength={500}
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
-                placeholder="Por que ir ou observação…"
+                placeholder={tx.notePlaceholder}
                 className="w-full resize-none rounded-xl border border-line-strong bg-bg px-3 py-2 text-base text-ink outline-none placeholder:text-muted focus:border-ink focus:ring-2 focus:ring-accent/30 sm:text-sm"
               />
             </div>
             <div>
               <label htmlFor={`edit-time-${day.n}-${i}`} className="sr-only">
-                Horário sugerido
+                {tx.time}
               </label>
               <input
                 id={`edit-time-${day.n}-${i}`}
@@ -187,7 +192,7 @@ export function ItemRow({
             </div>
             <div>
               <label htmlFor={`edit-dur-${day.n}-${i}`} className="sr-only">
-                Duração em minutos
+                {tx.duration}
               </label>
               <input
                 id={`edit-dur-${day.n}-${i}`}
@@ -205,19 +210,19 @@ export function ItemRow({
 
           <div className="flex flex-wrap items-center justify-between gap-2.5">
             <input
-              aria-label="Dica prática"
+              aria-label={tx.tip}
               maxLength={300}
               value={tip}
               onChange={(e) => setTip(e.target.value)}
-              placeholder="Dica prática (melhor horário, ingresso, vista)…"
+              placeholder={tx.tipPlaceholder}
               className="min-w-0 flex-1 rounded-xl border border-line-strong bg-bg px-3 py-2 text-base text-ink outline-none placeholder:text-muted focus:border-ink focus:ring-2 focus:ring-accent/30 sm:text-sm"
             />
             <div className="flex items-center gap-2">
               <button type="button" onClick={() => setEditing(false)} className="btn-press min-h-9 rounded-full border border-line-strong px-3.5 text-xs hover:bg-soft">
-                Cancelar
+                {tx.cancel}
               </button>
               <button type="submit" disabled={busy || !title.trim()} className="btn-press min-h-9 rounded-full bg-ink px-4 text-xs font-semibold text-bg disabled:opacity-50">
-                Salvar
+                {tx.save}
               </button>
             </div>
           </div>
@@ -251,13 +256,13 @@ export function ItemRow({
           ? it.time
           : meal
             ? it.slot === "morning"
-              ? "Café"
+              ? tx.breakfast
               : it.slot === "lunch"
-                ? "Almoço"
-                : "Jantar"
+                ? tx.lunch
+                : tx.dinner
             : it.durationMin != null
               ? formatDuration(it.durationMin)
-              : "Sugestão"}
+              : tx.suggestion}
       </span>
       <div className={`min-w-0 ${meal ? "border-l border-line-strong pl-4 @[600px]:ml-4" : ""}`}>
         <div className={place?.image ? "flex items-start gap-3.5" : ""}>
@@ -286,7 +291,7 @@ export function ItemRow({
                   className="text-left underline-offset-4 hover:underline"
                 >
                   {it.title}
-                  <span className="sr-only">{zoomed ? " — ver o dia inteiro no mapa" : " — ver no mapa"}</span>
+                  <span className="sr-only">{zoomed ? tx.mapWholeDay : tx.mapShow}</span>
                 </button>
               ) : (
                 <span className={place || anchor ? "" : "font-normal text-ink-2"}>{it.title}</span>
@@ -296,19 +301,19 @@ export function ItemRow({
             {anchor && (it.durationMin != null || it.price) && (
               <p className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-sm tabular-nums text-ink-2">
                 {it.durationMin != null && <span>{formatDuration(it.durationMin)}</span>}
-                {it.price && <span>Ingresso {formatItemPrice(it.price, currency)}</span>}
+                {it.price && <span>{tx.ticket} {formatItemPrice(it.price, currency, locale)}</span>}
               </p>
             )}
             {!anchor && (it.durationMin != null || it.price) && (
               <p className="mt-0.5 flex flex-wrap gap-x-3 text-sm tabular-nums text-muted">
                 {it.durationMin != null && <span>{formatDuration(it.durationMin)}</span>}
-                {it.price && <span>{formatItemPrice(it.price, currency)}</span>}
+                {it.price && <span>{formatItemPrice(it.price, currency, locale)}</span>}
               </p>
             )}
             {it.note && <p className={`mt-1 leading-relaxed text-ink-2 ${meal ? "text-sm" : "text-[15px]"}`}>{it.note}</p>}
             {it.tip && (
               <p className="mt-2 rounded-xl bg-soft/65 px-3 py-1.5 text-[14px] leading-relaxed text-ink">
-                <span className="font-semibold">Dica:</span> {it.tip}
+                <span className="font-semibold">{tx.tipPrefix}</span> {it.tip}
               </p>
             )}
             {place && (
@@ -333,10 +338,10 @@ export function ItemRow({
                       </span>
                     );
                   })()}
-                {place.openingHours && <span>Horário: {place.openingHours}</span>}
+                {place.openingHours && <span>{tx.hours(place.openingHours)}</span>}
                 {place.website && !printMode && (
                   <a href={place.website} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-ink">
-                    Site
+                    {tx.website}
                   </a>
                 )}
               </p>
@@ -362,20 +367,20 @@ export function ItemRow({
         <div className="col-span-2 mt-2 flex flex-row flex-wrap items-center justify-between gap-2 @[600px]:col-span-1 @[600px]:mt-0 @[600px]:flex-col @[600px]:items-end @[600px]:justify-start @[600px]:gap-1.5">
           {onSwap && (
             <button type="button" disabled={busy} onClick={() => onSwap(i)} className="btn-press h-fit min-h-10 rounded-full border border-line-strong px-4 text-sm hover:border-ink hover:bg-soft disabled:opacity-50">
-              Trocar
+              {tx.swap}
             </button>
           )}
           <div className="flex items-center gap-1">
             {onEdit && (
               <button type="button" disabled={busy} onClick={startEdit} className="btn-press min-h-9 rounded-full px-3 text-xs text-muted hover:bg-soft hover:text-ink disabled:opacity-50">
-                Editar
+                {tx.edit}
               </button>
             )}
             {onMove && i > 0 && (
               <button
                 type="button"
                 disabled={busy}
-                aria-label="Subir atividade"
+                aria-label={tx.moveUp}
                 onClick={() => onMove(i - 1)}
                 className="btn-press grid h-9 w-9 place-items-center rounded-full text-muted hover:bg-soft hover:text-ink disabled:opacity-50"
               >
@@ -388,7 +393,7 @@ export function ItemRow({
               <button
                 type="button"
                 disabled={busy}
-                aria-label="Descer atividade"
+                aria-label={tx.moveDown}
                 onClick={() => onMove(i + 1)}
                 className="btn-press grid h-9 w-9 place-items-center rounded-full text-muted hover:bg-soft hover:text-ink disabled:opacity-50"
               >
@@ -401,7 +406,7 @@ export function ItemRow({
               <button
                 type="button"
                 disabled={busy}
-                aria-label="Remover atividade"
+                aria-label={tx.remove}
                 onClick={onRemove}
                 className="btn-press grid h-9 w-9 place-items-center rounded-full text-muted hover:bg-soft hover:text-warn disabled:opacity-50"
               >

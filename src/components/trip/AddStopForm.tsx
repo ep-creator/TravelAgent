@@ -3,7 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import type { Place } from "@/lib/tools/places";
 import { isMealKind } from "@/lib/trip/meals";
-import { SLOTS, SLOT_LABEL, type Item, type Slot } from "@/lib/trip/schema";
+import { SLOTS, type Item, type Slot } from "@/lib/trip/schema";
+import { useLocale, useT } from "@/lib/i18n/client";
+import { numberFmt, ratingFmt as ratingFmtOf } from "@/lib/i18n/format";
+import type { Locale } from "@/lib/i18n/locale";
 import { KIND_LABEL } from "@/lib/trip/view";
 import type { PlaceSearchKind } from "@/lib/trip/search-places";
 import { PlacePhoto } from "../PlacePhoto";
@@ -18,26 +21,20 @@ type StopInput = {
   place?: Place;
 };
 
-const ratingFmt = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-const numFmt = new Intl.NumberFormat("pt-BR");
+const KIND_TABS: PlaceSearchKind[] = ["all", "attraction", "food"];
 
-const KIND_TABS: { id: PlaceSearchKind; label: string }[] = [
-  { id: "all", label: "Tudo" },
-  { id: "attraction", label: "Passeios" },
-  { id: "food", label: "Comida & Café" },
-];
-
-function formatDist(m: number): string {
+function formatDist(m: number, locale: Locale): string {
   if (m < 1000) return `${Math.max(50, Math.round(m / 50) * 50)} m`;
-  return `${(m / 1000).toFixed(1).replace(".", ",")} km`;
+  return `${numberFmt(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(m / 1000)} km`;
 }
 
-function buildPlaceNote(p: Place): string {
+/** A nota gravada na parada, no idioma da viagem. */
+function buildPlaceNote(p: Place, locale: Locale): string {
   const rating =
     p.rating !== undefined
-      ? `nota ${ratingFmt.format(p.rating)}${p.reviews ? ` (${numFmt.format(p.reviews)})` : ""}`
+      ? `${locale === "en" ? "rated" : "nota"} ${ratingFmtOf(locale).format(p.rating)}${p.reviews ? ` (${numberFmt(locale).format(p.reviews)})` : ""}`
       : "";
-  return [p.cuisine, rating, `a ${formatDist(p.distanceM)}`].filter(Boolean).join(" · ");
+  return [p.cuisine, rating, `${locale === "en" ? "" : "a "}${formatDist(p.distanceM, locale)}${locale === "en" ? " away" : ""}`].filter(Boolean).join(" · ");
 }
 
 export function AddStopForm({
@@ -46,13 +43,21 @@ export function AddStopForm({
   busy,
   onAdd,
   onCancel,
+  contentLocale = "pt",
 }: {
+  /** idioma da viagem: a nota gravada na parada segue a viagem, não a tela */
+  contentLocale?: Locale;
   tripId: string;
   dayN: number;
   busy: boolean;
   onAdd: (stop: StopInput) => void;
   onCancel: () => void;
 }) {
+  const locale = useLocale();
+  const t = useT();
+  const tx = t.addStop;
+  const numFmt = numberFmt(locale);
+  const ratingFmt = ratingFmtOf(locale);
   const [mode, setMode] = useState<"search" | "custom">("search");
   const [slot, setSlot] = useState<Slot>("afternoon");
   const [query, setQuery] = useState("");
@@ -83,10 +88,10 @@ export function AddStopForm({
       const params = new URLSearchParams({ q: trimmed, day: String(dayN), kind: qKind });
       const res = await fetch(`/api/trips/${tripId}/places?${params}`);
       const body = (await res.json()) as { places?: Place[]; error?: string };
-      if (!res.ok) throw new Error(body.error ?? "Não consegui buscar lugares agora.");
+      if (!res.ok) throw new Error(body.error ?? tx.searchFailed);
       setResults(body.places ?? []);
     } catch (e) {
-      setSearchError(e instanceof Error ? e.message : "Não consegui buscar lugares agora.");
+      setSearchError(e instanceof Error ? e.message : tx.searchFailed);
       setResults([]);
     } finally {
       setSearching(false);
@@ -102,7 +107,7 @@ export function AddStopForm({
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <h3 className="font-serif text-[22px] leading-none">Nova parada no dia</h3>
+          <h3 className="font-serif text-[22px] leading-none">{tx.title}</h3>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <div className="inline-flex rounded-full border border-line-strong bg-bg p-0.5 text-xs">
@@ -111,19 +116,19 @@ export function AddStopForm({
               onClick={() => setMode("search")}
               className={`btn-press min-h-8 rounded-full px-3 ${mode === "search" ? "bg-ink font-semibold text-bg" : "text-ink-2 hover:text-ink"}`}
             >
-              Buscar lugar real
+              {tx.searchReal}
             </button>
             <button
               type="button"
               onClick={() => setMode("custom")}
               className={`btn-press min-h-8 rounded-full px-3 ${mode === "custom" ? "bg-ink font-semibold text-bg" : "text-ink-2 hover:text-ink"}`}
             >
-              Parada livre
+              {tx.custom}
             </button>
           </div>
           <div className="flex items-center gap-2">
             <label htmlFor="add-slot" className="text-xs text-muted">
-              Período
+              {t.item.slot}
             </label>
             <select
               id="add-slot"
@@ -133,7 +138,7 @@ export function AddStopForm({
             >
               {SLOTS.map((s) => (
                 <option key={s} value={s} className="bg-surface text-ink">
-                  {SLOT_LABEL[s]}
+                  {t.slots[s]}
                 </option>
               ))}
             </select>
@@ -151,7 +156,7 @@ export function AddStopForm({
             className="flex flex-wrap gap-2"
           >
             <label htmlFor="add-place-search" className="sr-only">
-              Buscar lugar real perto da base
+              {tx.searchLabel}
             </label>
             <input
               id="add-place-search"
@@ -159,7 +164,7 @@ export function AddStopForm({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               maxLength={80}
-              placeholder="Ex.: livraria, ramen, mirante, café especial…"
+              placeholder={tx.searchPlaceholder}
               className="min-w-0 flex-1 rounded-xl border border-line-strong bg-bg px-3.5 py-2.5 text-base text-ink outline-none placeholder:text-muted focus:border-ink focus:ring-2 focus:ring-accent/30 sm:text-[15px]"
             />
             <button
@@ -167,34 +172,34 @@ export function AddStopForm({
               disabled={searching || busy || query.trim().length < 2}
               className="btn-press btn-lift min-h-11 rounded-full bg-accent px-5 text-sm font-semibold text-bg disabled:opacity-50"
             >
-              {searching ? "Buscando…" : "Buscar"}
+              {searching ? tx.searching : tx.search}
             </button>
           </form>
 
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap gap-1.5">
-              {KIND_TABS.map((t) => (
+              {KIND_TABS.map((k) => (
                 <button
-                  key={t.id}
+                  key={k}
                   type="button"
                   onClick={() => {
-                    setKind(t.id);
-                    if (query.trim().length >= 2) void runSearch(query, t.id);
+                    setKind(k);
+                    if (query.trim().length >= 2) void runSearch(query, k);
                   }}
                   className={`btn-press min-h-8 rounded-full border px-3 text-xs ${
-                    kind === t.id ? "border-ink bg-soft font-semibold text-ink" : "border-line-strong text-ink-2 hover:border-ink"
+                    kind === k ? "border-ink bg-soft font-semibold text-ink" : "border-line-strong text-ink-2 hover:border-ink"
                   }`}
                 >
-                  {t.label}
+                  {tx.kinds[k]}
                 </button>
               ))}
             </div>
             <button type="button" onClick={onCancel} className="btn-press min-h-8 rounded-full px-3 text-xs text-muted hover:text-ink">
-              Fechar
+              {tx.close}
             </button>
           </div>
 
-          {searching && <RouteDots label="Procurando lugares reais perto da base" />}
+          {searching && <RouteDots label={tx.searchingLabel} />}
           {searchError && (
             <p role="alert" className="rounded-xl border border-warn/40 bg-bg px-3.5 py-2.5 text-sm text-warn">
               {searchError}
@@ -202,7 +207,7 @@ export function AddStopForm({
           )}
           {!searching && searched && !searchError && !results.length && (
             <p className="text-sm text-ink-2">
-              Nenhum lugar encontrado para “{query.trim()}”. Tente outro termo ou mude para <button type="button" onClick={() => setMode("custom")} className="underline underline-offset-2 hover:text-ink">Parada livre</button>.
+              {tx.noResults(query.trim())} <button type="button" onClick={() => setMode("custom")} className="underline underline-offset-2 hover:text-ink">{tx.custom}</button>.
             </p>
           )}
           {!searching && results.length > 0 && (
@@ -227,7 +232,7 @@ export function AddStopForm({
                               {p.reviews ? ` (${numFmt.format(p.reviews)})` : ""}
                             </span>
                           )}
-                          <span className="tabular-nums">{formatDist(p.distanceM)}</span>
+                          <span className="tabular-nums">{formatDist(p.distanceM, locale)}</span>
                         </p>
                       </div>
                     </div>
@@ -238,14 +243,14 @@ export function AddStopForm({
                         onAdd({
                           slot,
                           title: p.name,
-                          note: buildPlaceNote(p),
+                          note: buildPlaceNote(p, contentLocale),
                           role: isMeal ? "meal" : "secondary",
                           place: p,
                         })
                       }
                       className="btn-press min-h-9 flex-none rounded-full border border-line-strong px-3.5 text-xs font-semibold hover:border-ink hover:bg-soft disabled:opacity-50"
                     >
-                      Adicionar
+                      {tx.add}
                     </button>
                   </li>
                 );
@@ -265,7 +270,7 @@ export function AddStopForm({
         >
           <div>
             <label htmlFor="add-title" className="sr-only">
-              Nome da atividade
+              {tx.nameLabel}
             </label>
             <input
               id="add-title"
@@ -275,7 +280,7 @@ export function AddStopForm({
               maxLength={120}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="Ex.: Livraria Bertrand, passeio de barco, café da tarde…"
+              placeholder={tx.namePlaceholder}
               className="w-full rounded-xl border border-line-strong bg-bg px-3.5 py-2.5 text-base text-ink outline-none placeholder:text-muted focus:border-ink focus:ring-2 focus:ring-accent/30 sm:text-[15px]"
             />
           </div>
@@ -283,7 +288,7 @@ export function AddStopForm({
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label htmlFor="add-note" className="sr-only">
-                Descrição
+                {t.item.description}
               </label>
               <input
                 id="add-note"
@@ -291,13 +296,13 @@ export function AddStopForm({
                 maxLength={500}
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
-                placeholder="Por que ir (opcional)…"
+                placeholder={tx.notePlaceholder}
                 className="w-full rounded-xl border border-line-strong bg-bg px-3.5 py-2 text-base text-ink outline-none placeholder:text-muted focus:border-ink focus:ring-2 focus:ring-accent/30 sm:text-sm"
               />
             </div>
             <div>
               <label htmlFor="add-tip" className="sr-only">
-                Dica prática
+                {t.item.tip}
               </label>
               <input
                 id="add-tip"
@@ -305,7 +310,7 @@ export function AddStopForm({
                 maxLength={300}
                 value={tip}
                 onChange={(e) => setTip(e.target.value)}
-                placeholder="Dica prática (opcional)…"
+                placeholder={tx.tipPlaceholder}
                 className="w-full rounded-xl border border-line-strong bg-bg px-3.5 py-2 text-base text-ink outline-none placeholder:text-muted focus:border-ink focus:ring-2 focus:ring-accent/30 sm:text-sm"
               />
             </div>
@@ -313,14 +318,14 @@ export function AddStopForm({
 
           <div className="flex justify-end gap-2 pt-1">
             <button type="button" onClick={onCancel} className="btn-press min-h-10 rounded-full border border-line-strong px-4 text-sm hover:bg-soft">
-              Cancelar
+              {t.item.cancel}
             </button>
             <button
               type="submit"
               disabled={busy || !title.trim()}
               className="btn-press btn-lift min-h-10 rounded-full bg-ink px-5 text-sm font-semibold text-bg disabled:opacity-50"
             >
-              Adicionar
+              {tx.add}
             </button>
           </div>
         </form>

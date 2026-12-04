@@ -1,15 +1,54 @@
 import { frameBudget } from "@/lib/frame/budget";
 import type { TripFrame } from "@/lib/frame/schema";
+import type { Locale } from "@/lib/i18n/locale";
+import { numberFmt } from "@/lib/i18n/format";
 import type { ProfileKey, TravelerProfile } from "@/lib/profile";
 import { formatRange } from "@/lib/trip/budget";
 
-const PARTY = { solo: "Sozinho(a)", couple: "Casal", friends: "Amigos", family: "Família" } as const;
-const PACING = { slow: "Tranquilo", balanced: "Equilibrado", intense: "Intenso" } as const;
-const LODGING_TYPE = { hotel: "Hotel", apartment: "Apartamento", guesthouse: "Pousada", hostel: "Hostel" } as const;
-const BREAKFAST = { required: "café da manhã indispensável", nice: "café da manhã desejável", no: "sem questão de café da manhã" } as const;
-const DRIVING = { yes: "Sim", no: "Não", "if-worth": "Se valer a pena" } as const;
-const BUDGET = { economic: "Econômico", moderate: "Moderado", comfortable: "Confortável", luxury: "Sem economizar" } as const;
-const PRIORITY = { low: "Pouca prioridade", medium: "Importante", high: "Prioridade alta" } as const;
+const TEXT = {
+  pt: {
+    party: { solo: "Sozinho(a)", couple: "Casal", friends: "Amigos", family: "Família" },
+    pacing: { slow: "Tranquilo", balanced: "Equilibrado", intense: "Intenso" },
+    lodgingType: { hotel: "Hotel", apartment: "Apartamento", guesthouse: "Pousada", hostel: "Hostel" },
+    breakfast: { required: "café da manhã indispensável", nice: "café da manhã desejável", no: "sem questão de café da manhã" },
+    driving: { yes: "Sim", no: "Não", "if-worth": "Se valer a pena" },
+    budget: { economic: "Econômico", moderate: "Moderado", comfortable: "Confortável", luxury: "Sem economizar" },
+    priority: { low: "Pouca prioridade", medium: "Importante", high: "Prioridade alta" },
+    days: (n: number) => `${n} dias`,
+    without: (r: string) => `sem ${r}`,
+    people: (n: number) => `${n} pessoas`,
+    children: (n: number, ages: string) => `${n} ${n === 1 ? "criança" : "crianças"}${ages ? ` (${ages} anos)` : ""}`,
+    labels: {
+      destination: "Destino", idea: "Ideia", party: "Quem", when: "Quando", pacing: "Ritmo", lodging: "Hospedagem",
+      driving: "Dirigir", food: "Comida", interests: "Gosta de", avoid: "Evitar", notes: "Anotações", origin: "Saindo de", budget: "Orçamento",
+    },
+    status: { draft: "rascunho", approved: "aprovado" },
+    nights: (n: number) => `${n} ${n === 1 ? "noite" : "noites"}`,
+    hotelToChoose: (area: string) => `${area} · hotel a escolher`,
+    lodgingTbd: "hospedagem a definir",
+  },
+  en: {
+    party: { solo: "Solo", couple: "Couple", friends: "Friends", family: "Family" },
+    pacing: { slow: "Relaxed", balanced: "Balanced", intense: "Packed" },
+    lodgingType: { hotel: "Hotel", apartment: "Apartment", guesthouse: "Guesthouse", hostel: "Hostel" },
+    breakfast: { required: "breakfast is a must", nice: "breakfast is a plus", no: "breakfast doesn't matter" },
+    driving: { yes: "Yes", no: "No", "if-worth": "If it's worth it" },
+    budget: { economic: "Budget", moderate: "Moderate", comfortable: "Comfortable", luxury: "No expense spared" },
+    priority: { low: "Low priority", medium: "Important", high: "High priority" },
+    days: (n: number) => `${n} ${n === 1 ? "day" : "days"}`,
+    without: (r: string) => `no ${r}`,
+    people: (n: number) => `${n} people`,
+    children: (n: number, ages: string) => `${n} ${n === 1 ? "child" : "children"}${ages ? ` (ages ${ages})` : ""}`,
+    labels: {
+      destination: "Destination", idea: "Idea", party: "Who", when: "When", pacing: "Pace", lodging: "Lodging",
+      driving: "Driving", food: "Food", interests: "Into", avoid: "Avoid", notes: "Notes", origin: "Leaving from", budget: "Budget",
+    },
+    status: { draft: "draft", approved: "approved" },
+    nights: (n: number) => `${n} ${n === 1 ? "night" : "nights"}`,
+    hotelToChoose: (area: string) => `${area} · hotel to be chosen`,
+    lodgingTbd: "lodging to be decided",
+  },
+} satisfies Record<Locale, unknown>;
 
 const fold = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 
@@ -28,31 +67,33 @@ export function placeLabel(d: { name: string; admin1?: string; country?: string 
 
 export type Row = { key: ProfileKey; label: string; value?: string };
 
-export function profileRows(p: TravelerProfile): Row[] {
-  const when = [p.when?.month, p.when?.days ? `${p.when.days} dias` : undefined,
+export function profileRows(p: TravelerProfile, locale: Locale = "pt"): Row[] {
+  const T = TEXT[locale];
+  const L = T.labels;
+  const when = [p.when?.month, p.when?.days ? T.days(p.when.days) : undefined,
     p.when?.startDate && p.when?.endDate ? `${p.when.startDate} → ${p.when.endDate}` : undefined]
     .filter(Boolean)
     .join(" · ");
-  const food = [p.food?.priority ? PRIORITY[p.food.priority] : undefined, ...(p.food?.likes ?? []),
-    ...(p.food?.restrictions ?? []).map((r) => `sem ${r}`)]
+  const food = [p.food?.priority ? T.priority[p.food.priority] : undefined, ...(p.food?.likes ?? []),
+    ...(p.food?.restrictions ?? []).map((r) => T.without(r))]
     .filter(Boolean)
     .join(", ");
   const party = p.party
-    ? [PARTY[p.party.type], p.party.size && p.party.size > 2 ? `${p.party.size} pessoas` : undefined,
-        p.party.children ? `${p.party.children} ${p.party.children === 1 ? "criança" : "crianças"}${p.party.childrenAges?.length ? ` (${p.party.childrenAges.join(", ")} anos)` : ""}` : undefined,
+    ? [T.party[p.party.type], p.party.size && p.party.size > 2 ? T.people(p.party.size) : undefined,
+        p.party.children ? T.children(p.party.children, p.party.childrenAges?.join(", ") ?? "") : undefined,
         p.party.notes]
         .filter(Boolean)
         .join(" · ")
     : undefined;
   const budget = p.budget
-    ? [p.budget.level ? BUDGET[p.budget.level] : undefined,
-        p.budget.amount ? `${p.budget.currency ?? "BRL"} ${p.budget.amount.toLocaleString("pt-BR")}` : undefined]
+    ? [p.budget.level ? T.budget[p.budget.level] : undefined,
+        p.budget.amount ? `${p.budget.currency ?? "BRL"} ${numberFmt(locale).format(p.budget.amount)}` : undefined]
         .filter(Boolean)
         .join(" · ")
     : undefined;
 
   const lodging = p.lodging
-    ? [LODGING_TYPE[p.lodging.type], p.lodging.breakfast ? BREAKFAST[p.lodging.breakfast] : undefined, p.lodging.notes]
+    ? [T.lodgingType[p.lodging.type], p.lodging.breakfast ? T.breakfast[p.lodging.breakfast] : undefined, p.lodging.notes]
         .filter(Boolean)
         .join(" · ")
     : undefined;
@@ -61,44 +102,48 @@ export function profileRows(p: TravelerProfile): Row[] {
     {
       key: "destination",
       // a ideia de destino só aparece enquanto não há destino concreto
-      label: p.destination ? "Destino" : "Ideia",
+      label: p.destination ? L.destination : L.idea,
       value: p.destination ? placeLabel(p.destination) : p.destinationIdea,
     },
-    { key: "party", label: "Quem", value: party },
-    { key: "when", label: "Quando", value: when || undefined },
-    { key: "pacing", label: "Ritmo", value: p.pacing ? PACING[p.pacing] : undefined },
-    { key: "lodging", label: "Hospedagem", value: lodging },
-    { key: "driving", label: "Dirigir", value: p.driving ? DRIVING[p.driving] : undefined },
-    { key: "food", label: "Comida", value: food || undefined },
-    { key: "interests", label: "Gosta de", value: p.interests?.join(", ") || undefined },
-    { key: "avoid", label: "Evitar", value: p.avoid?.join(", ") || undefined },
-    { key: "notes", label: "Anotações", value: p.notes?.join("; ") || undefined },
-    { key: "origin", label: "Saindo de", value: p.origin },
-    { key: "budget", label: "Orçamento", value: budget || undefined },
+    { key: "party", label: L.party, value: party },
+    { key: "when", label: L.when, value: when || undefined },
+    { key: "pacing", label: L.pacing, value: p.pacing ? T.pacing[p.pacing] : undefined },
+    { key: "lodging", label: L.lodging, value: lodging },
+    { key: "driving", label: L.driving, value: p.driving ? T.driving[p.driving] : undefined },
+    { key: "food", label: L.food, value: food || undefined },
+    { key: "interests", label: L.interests, value: p.interests?.join(", ") || undefined },
+    { key: "avoid", label: L.avoid, value: p.avoid?.join(", ") || undefined },
+    { key: "notes", label: L.notes, value: p.notes?.join("; ") || undefined },
+    { key: "origin", label: L.origin, value: p.origin },
+    { key: "budget", label: L.budget, value: budget || undefined },
   ];
 }
 
 export type FrameSummary = {
-  status: "rascunho" | "aprovado";
+  /** rótulo do selo, no idioma pedido ("rascunho"/"aprovado", "draft"/"approved") */
+  status: string;
+  approved: boolean;
   bases: { id: string; name: string; nights: string; stay: string }[];
   /** total parcial do esqueleto (frameBudget), na moeda do frame */
   total: string;
 };
 
 /** O resumo do esqueleto para o caderno: bases com noites, hotel escolhido, total parcial e selo. */
-export function frameSummary(frame: TripFrame, profile: TravelerProfile): FrameSummary {
+export function frameSummary(frame: TripFrame, profile: TravelerProfile, locale: Locale = "pt"): FrameSummary {
+  const T = TEXT[locale];
   return {
-    status: frame.status === "approved" ? "aprovado" : "rascunho",
+    status: T.status[frame.status],
+    approved: frame.status === "approved",
     bases: frame.bases.map((b) => {
       const area = b.areas[b.chosenArea];
       const stay = b.chosenStay === null ? undefined : area?.stays[b.chosenStay];
       return {
         id: b.id,
         name: b.name,
-        nights: `${b.nights} ${b.nights === 1 ? "noite" : "noites"}`,
-        stay: stay ? stay.name : area ? `${area.name} · hotel a escolher` : "hospedagem a definir",
+        nights: T.nights(b.nights),
+        stay: stay ? stay.name : area ? T.hotelToChoose(area.name) : T.lodgingTbd,
       };
     }),
-    total: formatRange(frameBudget(frame, profile).total, frame.currency),
+    total: formatRange(frameBudget(frame, profile).total, frame.currency, locale),
   };
 }

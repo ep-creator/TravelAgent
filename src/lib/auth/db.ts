@@ -327,13 +327,13 @@ export function createAuthStore(dbPath: string) {
       return { id, token, email, expiresAt };
     },
 
-    getInviteByToken(token: string): { id: string; email: string | null; expiresAt: string; valid: boolean; reason?: string } | null {
+    getInviteByToken(token: string): { id: string; email: string | null; expiresAt: string; valid: boolean; reason?: string; reasonCode?: "used" | "expired" } | null {
       if (!token) return null;
       const row = getInviteByHashStmt.get(sha256Hex(token)) as InviteRow | undefined;
       if (!row) return null;
-      if (row.used_at) return { id: row.id, email: row.email, expiresAt: row.expires_at, valid: false, reason: "Este convite já foi utilizado." };
+      if (row.used_at) return { id: row.id, email: row.email, expiresAt: row.expires_at, valid: false, reason: "Este convite já foi utilizado.", reasonCode: "used" };
       if (row.expires_at <= new Date().toISOString()) {
-        return { id: row.id, email: row.email, expiresAt: row.expires_at, valid: false, reason: "Este convite expirou." };
+        return { id: row.id, email: row.email, expiresAt: row.expires_at, valid: false, reason: "Este convite expirou.", reasonCode: "expired" };
       }
       return { id: row.id, email: row.email, expiresAt: row.expires_at, valid: true };
     },

@@ -3,12 +3,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Place } from "@/lib/tools/places";
 import { isMealKind } from "@/lib/trip/meals";
-import { SLOT_LABEL, type Trip } from "@/lib/trip/schema";
+import type { Trip } from "@/lib/trip/schema";
+import { useLocale, useT } from "@/lib/i18n/client";
+import { numberFmt } from "@/lib/i18n/format";
 import { KIND_LABEL } from "@/lib/trip/view";
 import { PlacePhoto } from "../PlacePhoto";
 import { RouteDots } from "../RouteDots";
 
-const QUICK = ["Mais perto", "Mais tranquilo", "Comida local", "Ao ar livre"];
 
 type Option = { place: Place; why: string; tip?: string; durationMin?: number };
 
@@ -27,12 +28,15 @@ export function SwapPanel({
   onMakeFree?: () => void;
   onRemove?: () => void;
 }) {
+  const locale = useLocale();
+  const t = useT();
+  const tx = t.swap;
   const dayObj = trip.days.find((d) => d.n === at.day);
   const item = dayObj?.items[at.index];
   const baseName =
     (dayObj?.base ? trip.frame?.bases.find((b) => b.id === dayObj.base)?.name : undefined) ??
     trip.profile.destination?.name ??
-    "destino";
+    tx.destination;
   const usedIds = useMemo(
     () => new Set(trip.days.flatMap((d) => d.items.map((it) => it.placeId)).filter((id): id is string => !!id)),
     [trip.days],
@@ -109,10 +113,10 @@ export function SwapPanel({
         body: JSON.stringify({ ...at, request: text }),
       });
       const body = (await res.json()) as { options?: Option[]; error?: string };
-      if (!res.ok) throw new Error(body.error ?? "Não consegui buscar alternativas.");
+      if (!res.ok) throw new Error(body.error ?? tx.searchFailed);
       setOptions(body.options ?? []);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Não consegui buscar alternativas.");
+      setError(e instanceof Error ? e.message : tx.searchFailed);
     } finally {
       setLoading(false);
     }
@@ -134,10 +138,10 @@ export function SwapPanel({
         }),
       });
       const body = (await res.json()) as Trip & { error?: string };
-      if (!res.ok) throw new Error(body.error ?? "Não consegui trocar.");
+      if (!res.ok) throw new Error(body.error ?? tx.swapFailed);
       onApplied(body);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Não consegui trocar.");
+      setError(e instanceof Error ? e.message : tx.swapFailed);
       setApplying(null);
     }
   };
@@ -146,7 +150,7 @@ export function SwapPanel({
 
   return (
     <div className="pointer-events-auto fixed inset-0 z-40 print:hidden">
-      <button type="button" aria-label="Fechar" onClick={onClose} className="scrim absolute inset-0 bg-ink/25" />
+      <button type="button" aria-label={tx.close} onClick={onClose} className="scrim absolute inset-0 bg-ink/25" />
       <aside
         ref={asideRef}
         role="dialog"
@@ -157,13 +161,13 @@ export function SwapPanel({
         <div className="flex items-start justify-between gap-4">
           <div>
             <p className="text-sm text-muted">
-              Dia {at.day}, {SLOT_LABEL[item.slot].toLowerCase()}: {item.title}
+              {t.trip.dayN(at.day)}, {t.slots[item.slot].toLowerCase()}: {item.title}
             </p>
             <h2 id="swap-title" className="mt-1 font-serif text-[28px] leading-[1.05] sm:text-[34px]">
-              O que vocês preferem no lugar?
+              {tx.heading}
             </h2>
           </div>
-          <button type="button" onClick={onClose} aria-label="Fechar" className="btn-press grid h-11 w-11 flex-none place-items-center rounded-full border border-line-strong hover:bg-soft">
+          <button type="button" onClick={onClose} aria-label={tx.close} className="btn-press grid h-11 w-11 flex-none place-items-center rounded-full border border-line-strong hover:bg-soft">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
               <path d="M6 6l12 12M18 6L6 18" />
             </svg>
@@ -171,7 +175,7 @@ export function SwapPanel({
         </div>
 
         <div className="flex flex-wrap gap-2 text-[15px]">
-          {QUICK.map((q) => (
+          {tx.quick.map((q) => (
             <button
               key={q}
               type="button"
@@ -194,7 +198,7 @@ export function SwapPanel({
           className="flex items-center gap-2 rounded-full border border-line-strong bg-bg p-1.5 pl-5 focus-within:border-ink focus-within:ring-2 focus-within:ring-accent/30"
         >
           <label htmlFor="swap-request" className="sr-only">
-            Descreva o que prefere
+            {tx.describe}
           </label>
           <input
             id="swap-request"
@@ -204,15 +208,15 @@ export function SwapPanel({
             onChange={(e) => setRequest(e.target.value)}
             maxLength={300}
             autoComplete="off"
-            placeholder="Ex.: algo com vista e mais em conta…"
+            placeholder={tx.placeholder}
             className="min-w-0 flex-1 bg-transparent py-2.5 text-base focus:outline-none placeholder:text-muted sm:text-[15px]"
           />
           <button type="submit" disabled={loading} className="btn-press min-h-11 rounded-full bg-ink px-5 font-semibold text-bg disabled:opacity-50">
-            Buscar
+            {tx.search}
           </button>
         </form>
 
-        {loading && <RouteDots label="Procurando lugares reais por perto" />}
+        {loading && <RouteDots label={tx.searching} />}
         {error && (
           <p role="alert" className="rounded-2xl border border-line-strong p-4 text-sm">
             {error}
@@ -222,7 +226,7 @@ export function SwapPanel({
         {!options && !loading && catalogPool.length > 0 && (
           <div className="flex flex-col gap-2.5">
             <h3 className="text-xs font-semibold uppercase tracking-wider text-muted">
-              Atrações descobertas em {baseName}
+              {tx.discovered(baseName)}
             </h3>
             <div className="flex flex-col gap-2">
               {catalogPool.map((p) => (
@@ -233,8 +237,8 @@ export function SwapPanel({
                       <p className="truncate font-semibold text-[15px] text-ink">{p.name}</p>
                       <p className="text-xs tabular-nums text-muted">
                         {KIND_LABEL[p.kind]}
-                        {p.rating !== undefined ? ` · ${p.rating.toFixed(1).replace(".", ",")}★` : ""}
-                        {p.reviews ? ` (${p.reviews.toLocaleString("pt-BR")})` : ""}
+                        {p.rating !== undefined ? ` · ${numberFmt(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(p.rating)}★` : ""}
+                        {p.reviews ? ` (${numberFmt(locale).format(p.reviews)})` : ""}
                       </p>
                       {(p.openingHours || p.description) && (
                         <p className="mt-0.5 line-clamp-1 text-xs text-ink-2">{p.openingHours ?? p.description}</p>
@@ -253,7 +257,7 @@ export function SwapPanel({
                     }
                     className="btn-press min-h-9 flex-none rounded-full border border-line-strong px-3.5 text-xs font-semibold text-ink hover:border-ink hover:bg-soft disabled:opacity-50"
                   >
-                    {applying === p.id ? "Trocando…" : "Escolher"}
+                    {applying === p.id ? tx.swapping : tx.choose}
                   </button>
                 </article>
               ))}
@@ -264,10 +268,10 @@ export function SwapPanel({
         {options && (
           <div className="flex flex-col gap-3" aria-live="polite">
             {options.length === 0 ? (
-              <p className="text-ink-2">Não encontrei outro lugar desse tipo por perto. Tente pedir de outro jeito.</p>
+              <p className="text-ink-2">{tx.noneFound}</p>
             ) : (
               <>
-                <p className="text-sm text-muted">Lugares reais perto da parada anterior. O resto do dia não muda.</p>
+                <p className="text-sm text-muted">{tx.realNearby}</p>
                 {options.map((o, i) => (
                   <article
                     key={o.place.id}
@@ -279,7 +283,7 @@ export function SwapPanel({
                       <div className="min-w-0">
                         <h3 className="font-serif text-[22px] leading-tight">{o.place.name}</h3>
                         <p className="mt-1 text-[15px] text-ink-2">{o.why}</p>
-                        {o.tip && <p className="mt-1 text-[13px] text-ink">Dica: {o.tip}</p>}
+                        {o.tip && <p className="mt-1 text-[13px] text-ink">{t.item.tipPrefix} {o.tip}</p>}
                         <p className="mt-1 text-[13px] text-muted">
                           {KIND_LABEL[o.place.kind]}
                           {o.place.cuisine ? `, ${o.place.cuisine}` : ""}
@@ -293,7 +297,7 @@ export function SwapPanel({
                       onClick={() => apply(o)}
                       className="btn-press min-h-11 rounded-full bg-ink px-4 text-sm font-semibold text-bg disabled:opacity-50"
                     >
-                      {applying === o.place.id ? "Trocando…" : "Usar este"}
+                      {applying === o.place.id ? tx.swapping : tx.useThis}
                     </button>
                   </article>
                 ))}
@@ -304,17 +308,17 @@ export function SwapPanel({
 
         <div className="mt-auto flex flex-wrap items-center justify-between gap-4 border-t border-line pt-4">
           <button type="button" onClick={onClose} className="text-sm text-ink-2 underline underline-offset-4 hover:text-ink">
-            Manter {item.title}
+            {tx.keep(item.title)}
           </button>
           <div className="flex flex-wrap items-center gap-3">
             {onMakeFree && item.placeId && (
               <button type="button" onClick={onMakeFree} className="btn-press rounded-full border border-line-strong px-3.5 py-1.5 text-xs text-ink-2 hover:border-ink hover:text-ink">
-                Deixar tempo livre
+                {tx.makeFree}
               </button>
             )}
             {onRemove && (
               <button type="button" onClick={onRemove} className="btn-press rounded-full border border-line-strong px-3.5 py-1.5 text-xs text-warn hover:border-warn">
-                Remover do dia
+                {tx.removeFromDay}
               </button>
             )}
           </div>

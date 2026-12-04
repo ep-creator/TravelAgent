@@ -3,7 +3,8 @@ import { friendlyModelError } from "@/lib/agent/fallback";
 import { requireApiUser } from "@/lib/auth/session";
 import { clientKey, tooManyRequests, tripLimiter } from "@/lib/ratelimit";
 import { TripBodySchema } from "@/lib/trip/body";
-import { FRAME_REQUIRED } from "@/lib/trip/body";
+import { frameRequired } from "@/lib/trip/body";
+import { localeFromRequest } from "@/lib/i18n/request";
 import { buildTrip, TripInputError } from "@/lib/trip/build";
 import { ndjsonStream } from "@/lib/trip/ndjson";
 import { defaultTripStore } from "@/lib/trip/store";
@@ -34,7 +35,9 @@ export async function POST(req: Request) {
   const parsed = TripBodySchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return Response.json({ error: "Perfil inválido." }, { status: 400 });
   const frame = parsed.data.frame;
-  if (frame?.status !== "approved") return Response.json({ error: FRAME_REQUIRED }, { status: 400 });
+  if (frame?.status !== "approved") {
+    return Response.json({ error: frameRequired(localeFromRequest(req)) }, { status: 400 });
+  }
 
   const store = defaultTripStore();
   const stream = ndjsonStream(

@@ -1,8 +1,12 @@
 import { Concierge } from "@/components/Concierge";
 import { requirePageUser } from "@/lib/auth/session";
+import { getDict } from "@/lib/i18n/dict";
+import { getLocale } from "@/lib/i18n/server";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Conversa · TravelAgent" };
+export async function generateMetadata() {
+  return { title: getDict(await getLocale()).chat.title };
+}
 
 export default async function ChatPage({ searchParams }: PageProps<"/chat">) {
   await requirePageUser("/chat");

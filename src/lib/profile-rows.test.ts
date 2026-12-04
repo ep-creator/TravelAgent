@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { frameSummary, placeLabel, profileRows } from "@/lib/profile-rows";
 import { exampleFrame, exampleProfile } from "@/lib/frame/__fixtures__/frame";
 import type { TravelerProfile } from "@/lib/profile";
+import { formatItemPrice, formatRange } from "@/lib/trip/budget";
 
 describe("placeLabel", () => {
   it("não repete nomes iguais, ignorando maiúsculas e acentos", () => {
@@ -81,5 +82,35 @@ describe("frameSummary", () => {
 
   it("usa a moeda do frame", () => {
     expect(frameSummary({ ...exampleFrame(), currency: "USD" }, exampleProfile).total).toMatch(/^US\$ /);
+  });
+});
+
+describe("profileRows e frameSummary em inglês", () => {
+  it("rótulos e valores em inglês", () => {
+    const rows = profileRows(
+      { party: { type: "family", size: 4, children: 2, childrenAges: [5, 7] }, lodging: { type: "guesthouse", breakfast: "required" }, driving: "if-worth", when: { month: "May", days: 5 } } as TravelerProfile,
+      "en",
+    );
+    const by = (k: string) => rows.find((x) => x.key === k);
+    expect(by("party")).toEqual({ key: "party", label: "Who", value: "Family · 4 people · 2 children (ages 5, 7)" });
+    expect(by("lodging")?.value).toBe("Guesthouse · breakfast is a must");
+    expect(by("driving")?.value).toBe("If it's worth it");
+    expect(by("when")?.value).toBe("May · 5 days");
+    expect(by("destination")?.label).toBe("Idea");
+  });
+
+  it("frameSummary em inglês", () => {
+    const f = exampleFrame();
+    const s = frameSummary({ ...f, status: "approved" as const, bases: [{ ...f.bases[0], nights: 1, chosenStay: null }, f.bases[1]] }, exampleProfile, "en");
+    expect(s.status).toBe("approved");
+    expect(s.approved).toBe(true);
+    expect(s.bases[0].nights).toBe("1 night");
+    expect(s.bases[0].stay).toMatch(/hotel to be chosen$/);
+  });
+
+  it("formatRange em inglês", () => {
+    expect(formatRange({ low: 1200, high: 1500 }, "USD", "en")).toBe("$1,200–1,500");
+    expect(formatRange({ low: 0, high: 0 }, "USD", "en")).toBe("Free");
+    expect(formatItemPrice({ low: 10, high: 20 }, "USD", "en")).toBe("≈ $10–20 per person (estimate)");
   });
 });

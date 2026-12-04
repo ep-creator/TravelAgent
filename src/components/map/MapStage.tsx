@@ -8,6 +8,7 @@ import { cameraMove, DAY_BEARING, DAY_PITCH, ORBIT_PITCH, ORBIT_ZOOM, STOP_ZOOM 
 import { findSlot, isUsableRect } from "@/lib/map/slot";
 import { boundsOf, partialLine, planPins, routeToGeoJSON, type MapPoint } from "@/lib/map/points";
 import { editorialStyle } from "@/lib/map/style";
+import { useLocale, useT } from "@/lib/i18n/client";
 import { getMapView, subscribeMapView, type MapFocus, type MapView } from "@/lib/map/view";
 import { currentTheme, subscribeTheme } from "@/lib/theme";
 
@@ -44,6 +45,11 @@ export function MapStage() {
   const boxRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState(false);
+  const locale = useLocale();
+  const t = useT();
+  // o mapa é criado uma vez (no layout); o idioma dos rótulos vem desta ref e muda via restyleRef
+  const localeRef = useRef(locale);
+  const restyleRef = useRef<() => void>(() => {});
 
   useEffect(() => {
     const box = boxRef.current;
@@ -503,7 +509,7 @@ export function MapStage() {
       try {
         map = new maplibre.Map({
           container: canvasBox, // o MapLibre força position:relative no container; quem é fixed é o box de fora
-          style: editorialStyle(currentTheme()),
+          style: editorialStyle(currentTheme(), localeRef.current),
           center: HORIZON_CENTER,
           zoom,
           pixelRatio: Math.min(window.devicePixelRatio || 1, window.innerWidth < 768 ? 1.25 : 1.5),
@@ -560,16 +566,18 @@ export function MapStage() {
       });
       boxObserver.observe(box);
 
-      unsubTheme = subscribeTheme(() => {
+      const restyle = () => {
         if (!map) return;
         const wasOffline = tilesFailed;
-        map.setStyle(editorialStyle(currentTheme()));
+        map.setStyle(editorialStyle(currentTheme(), localeRef.current));
         map.once("idle", () => {
           tilesFailed = false;
           if (wasOffline) offline();
           if (routeCoords.length) routeSource()?.setData(routeToGeoJSON(routeCoords.map(([lng, lat]) => ({ id: "", name: "", latitude: lat, longitude: lng }))));
         });
-      });
+      };
+      restyleRef.current = restyle;
+      unsubTheme = subscribeTheme(restyle);
 
       startLoop();
     })();
@@ -627,9 +635,16 @@ export function MapStage() {
     };
   }, []);
 
+  // trocar o idioma (botão PT/EN) refaz o estilo com os rótulos no outro idioma
+  useEffect(() => {
+    if (localeRef.current === locale) return;
+    localeRef.current = locale;
+    restyleRef.current();
+  }, [locale]);
+
   if (failed) return null;
   return (
-    <div ref={boxRef} className="map-stage" aria-label="Mapa" role="region">
+    <div ref={boxRef} className="map-stage" aria-label={t.map.label} role="region">
       <div ref={canvasRef} style={{ position: "absolute", inset: 0 }} />
     </div>
   );

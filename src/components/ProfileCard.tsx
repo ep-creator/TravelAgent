@@ -1,7 +1,10 @@
+"use client";
+
 import { useId } from "react";
 import type { TripFrame } from "@/lib/frame/schema";
 import type { TravelerProfile } from "@/lib/profile";
 import { frameSummary, profileRows } from "@/lib/profile-rows";
+import { useLocale, useT } from "@/lib/i18n/client";
 
 /**
  * O caderno da viagem: o que a agente já sabe. Cada informação nova entra com um "carimbo"
@@ -10,17 +13,19 @@ import { frameSummary, profileRows } from "@/lib/profile-rows";
 export function ProfileCard({ profile, frame }: { profile: TravelerProfile; frame?: TripFrame | null }) {
   const titleId = useId();
   const frameId = useId();
-  const summary = frame ? frameSummary(frame, profile) : null;
-  const rows = profileRows(profile);
+  const locale = useLocale();
+  const tx = useT().notebook;
+  const summary = frame ? frameSummary(frame, profile, locale) : null;
+  const rows = profileRows(profile, locale);
   const known = rows.filter((r) => r.value).length;
   return (
     <section aria-labelledby={titleId} className="notebook rounded-2xl border border-line-strong bg-surface px-6 pb-5 pt-5">
       <div className="mb-3 flex items-baseline justify-between gap-3">
         <h2 id={titleId} className="font-serif text-[26px] leading-none">
-          Caderno da viagem
+          {tx.title}
         </h2>
         <p className="text-xs tabular-nums text-muted" aria-live="polite">
-          {known} de {rows.length}
+          {tx.count(known, rows.length)}
         </p>
       </div>
       <dl className="grid grid-cols-[92px_1fr] gap-x-3 gap-y-2.5 text-sm leading-snug">
@@ -31,11 +36,11 @@ export function ProfileCard({ profile, frame }: { profile: TravelerProfile; fram
               {r.value ? (
                 <span key={r.value} className="stamp font-serif text-[17px] text-ink">
                   {r.value}
-                  {profile.inferred.includes(r.key) && <em className="ml-1.5 font-sans text-xs text-muted">deduzido</em>}
+                  {profile.inferred.includes(r.key) && <em className="ml-1.5 font-sans text-xs text-muted">{tx.inferred}</em>}
                 </span>
               ) : (
                 <span className="blank">
-                  <span className="sr-only">ainda não sei</span>
+                  <span className="sr-only">{tx.unknown}</span>
                 </span>
               )}
             </dd>
@@ -46,11 +51,11 @@ export function ProfileCard({ profile, frame }: { profile: TravelerProfile; fram
         <section aria-labelledby={frameId} className="mt-4 border-t border-line pt-4">
           <div className="mb-2.5 flex items-baseline justify-between gap-3">
             <h3 id={frameId} className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">
-              Esqueleto
+              {tx.frame}
             </h3>
             <span
               key={summary.status}
-              className={`stamp rounded-full px-2.5 py-0.5 text-xs font-semibold ${summary.status === "aprovado" ? "bg-accent text-bg" : "border border-line-strong text-ink-2"}`}
+              className={`stamp rounded-full px-2.5 py-0.5 text-xs font-semibold ${summary.approved ? "bg-accent text-bg" : "border border-line-strong text-ink-2"}`}
             >
               {summary.status}
             </span>
@@ -74,7 +79,7 @@ export function ProfileCard({ profile, frame }: { profile: TravelerProfile; fram
             ))}
           </ol>
           <p className="mt-3 flex items-baseline justify-between gap-3 text-sm">
-            <span className="text-muted">Total parcial</span>
+            <span className="text-muted">{tx.partialTotal}</span>
             <span key={summary.total} className="stamp font-serif text-[17px] tabular-nums text-ink">
               {summary.total}
             </span>

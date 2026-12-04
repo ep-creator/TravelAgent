@@ -2,9 +2,8 @@
 
 import { useState } from "react";
 import type { InviteSummary, UserWithUsage } from "@/lib/auth/db";
-
-const dateFmt = new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "short", year: "numeric" });
-const numFmt = new Intl.NumberFormat("pt-BR");
+import { useLocale, useT } from "@/lib/i18n/client";
+import { dateFmt as dateFmtOf, numberFmt } from "@/lib/i18n/format";
 
 export function AdminPanel({
   currentUserId,
@@ -15,6 +14,10 @@ export function AdminPanel({
   initialUsers: UserWithUsage[];
   initialInvites: InviteSummary[];
 }) {
+  const locale = useLocale();
+  const t = useT().admin;
+  const dateFmt = dateFmtOf(locale, { day: "2-digit", month: "short", year: "numeric" });
+  const numFmt = numberFmt(locale);
   const [users, setUsers] = useState(initialUsers);
   const [invites, setInvites] = useState(initialInvites);
   const [inviteEmail, setInviteEmail] = useState("");
@@ -53,13 +56,13 @@ export function AdminPanel({
         body: JSON.stringify({ mode: "invite", email: inviteEmail.trim() || undefined }),
       });
       const body = (await res.json()) as { url?: string; error?: string };
-      if (!res.ok || !body.url) throw new Error(body.error ?? "Não consegui gerar o convite.");
+      if (!res.ok || !body.url) throw new Error(body.error ?? t.inviteFailed);
       const full = typeof window !== "undefined" ? `${window.location.origin}${body.url}` : body.url;
       setCreatedUrl(full);
       setInviteEmail("");
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Não consegui gerar o convite.");
+      setError(err instanceof Error ? err.message : t.inviteFailed);
     } finally {
       setBusy(false);
     }
@@ -77,13 +80,13 @@ export function AdminPanel({
         body: JSON.stringify({ mode: "user", name: directName, email: directEmail, password: directPassword }),
       });
       const body = (await res.json()) as { error?: string };
-      if (!res.ok) throw new Error(body.error ?? "Não consegui criar o usuário.");
+      if (!res.ok) throw new Error(body.error ?? t.createUserFailed);
       setDirectName("");
       setDirectEmail("");
       setDirectPassword("");
       await reload();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Não consegui criar o usuário.");
+      setError(err instanceof Error ? err.message : t.createUserFailed);
     } finally {
       setBusy(false);
     }
@@ -108,11 +111,11 @@ export function AdminPanel({
     try {
       const res = await fetch(`/api/auth/invites/${id}?kind=user`, { method: "DELETE" });
       const body = (await res.json()) as { error?: string };
-      if (!res.ok) throw new Error(body.error ?? "Não consegui remover o usuário.");
+      if (!res.ok) throw new Error(body.error ?? t.removeFailed);
       setUsers((prev) => prev.filter((u) => u.id !== id));
       setConfirmUserId(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Não consegui remover o usuário.");
+      setError(err instanceof Error ? err.message : t.removeFailed);
     } finally {
       setBusy(false);
     }
@@ -137,20 +140,20 @@ export function AdminPanel({
       )}
 
       <section className="rounded-2xl border border-line-strong bg-surface p-5 sm:p-6">
-        <h2 className="font-serif text-[26px] leading-tight">Gerar link de convite</h2>
+        <h2 className="font-serif text-[26px] leading-tight">{t.makeInvite}</h2>
         <p className="mt-1 text-sm text-ink-2">
-          Cada link vale uma única vez e expira em 7 dias. Você pode restringir a um e-mail ou deixar livre para quem receber o link.
+          {t.makeInviteIntro}
         </p>
         <form onSubmit={createInvite} className="mt-4 flex flex-col gap-3 sm:flex-row">
           <label htmlFor="invite-target-email" className="sr-only">
-            E-mail do convidado (opcional)
+            {t.inviteEmailLabel}
           </label>
           <input
             id="invite-target-email"
             type="email"
             value={inviteEmail}
             onChange={(e) => setInviteEmail(e.target.value)}
-            placeholder="E-mail específico (opcional)…"
+            placeholder={t.inviteEmailPlaceholder}
             className="min-w-0 flex-1 rounded-xl border border-line-strong bg-bg px-3.5 py-2.5 text-base text-ink outline-none placeholder:text-muted focus:border-ink focus:ring-2 focus:ring-accent/30 sm:text-sm"
           />
           <button
@@ -158,7 +161,7 @@ export function AdminPanel({
             disabled={busy}
             className="btn-press btn-lift min-h-11 rounded-full bg-accent px-5 text-sm font-semibold text-bg disabled:opacity-50"
           >
-            Gerar convite
+            {t.generate}
           </button>
         </form>
 
@@ -170,16 +173,16 @@ export function AdminPanel({
               onClick={() => void copyCreated()}
               className="btn-press min-h-9 shrink-0 rounded-full bg-ink px-4 text-xs font-semibold text-bg"
             >
-              {copied ? "Copiado!" : "Copiar link"}
+              {copied ? t.copied : t.copyLink}
             </button>
           </div>
         )}
       </section>
 
       <section className="rounded-2xl border border-line-strong bg-surface p-5 sm:p-6">
-        <h2 className="font-serif text-[26px] leading-tight">Convites emitidos ({invites.length})</h2>
+        <h2 className="font-serif text-[26px] leading-tight">{t.issued(invites.length)}</h2>
         {invites.length === 0 ? (
-          <p className="mt-2 text-sm text-muted">Nenhum convite gerado ainda.</p>
+          <p className="mt-2 text-sm text-muted">{t.noInvites}</p>
         ) : (
           <ul className="mt-3 divide-y divide-line">
             {invites.map((inv) => {
@@ -187,13 +190,13 @@ export function AdminPanel({
               return (
                 <li key={inv.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
                   <div className="min-w-0">
-                    <p className="font-medium text-ink">{inv.email ?? "Qualquer e-mail"}</p>
+                    <p className="font-medium text-ink">{inv.email ?? t.anyEmail}</p>
                     <p className="text-xs text-muted">
                       {inv.usedAt
-                        ? `Usado em ${dateFmt.format(new Date(inv.usedAt))}`
+                        ? t.usedOn(dateFmt.format(new Date(inv.usedAt)))
                         : expired
-                          ? "Expirado"
-                          : `Válido até ${dateFmt.format(new Date(inv.expiresAt))}`}
+                          ? t.expired
+                          : t.validUntil(dateFmt.format(new Date(inv.expiresAt)))}
                     </p>
                   </div>
                   <button
@@ -202,7 +205,7 @@ export function AdminPanel({
                     onClick={() => void revokeInvite(inv.id)}
                     className="min-h-9 rounded-full border border-line-strong px-3.5 text-xs text-warn hover:border-warn hover:bg-soft disabled:opacity-50"
                   >
-                    Revogar
+                    {t.revoke}
                   </button>
                 </li>
               );
@@ -214,10 +217,10 @@ export function AdminPanel({
       <section className="rounded-2xl border border-line-strong bg-surface p-5 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="font-serif text-[26px] leading-tight">Contas ativas ({users.length})</h2>
+            <h2 className="font-serif text-[26px] leading-tight">{t.activeAccounts(users.length)}</h2>
             <p className="mt-1 text-xs text-ink-2">
-              Todas as contas usam a chave do servidor (<code className="font-mono">GOOGLE_GENERATIVE_AI_API_KEY</code>). Consumo este mês:{" "}
-              <strong className="tabular-nums text-ink">{numFmt.format(monthTotalAll)} tokens</strong> · Total acumulado:{" "}
+              {t.keyNote} (<code className="font-mono">GOOGLE_GENERATIVE_AI_API_KEY</code>). {t.usageThisMonth}{" "}
+              <strong className="tabular-nums text-ink">{numFmt.format(monthTotalAll)} tokens</strong> · {t.usageTotal}{" "}
               <strong className="tabular-nums text-ink">{numFmt.format(totalAll)} tokens</strong>.
             </p>
           </div>
@@ -227,7 +230,7 @@ export function AdminPanel({
             onClick={() => void reload()}
             className="btn-press min-h-9 rounded-full border border-line-strong px-3.5 text-xs text-ink-2 hover:bg-soft hover:text-ink disabled:opacity-50"
           >
-            Atualizar
+            {t.refresh}
           </button>
         </div>
 
@@ -238,25 +241,25 @@ export function AdminPanel({
                 <p className="font-medium text-ink">
                   {u.name}{" "}
                   <span className="ml-1 rounded-full bg-soft px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-ink-2">
-                    {u.role === "admin" ? "Admin" : "Convidado"}
+                    {u.role === "admin" ? t.roleAdmin : t.roleGuest}
                   </span>
                 </p>
                 <p className="text-xs text-muted">{u.email}</p>
                 <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs tabular-nums text-ink-2">
                   <span>
-                    Este mês: <strong className="text-ink">{numFmt.format(u.usage.monthTotalTokens)}</strong> tokens (
-                    {numFmt.format(u.usage.monthRequests)} {u.usage.monthRequests === 1 ? "chamada" : "chamadas"})
+                    {t.thisMonth} <strong className="text-ink">{numFmt.format(u.usage.monthTotalTokens)}</strong> tokens (
+                    {numFmt.format(u.usage.monthRequests)} {u.usage.monthRequests === 1 ? t.call : t.calls})
                   </span>
                   <span className="text-muted">·</span>
                   <span>
-                    Total: <strong className="text-ink">{numFmt.format(u.usage.totalTokens)}</strong> ({numFmt.format(u.usage.inputTokens)} entrada ·{" "}
-                    {numFmt.format(u.usage.outputTokens)} saída
-                    {u.usage.reasoningTokens > 0 ? ` · ${numFmt.format(u.usage.reasoningTokens)} raciocínio` : ""}
+                    {t.total} <strong className="text-ink">{numFmt.format(u.usage.totalTokens)}</strong> ({numFmt.format(u.usage.inputTokens)} {t.input} ·{" "}
+                    {numFmt.format(u.usage.outputTokens)} {t.output}
+                    {u.usage.reasoningTokens > 0 ? ` · ${numFmt.format(u.usage.reasoningTokens)} ${t.reasoning}` : ""}
                     {u.usage.cachedTokens > 0 ? ` · ${numFmt.format(u.usage.cachedTokens)} cache` : ""})
                   </span>
                   <span className="text-muted">·</span>
                   <span className="text-muted">
-                    {u.usage.lastUsedAt ? `Último uso: ${dateFmt.format(new Date(u.usage.lastUsedAt))}` : "Sem uso ainda"}
+                    {u.usage.lastUsedAt ? t.lastUsed(dateFmt.format(new Date(u.usage.lastUsedAt))) : t.neverUsed}
                   </span>
                 </p>
               </div>
@@ -269,7 +272,7 @@ export function AdminPanel({
                       onClick={() => void removeUser(u.id)}
                       className="min-h-9 rounded-full bg-warn px-3.5 text-xs font-semibold text-bg disabled:opacity-50"
                     >
-                      Confirmar
+                      {t.confirm}
                     </button>
                     <button
                       type="button"
@@ -277,7 +280,7 @@ export function AdminPanel({
                       onClick={() => setConfirmUserId(null)}
                       className="min-h-9 rounded-full border border-line-strong px-3 text-xs hover:bg-soft"
                     >
-                      Cancelar
+                      {t.cancel}
                     </button>
                   </div>
                 ) : (
@@ -287,7 +290,7 @@ export function AdminPanel({
                     onClick={() => setConfirmUserId(u.id)}
                     className="min-h-9 rounded-full border border-line-strong px-3.5 text-xs text-warn hover:border-warn hover:bg-soft disabled:opacity-50"
                   >
-                    Remover
+                    {t.remove}
                   </button>
                 )
               )}
@@ -303,8 +306,8 @@ export function AdminPanel({
             maxLength={80}
             value={directName}
             onChange={(e) => setDirectName(e.target.value)}
-            placeholder="Nome…"
-            aria-label="Nome do usuário"
+            placeholder={t.namePlaceholder}
+            aria-label={t.nameLabel}
             className="rounded-xl border border-line-strong bg-bg px-3 py-2 text-base text-ink outline-none placeholder:text-muted focus:border-ink sm:text-sm"
           />
           <input
@@ -312,8 +315,8 @@ export function AdminPanel({
             required
             value={directEmail}
             onChange={(e) => setDirectEmail(e.target.value)}
-            placeholder="E-mail…"
-            aria-label="E-mail do usuário"
+            placeholder={t.emailPlaceholder}
+            aria-label={t.emailLabel}
             className="rounded-xl border border-line-strong bg-bg px-3 py-2 text-base text-ink outline-none placeholder:text-muted focus:border-ink sm:text-sm"
           />
           <input
@@ -322,8 +325,8 @@ export function AdminPanel({
             minLength={10}
             value={directPassword}
             onChange={(e) => setDirectPassword(e.target.value)}
-            placeholder="Senha (10+ caracteres)…"
-            aria-label="Senha do usuário"
+            placeholder={t.passwordPlaceholder}
+            aria-label={t.passwordLabel}
             className="rounded-xl border border-line-strong bg-bg px-3 py-2 text-base text-ink outline-none placeholder:text-muted focus:border-ink sm:text-sm"
           />
           <button
@@ -331,7 +334,7 @@ export function AdminPanel({
             disabled={busy}
             className="btn-press min-h-10 rounded-full bg-ink px-4 text-xs font-semibold text-bg disabled:opacity-50"
           >
-            Criar conta direto
+            {t.createDirect}
           </button>
         </form>
       </section>

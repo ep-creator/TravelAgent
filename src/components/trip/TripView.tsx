@@ -21,6 +21,8 @@ import type { Day, Item, Slot, Trip } from "@/lib/trip/schema";
 import { KIND_LABEL, tripSubtitle } from "@/lib/trip/view";
 import { nextZoom } from "@/lib/trip/zoom";
 import { PlacePhoto } from "../PlacePhoto";
+import { useLocale, useT } from "@/lib/i18n/client";
+import { numberFmt } from "@/lib/i18n/format";
 import { SiteHeader } from "../SiteHeader";
 import { ItemRow } from "./ItemRow";
 import { Logistics } from "./Logistics";
@@ -43,6 +45,7 @@ function basePoints(trip: Trip): MapPoint[] {
 
 export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip; readOnly?: boolean }) {
   const router = useRouter();
+  const tx = useT().trip;
   const [trip, setTrip] = useState(initialTrip);
   const [renamingTrip, setRenamingTrip] = useState(false);
   const [tripTitleDraft, setTripTitleDraft] = useState("");
@@ -83,7 +86,7 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
           body: JSON.stringify(edit),
         });
         const body = (await res.json()) as Trip & { error?: string };
-        if (!res.ok) throw new Error(body.error ?? "Não consegui salvar a alteração.");
+        if (!res.ok) throw new Error(body.error ?? tx.saveFailed);
         if (allowUndo) undoTripRef.current = trip;
         else undoTripRef.current = null;
         setTrip(body);
@@ -91,20 +94,20 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
         showToast(toastMsg, { canUndo: allowUndo, ms: allowUndo ? 5500 : 3500 });
         return true;
       } catch (e) {
-        showToast(e instanceof Error ? e.message : "Não consegui salvar a alteração.", { ms: 4000 });
+        showToast(e instanceof Error ? e.message : tx.saveFailed, { ms: 4000 });
         return false;
       } finally {
         setPatching(false);
       }
     },
-    [trip, showToast],
+    [trip, showToast, tx.saveFailed],
   );
 
   const handleUndo = useCallback(() => {
     const prev = undoTripRef.current;
     if (!prev || patching) return;
-    void patchTrip({ kind: "restore", days: prev.days, places: prev.places }, "Alteração desfeita.", false);
-  }, [patching, patchTrip]);
+    void patchTrip({ kind: "restore", days: prev.days, places: prev.places }, tx.undone, false);
+  }, [patching, patchTrip, tx.undone]);
 
   const byId = useMemo(() => new Map(trip.places.map((p) => [p.id, p])), [trip.places]);
   const showLogistics = !!trip.frame && dayN === LOGISTICS;
@@ -192,7 +195,7 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
       onClick={() => setZoomTo(undefined)}
       className="btn-press option-in pointer-events-auto absolute left-4 top-4 z-10 min-h-11 rounded-full border border-line-strong bg-surface px-4 text-sm shadow-sm hover:bg-soft"
     >
-      Ver o dia inteiro
+      {tx.wholeDay}
     </button>
   );
 
@@ -204,9 +207,9 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
     const target = shareUrl ?? window.location.href;
     try {
       await navigator.clipboard.writeText(target);
-      showToast(shareUrl ? "Link somente leitura copiado." : "Link copiado.");
+      showToast(shareUrl ? tx.readOnlyCopied : tx.linkCopied);
     } catch {
-      showToast(`Copie o endereço: ${target}`);
+      showToast(tx.copyAddress(target));
     }
   };
 
@@ -220,11 +223,11 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
         body: JSON.stringify({ enabled }),
       });
       const body = (await res.json()) as { shareToken?: string | null; error?: string };
-      if (!res.ok) throw new Error(body.error ?? "Não consegui atualizar o compartilhamento.");
+      if (!res.ok) throw new Error(body.error ?? tx.shareFailed);
       setTrip((prev) => ({ ...prev, shareToken: body.shareToken ?? null }));
-      showToast(body.shareToken ? "Link de visualização ativado." : "Link revogado. A viagem voltou a ficar privada.");
+      showToast(body.shareToken ? tx.shareOn : tx.shareOff);
     } catch (e) {
-      showToast(e instanceof Error ? e.message : "Não consegui atualizar o compartilhamento.", { ms: 4000 });
+      showToast(e instanceof Error ? e.message : tx.shareFailed, { ms: 4000 });
     } finally {
       setShareBusy(false);
     }
@@ -238,7 +241,7 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
     return { heroCover: cover, placedStops: stops, basesCount: bases, climateStat: climate };
   }, [trip]);
 
-  const tripTitle = trip.title?.trim() || dest?.name || "Sua viagem";
+  const tripTitle = trip.title?.trim() || dest?.name || tx.yourTrip;
 
   const duplicateTrip = async () => {
     if (managingTrip) return;
@@ -250,10 +253,10 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
         body: JSON.stringify({ action: "duplicate" }),
       });
       const body = (await res.json()) as { id?: string; error?: string };
-      if (!res.ok || !body.id) throw new Error(body.error ?? "Não consegui duplicar a viagem.");
+      if (!res.ok || !body.id) throw new Error(body.error ?? tx.duplicateFailed);
       router.push(`/trip/${body.id}`);
     } catch (e) {
-      showToast(e instanceof Error ? e.message : "Não consegui duplicar a viagem.", { ms: 4000 });
+      showToast(e instanceof Error ? e.message : tx.duplicateFailed, { ms: 4000 });
       setManagingTrip(false);
     }
   };
@@ -263,10 +266,10 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
     setManagingTrip(true);
     try {
       const res = await fetch(`/api/trips/${trip.id}`, { method: "DELETE" });
-      if (!res.ok) throw new Error("Não consegui excluir a viagem.");
+      if (!res.ok) throw new Error(tx.deleteFailed);
       router.push("/");
     } catch (e) {
-      showToast(e instanceof Error ? e.message : "Não consegui excluir a viagem.", { ms: 4000 });
+      showToast(e instanceof Error ? e.message : tx.deleteFailed, { ms: 4000 });
       setManagingTrip(false);
     }
   };
@@ -277,29 +280,29 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
         <SiteHeader compact>
           {readOnly ? (
             <>
-              <span className="rounded-full bg-soft px-3 py-1 text-xs font-medium text-ink-2">Somente leitura</span>
+              <span className="rounded-full bg-soft px-3 py-1 text-xs font-medium text-ink-2">{tx.readOnly}</span>
               <Link href="/" className="btn-press hidden min-h-10 items-center rounded-full border border-line-strong px-4 hover:bg-soft sm:inline-flex">
-                Início
+                {tx.home}
               </Link>
               <button type="button" onClick={share} className="btn-press min-h-10 rounded-full border border-line-strong px-4 hover:bg-soft">
-                Compartilhar
+                {tx.share}
               </button>
               <button type="button" onClick={() => window.print()} className="btn-press hidden min-h-10 items-center rounded-full border border-line-strong px-4 hover:bg-soft md:inline-flex">
-                Baixar PDF
+                {tx.pdf}
               </button>
             </>
           ) : (
             <>
               <Link href="/chat" className="btn-press hidden min-h-11 items-center rounded-full border border-line-strong px-4 hover:bg-soft md:inline-flex">
-                Conversa
+                {tx.chat}
               </Link>
               <button
                 type="button"
                 onClick={() => setRefineMode({ scope: "trip" })}
                 className="btn-press btn-lift min-h-11 rounded-full bg-accent px-3.5 font-semibold text-bg sm:px-4"
               >
-                <span className="sm:hidden">Ajustar</span>
-                <span className="hidden sm:inline">Ajustar viagem</span>
+                <span className="sm:hidden">{tx.adjustShort}</span>
+                <span className="hidden sm:inline">{tx.adjust}</span>
               </button>
               <button
                 type="button"
@@ -307,7 +310,7 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
                 onClick={() => void duplicateTrip()}
                 className="btn-press hidden min-h-11 rounded-full border border-line-strong px-4 hover:bg-soft disabled:opacity-50 md:inline-flex md:items-center"
               >
-                Duplicar
+                {tx.duplicate}
               </button>
               <button
                 type="button"
@@ -315,10 +318,10 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
                 onClick={() => setShareOpen((v) => !v)}
                 className="btn-press hidden min-h-11 rounded-full border border-line-strong px-4 hover:bg-soft md:inline-flex md:items-center"
               >
-                {trip.shareToken ? "Compartilhada" : "Compartilhar"}
+                {trip.shareToken ? tx.shared : tx.share}
               </button>
               <button type="button" onClick={() => window.print()} className="btn-press hidden min-h-11 rounded-full border border-line-strong px-4 hover:bg-soft md:inline-flex md:items-center">
-                Baixar PDF
+                {tx.pdf}
               </button>
               {confirmDeleteTrip ? (
                 <div className="hidden items-center gap-1.5 md:flex">
@@ -328,7 +331,7 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
                     onClick={() => void deleteTrip()}
                     className="btn-press min-h-11 rounded-full bg-warn px-4 text-sm font-semibold text-bg disabled:opacity-50"
                   >
-                    Confirmar exclusão
+                    {tx.confirmDelete}
                   </button>
                   <button
                     type="button"
@@ -336,7 +339,7 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
                     onClick={() => setConfirmDeleteTrip(false)}
                     className="btn-press min-h-11 rounded-full border border-line-strong px-3.5 text-sm hover:bg-soft"
                   >
-                    Cancelar
+                    {tx.cancel}
                   </button>
                 </div>
               ) : (
@@ -346,7 +349,7 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
                   onClick={() => setConfirmDeleteTrip(true)}
                   className="btn-press hidden min-h-11 rounded-full border border-line-strong px-4 text-warn hover:border-warn hover:bg-soft disabled:opacity-50 md:inline-flex md:items-center"
                 >
-                  Excluir viagem
+                  {tx.deleteTrip}
                 </button>
               )}
               <button
@@ -356,7 +359,7 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
                 onClick={() => setMobileMenuOpen((v) => !v)}
                 className="btn-press min-h-11 rounded-full border border-line-strong px-3.5 text-sm hover:bg-soft md:hidden"
               >
-                {mobileMenuOpen ? "Fechar" : "Opções"}
+                {mobileMenuOpen ? tx.close : tx.options}
               </button>
             </>
           )}
@@ -364,7 +367,7 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
         {!readOnly && mobileMenuOpen && (
           <div id="trip-mobile-actions" className="flex flex-wrap items-center gap-2 border-b border-line bg-surface px-4 py-3 text-sm md:hidden">
             <Link href="/chat" className="btn-press inline-flex min-h-10 items-center rounded-full border border-line-strong px-3.5 hover:bg-soft">
-              Conversa
+              {tx.chat}
             </Link>
             <button
               type="button"
@@ -372,7 +375,7 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
               onClick={() => void duplicateTrip()}
               className="btn-press min-h-10 rounded-full border border-line-strong px-3.5 hover:bg-soft disabled:opacity-50"
             >
-              Duplicar
+              {tx.duplicate}
             </button>
             <button
               type="button"
@@ -383,10 +386,10 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
               }}
               className="btn-press min-h-10 rounded-full border border-line-strong px-3.5 hover:bg-soft"
             >
-              {trip.shareToken ? "Compartilhada" : "Compartilhar"}
+              {trip.shareToken ? tx.shared : tx.share}
             </button>
             <button type="button" onClick={() => window.print()} className="btn-press min-h-10 rounded-full border border-line-strong px-3.5 hover:bg-soft">
-              Baixar PDF
+              {tx.pdf}
             </button>
             {confirmDeleteTrip ? (
               <div className="flex flex-wrap items-center gap-1.5">
@@ -396,7 +399,7 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
                   onClick={() => void deleteTrip()}
                   className="btn-press min-h-10 rounded-full bg-warn px-3.5 font-semibold text-bg disabled:opacity-50"
                 >
-                  Confirmar exclusão
+                  {tx.confirmDelete}
                 </button>
                 <button
                   type="button"
@@ -404,7 +407,7 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
                   onClick={() => setConfirmDeleteTrip(false)}
                   className="btn-press min-h-10 rounded-full border border-line-strong px-3 hover:bg-soft"
                 >
-                  Cancelar
+                  {tx.cancel}
                 </button>
               </div>
             ) : (
@@ -414,7 +417,7 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
                 onClick={() => setConfirmDeleteTrip(true)}
                 className="btn-press min-h-10 rounded-full border border-line-strong px-3.5 text-warn hover:border-warn hover:bg-soft disabled:opacity-50"
               >
-                Excluir viagem
+                {tx.deleteTrip}
               </button>
             )}
           </div>
@@ -424,12 +427,12 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0">
                 <p className="font-semibold text-ink">
-                  {trip.shareToken ? "Link de visualização ativo" : "Viagem privada"}
+                  {trip.shareToken ? tx.shareActive : tx.private}
                 </p>
                 <p className="text-xs text-ink-2">
                   {trip.shareToken
-                    ? "Quem receber este endereço vê o roteiro completo em modo somente leitura, sem precisar de conta."
-                    : "Só a sua conta vê esta viagem. Ative um link se quiser mostrar para família ou amigos."}
+                    ? tx.shareActiveHelp
+                    : tx.privateHelp}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -443,14 +446,14 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
                       : "bg-accent text-bg"
                   }`}
                 >
-                  {trip.shareToken ? "Desativar link" : "Ativar link somente leitura"}
+                  {trip.shareToken ? tx.disableLink : tx.enableLink}
                 </button>
                 <button
                   type="button"
                   onClick={() => setShareOpen(false)}
                   className="min-h-9 rounded-full px-3 text-xs text-muted hover:bg-soft hover:text-ink"
                 >
-                  Fechar
+                  {tx.close}
                 </button>
               </div>
             </div>
@@ -462,7 +465,7 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
                   onClick={() => void share()}
                   className="btn-press min-h-9 shrink-0 rounded-full bg-ink px-4 text-xs font-semibold text-bg"
                 >
-                  Copiar link
+                  {tx.copyLink}
                 </button>
               </div>
             )}
@@ -484,7 +487,7 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
                   e.preventDefault();
                   const clean = tripTitleDraft.trim();
                   if (!clean || patching) return;
-                  const ok = await patchTrip({ kind: "renameTrip", title: clean }, "Viagem renomeada.", false);
+                  const ok = await patchTrip({ kind: "renameTrip", title: clean }, tx.renamed, false);
                   if (ok) setRenamingTrip(false);
                 }}
                 onKeyDown={(e) => {
@@ -493,7 +496,7 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
                 className="flex flex-wrap items-center gap-2"
               >
                 <label htmlFor="trip-rename-input" className="sr-only">
-                  Nome da viagem
+                  {tx.tripName}
                 </label>
                 <input
                   id="trip-rename-input"
@@ -505,10 +508,10 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
                   className="min-w-0 rounded-xl border border-line-strong bg-surface px-3 py-1.5 font-serif text-base text-ink focus:border-ink focus:outline-none focus:ring-2 focus:ring-accent/30 sm:text-[28px]"
                 />
                 <button type="submit" disabled={patching || !tripTitleDraft.trim()} className="btn-press min-h-9 rounded-full bg-ink px-4 text-xs font-semibold text-bg disabled:opacity-50">
-                  Salvar
+                  {tx.save}
                 </button>
                 <button type="button" onClick={() => setRenamingTrip(false)} className="btn-press min-h-9 rounded-full border border-line-strong px-3 text-xs hover:bg-soft">
-                  Cancelar
+                  {tx.cancel}
                 </button>
               </form>
             ) : (
@@ -523,25 +526,24 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
                     }}
                     className="min-h-8 rounded-full px-2.5 py-0.5 text-xs text-muted hover:bg-soft hover:text-ink print:hidden"
                   >
-                    Renomear
+                    {tx.rename}
                   </button>
                 )}
               </div>
             )}
             <p className="mt-1.5 text-sm text-ink-2 sm:text-base">{tripSubtitle(trip)}</p>
             <p className="mt-1 text-xs tabular-nums text-muted">
-              {trip.days.length} {trip.days.length === 1 ? "dia" : "dias"} · {basesCount} {basesCount === 1 ? "base" : "bases"} ·{" "}
-              {placedStops} {placedStops === 1 ? "parada no mapa" : "paradas no mapa"}
+              {tx.days(trip.days.length)} · {tx.bases(basesCount)} · {tx.mapStops(placedStops)}
               {climateStat}
             </p>
           </div>
         </div>
         <div className="flex w-full items-center justify-between gap-4 sm:w-auto print:hidden">
-          <div role="tablist" aria-label="Seções da viagem" className="flex gap-6">
+          <div role="tablist" aria-label={tx.sections} className="flex gap-6">
             {(
               [
-                ["roteiro", "Roteiro"],
-                ["visao", "Visão geral"],
+                ["roteiro", tx.itinerary],
+                ["visao", tx.overview],
               ] as const
             ).map(([id, label], idx, list) => (
               <button
@@ -578,7 +580,7 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
               onClick={() => setMobileMapOpen((v) => !v)}
               className="btn-press mb-2 min-h-9 rounded-full border border-line-strong px-3 text-xs font-medium text-ink-2 hover:bg-soft lg:hidden"
             >
-              {mobileMapOpen ? "Ocultar mapa" : "Ver mapa"}
+              {mobileMapOpen ? tx.hideMap : tx.showMap}
             </button>
           )}
         </div>
@@ -594,7 +596,7 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
       <div id="main-content" className="flex min-h-0 flex-1 flex-col lg:flex-row">
         {tab === "roteiro" ? (
           <div id="panel-roteiro" role="tabpanel" aria-labelledby="tab-roteiro" className="flex min-h-0 flex-1 flex-col lg:flex-row">
-            <nav aria-label="Dias" className="pointer-events-auto flex flex-none gap-1.5 overflow-x-auto border-b border-line bg-bg px-4 py-3 lg:w-[264px] lg:flex-col lg:overflow-y-auto lg:border-b-0 lg:border-r lg:px-0 lg:py-5 print:hidden">
+            <nav aria-label={tx.daysNav} className="pointer-events-auto flex flex-none gap-1.5 overflow-x-auto border-b border-line bg-bg px-4 py-3 lg:w-[264px] lg:flex-col lg:overflow-y-auto lg:border-b-0 lg:border-r lg:px-0 lg:py-5 print:hidden">
               {trip.frame && (
                 <button
                   type="button"
@@ -608,8 +610,8 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
                     </svg>
                   </div>
                   <div className="min-w-0">
-                    <span className="block text-xs text-muted">Antes de tudo</span>
-                    <span className={`block text-[15px] ${showLogistics ? "font-semibold" : ""}`}>Logística</span>
+                    <span className="block text-xs text-muted">{tx.beforeAll}</span>
+                    <span className={`block text-[15px] ${showLogistics ? "font-semibold" : ""}`}>{tx.logistics}</span>
                   </div>
                 </button>
               )}
@@ -618,10 +620,10 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
                 const stopCount = d.items.filter((it) => it.placeId && it.role !== "meal").length;
                 const microLabel =
                   d.type === "travel"
-                    ? "Deslocamento"
+                    ? tx.travelDay
                     : stopCount === 0
-                      ? "Sem paradas"
-                      : `${stopCount} ${stopCount === 1 ? "parada" : "paradas"}`;
+                      ? tx.noStops
+                      : tx.stops(stopCount);
                 const isCurrent = !showLogistics && d.n === day.n;
                 return (
                   <button
@@ -642,7 +644,7 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2 text-[11px] tabular-nums">
-                        <span className="text-muted">Dia {d.n}</span>
+                        <span className="text-muted">{tx.dayN(d.n)}</span>
                         <span className={d.type !== "travel" && stopCount === 0 ? "font-medium text-accent" : "text-muted"}>{microLabel}</span>
                       </div>
                       <span className={`mt-0.5 block line-clamp-1 text-[14px] ${isCurrent ? "font-semibold text-ink" : "text-ink-2"}`}>
@@ -674,18 +676,18 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
                     onOpenRefine: (initialInstruction) =>
                       setRefineMode({ scope: "day", day: day.n, dayTitle: day.title, ...(initialInstruction ? { initialInstruction } : {}) }),
                     onSwap: (index) => setSwapAt({ day: day.n, index }),
-                    onMove: (index, toIndex) => void patchTrip({ kind: "moveItem", day: day.n, index, toIndex }, "Ordem atualizada."),
-                    onEdit: (index, patch) => void patchTrip({ kind: "updateItem", day: day.n, index, patch }, "Atividade salva."),
-                    onMoveDay: (index, toDay, slot) => void patchTrip({ kind: "moveToDay", fromDay: day.n, index, toDay, slot }, `Movido para o Dia ${toDay}.`),
-                    onRemove: (index) => void patchTrip({ kind: "removeItem", day: day.n, index }, "Atividade removida."),
+                    onMove: (index, toIndex) => void patchTrip({ kind: "moveItem", day: day.n, index, toIndex }, tx.reordered),
+                    onEdit: (index, patch) => void patchTrip({ kind: "updateItem", day: day.n, index, patch }, tx.itemSaved),
+                    onMoveDay: (index, toDay, slot) => void patchTrip({ kind: "moveToDay", fromDay: day.n, index, toDay, slot }, tx.movedTo(toDay)),
+                    onRemove: (index) => void patchTrip({ kind: "removeItem", day: day.n, index }, tx.itemRemoved),
                     onAddStop: async (stop) => {
                       clearTimeout(hoverTimerRef.current);
                       setHoveredPoolPlace(null);
                       setActiveId(undefined);
-                      const ok = await patchTrip({ kind: "addItem", day: day.n, ...stop }, "Parada adicionada ao dia.");
+                      const ok = await patchTrip({ kind: "addItem", day: day.n, ...stop }, tx.stopAdded);
                       if (ok) setAddingStop(false);
                     },
-                    onSwapDay: (toDay) => void patchTrip({ kind: "swapDays", dayA: day.n, dayB: toDay }, `Dia ${day.n} trocado com o Dia ${toDay}.`),
+                    onSwapDay: (toDay) => void patchTrip({ kind: "swapDays", dayA: day.n, dayB: toDay }, tx.daysSwapped(day.n, toDay)),
                   })}
                 />
               )}
@@ -727,7 +729,7 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
             undoTripRef.current = trip;
             setTrip(next);
             setSwapAt(null);
-            showToast("Trocado. A caminhada do dia foi recalculada.", { canUndo: true, ms: 5500 });
+            showToast(tx.swapped, { canUndo: true, ms: 5500 });
           }}
           onMakeFree={async () => {
             const target = swapAt;
@@ -739,13 +741,13 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
                 index: target.index,
                 patch: { title: "Tempo livre", note: "Período livre no ritmo de vocês.", tip: null, durationMin: null, placeId: null },
               },
-              "Horário deixado livre.",
+              tx.madeFree,
             );
           }}
           onRemove={async () => {
             const target = swapAt;
             setSwapAt(null);
-            await patchTrip({ kind: "removeItem", day: target.day, index: target.index }, "Atividade removida.");
+            await patchTrip({ kind: "removeItem", day: target.day, index: target.index }, tx.itemRemoved);
           }}
         />
       )}
@@ -775,7 +777,7 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
           <span className="truncate">{toast.msg}</span>
           {toast.canUndo && (
             <button type="button" onClick={handleUndo} className="flex-none font-semibold underline underline-offset-4">
-              Desfazer
+              {tx.undo}
             </button>
           )}
         </div>
@@ -827,6 +829,8 @@ function DayTimeline({
   onSwapDay?: (toDay: number) => void;
   printMode?: boolean;
 }) {
+  const locale = useLocale();
+  const tx = useT().trip;
   const currency = currencyOf(trip.profile);
   const head = dayHeader(trip, day);
   const insights = printMode ? [] : analyzeDay(trip, day);
@@ -835,10 +839,10 @@ function DayTimeline({
   const sources = new Set(trip.places.map((p) => p.source).filter(Boolean));
   const placeAttribution =
     sources.has("google") && sources.has("osm")
-      ? "Lugares do Google Maps e OpenStreetMap"
+      ? tx.placesGoogleOsm
       : sources.has("google")
-        ? "Lugares do Google Maps"
-        : "Lugares do OpenStreetMap";
+        ? tx.placesGoogle
+        : tx.placesOsm;
   const placedCount = day.items.filter((it) => it.placeId && it.role !== "meal").length;
   const usedAnywhere = useMemo(
     () => new Set(trip.days.flatMap((d) => d.items.map((it) => it.placeId)).filter((id): id is string => !!id)),
@@ -857,13 +861,13 @@ function DayTimeline({
   );
   const [poolOpen, setPoolOpen] = useState(day.type !== "travel" && placedCount === 0);
   const [showAllPool, setShowAllPool] = useState(false);
-  const basePoolName = head.base ?? trip.profile.destination?.name ?? "este destino";
+  const basePoolName = head.base ?? trip.profile.destination?.name ?? tx.thisDestination;
   const visiblePool = showAllPool ? baseAttractionsPool : baseAttractionsPool.slice(0, 8);
   let n = 0;
   return (
     <div className="max-w-[720px]">
       <h2 className="font-serif text-[26px] leading-tight sm:text-[34px]">
-        <span className="tabular-nums text-muted">Dia {day.n}</span> {day.title}
+        <span className="tabular-nums text-muted">{tx.dayN(day.n)}</span> {day.title}
       </h2>
       {(head.badge || head.base) && (
         <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[15px] text-ink-2">
@@ -872,7 +876,7 @@ function DayTimeline({
           )}
           {head.base && (
             <span>
-              Base em {head.base}
+              {tx.baseIn(head.base)}
               {head.stay && <span className="text-muted"> · {head.stay}</span>}
             </span>
           )}
@@ -881,7 +885,7 @@ function DayTimeline({
       {day.summary && <p className="mt-2 max-w-[60ch] text-pretty text-ink-2">{day.summary}</p>}
       <p className="mt-2 text-sm tabular-nums text-muted">
         {dayMobilitySummary(day)}
-        {trip.climate ? `. Clima típico: ${Math.round(trip.climate.avgHighC)} °C de máxima.` : "."}
+        {trip.climate ? tx.typicalHigh(Math.round(trip.climate.avgHighC)) : "."}
       </p>
 
       {!printMode && (onOpenRefine || onToggleAddStop) && (
@@ -893,7 +897,7 @@ function DayTimeline({
               onClick={() => onOpenRefine()}
               className="btn-press btn-lift min-h-10 rounded-full bg-accent px-4 text-sm font-semibold text-bg disabled:opacity-50"
             >
-              Ajustar dia com IA
+              {tx.refineDay}
             </button>
           )}
           {onToggleAddStop && (
@@ -903,12 +907,12 @@ function DayTimeline({
               onClick={onToggleAddStop}
               className="btn-press min-h-10 rounded-full border border-line-strong px-4 text-sm hover:border-ink hover:bg-soft disabled:opacity-50"
             >
-              {addingStop ? "Fechar formulário" : "+ Adicionar parada"}
+              {addingStop ? tx.closeForm : tx.addStop}
             </button>
           )}
           {onSwapDay && sameBaseDays.length > 0 && (
             <select
-              aria-label="Trocar ordem com outro dia"
+              aria-label={tx.swapDayLabel}
               value=""
               disabled={busy}
               onChange={(e) => {
@@ -918,11 +922,11 @@ function DayTimeline({
               className="min-h-10 rounded-full border border-line-strong bg-surface px-3.5 text-sm text-ink-2 disabled:opacity-50"
             >
               <option value="" className="bg-surface text-ink">
-                Trocar dia com…
+                {tx.swapDayWith}
               </option>
               {sameBaseDays.map((d) => (
                 <option key={d.n} value={d.n} className="bg-surface text-ink">
-                  Dia {d.n} ({d.title})
+                  {`${tx.dayN(d.n)} (${d.title})`}
                 </option>
               ))}
             </select>
@@ -931,7 +935,7 @@ function DayTimeline({
       )}
 
       {!printMode && insights.length > 0 && (
-        <div role="region" aria-label="Sugestões para este dia" className="mt-4 flex flex-col gap-2">
+        <div role="region" aria-label={tx.daySuggestions} className="mt-4 flex flex-col gap-2">
           {insights.map((ins) => (
             <div
               key={ins.id}
@@ -972,13 +976,13 @@ function DayTimeline({
           >
             <div>
               <p className="font-semibold text-[15px] text-ink">
-                Mais atrações em {basePoolName}{" "}
+                {tx.moreIn(basePoolName)}{" "}
                 <span className="font-normal tabular-nums text-muted">({baseAttractionsPool.length})</span>
               </p>
-              <p className="text-xs text-ink-2">Toque para ver em 3D no mapa ou adicione com 1 clique.</p>
+              <p className="text-xs text-ink-2">{tx.poolHelp}</p>
             </div>
             <span className="rounded-full border border-line-strong px-3 py-1 text-xs font-medium text-ink-2">
-              {poolOpen ? "Recolher" : "Explorar lista"}
+              {poolOpen ? tx.collapse : tx.explore}
             </span>
           </button>
 
@@ -1009,8 +1013,8 @@ function DayTimeline({
                         <p className="truncate font-semibold text-[14px] text-ink">{p.name}</p>
                         <p className="text-[11px] tabular-nums text-muted">
                           {KIND_LABEL[p.kind]}
-                          {p.rating !== undefined ? ` · ${p.rating.toFixed(1).replace(".", ",")}★` : ""}
-                          {p.reviews ? ` (${p.reviews.toLocaleString("pt-BR")})` : ""}
+                          {p.rating !== undefined ? ` · ${numberFmt(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(p.rating)}★` : ""}
+                          {p.reviews ? ` (${numberFmt(locale).format(p.reviews)})` : ""}
                         </p>
                         {(p.openingHours || p.description) && (
                           <p className="mt-0.5 line-clamp-1 text-[11px] text-ink-2">{p.openingHours ?? p.description}</p>
@@ -1032,7 +1036,7 @@ function DayTimeline({
                       }
                       className="btn-press min-h-10 flex-none rounded-full bg-ink px-3.5 text-xs font-semibold text-bg hover:opacity-90 disabled:opacity-50"
                     >
-                      + Adicionar
+                      {tx.add}
                     </button>
                   </article>
                 ))}
@@ -1043,7 +1047,7 @@ function DayTimeline({
                   onClick={() => setShowAllPool((v) => !v)}
                   className="self-start text-xs font-medium text-ink-2 underline underline-offset-4 hover:text-ink"
                 >
-                  {showAllPool ? "Mostrar menos" : `Ver todas as ${baseAttractionsPool.length} atrações`}
+                  {showAllPool ? tx.showLess : tx.showAllAttractions(baseAttractionsPool.length)}
                 </button>
               )}
             </div>
@@ -1111,12 +1115,14 @@ function DayTimeline({
           );
         })}
       </ol>
-      {!printMode && <p className="mt-4 text-xs text-muted">{placeAttribution}. Confira horários antes de ir.</p>}
+      {!printMode && <p className="mt-4 text-xs text-muted">{placeAttribution}. {tx.checkHours}</p>}
     </div>
   );
 }
 
 function Overview({ trip }: { trip: Trip }) {
+  const locale = useLocale();
+  const tx = useT().trip;
   const p = trip.profile;
   const dest = p.destination;
   const city = dest ? placeParts(dest).slice(0, 2).join(", ") : "";
@@ -1133,7 +1139,7 @@ function Overview({ trip }: { trip: Trip }) {
     seenImg.add(src);
     gallery.push({ src, alt });
   };
-  pushImg(trip.coverImage, dest?.name ?? "Destino");
+  pushImg(trip.coverImage, dest?.name ?? tx.destination);
   for (const b of trip.frame?.bases ?? []) {
     const stay = b.chosenStay != null ? b.areas[b.chosenArea]?.stays[b.chosenStay] : undefined;
     pushImg(stay?.image, stay?.name ?? b.name);
@@ -1165,7 +1171,7 @@ function Overview({ trip }: { trip: Trip }) {
 
       <div className="mt-10 grid gap-x-10 gap-y-10 border-t border-ink pt-8 md:grid-cols-2">
         <section>
-          <h2 className="font-serif text-[26px]">Onde ficar</h2>
+          <h2 className="font-serif text-[26px]">{tx.whereToStay}</h2>
           <ul className="mt-3 flex flex-col gap-4">
             {trip.overview.neighborhoods.map((n) => (
               <li key={n.name}>
@@ -1178,7 +1184,7 @@ function Overview({ trip }: { trip: Trip }) {
                     rel="noopener noreferrer"
                     className="mt-1 inline-block text-sm underline underline-offset-4 print:hidden"
                   >
-                    Ver hospedagens nesse bairro
+                    {tx.seeStays}
                   </a>
                 )}
               </li>
@@ -1187,11 +1193,11 @@ function Overview({ trip }: { trip: Trip }) {
         </section>
 
         <section>
-          <h2 className="font-serif text-[26px]">Como chegar</h2>
+          <h2 className="font-serif text-[26px]">{tx.gettingThere}</h2>
           <p className="mt-3 text-[15px] text-ink-2">
             {p.origin
-              ? `Busca de voos de ${p.origin} para ${dest?.name ?? "o destino"}, com as datas que vocês informaram.`
-              : "Para a busca já vir com a origem preenchida, diga na conversa de onde vocês saem."}
+              ? tx.flightSearch(p.origin, dest?.name ?? tx.theDestination)
+              : tx.flightSearchNoOrigin}
           </p>
           {dest && (
             <a
@@ -1200,32 +1206,31 @@ function Overview({ trip }: { trip: Trip }) {
               rel="noopener noreferrer"
               className="mt-3 inline-flex min-h-11 items-center rounded-full bg-ink px-5 text-sm font-semibold text-bg print:hidden"
             >
-              Buscar voos
+              {tx.searchFlights}
             </a>
           )}
-          <p className="mt-2 text-xs text-muted">Os preços estimados estão no orçamento; confirme no site antes de comprar.</p>
+          <p className="mt-2 text-xs text-muted">{tx.pricesNote}</p>
         </section>
 
         <section>
-          <h2 className="font-serif text-[26px]">Clima</h2>
+          <h2 className="font-serif text-[26px]">{tx.weather}</h2>
           {trip.climate ? (
             <>
               <p className="mt-3 font-serif text-[44px] leading-none tabular-nums">
                 {Math.round(trip.climate.avgHighC)}° <span className="text-muted">/ {Math.round(trip.climate.avgLowC)}°</span>
               </p>
               <p className="mt-2 text-[15px] tabular-nums text-ink-2">
-                Média de {month} em {trip.climate.years[0]}–{trip.climate.years.at(-1)}. Chove em {Math.round(trip.climate.rainyDayShare * 10)} de cada 10 dias,
-                cerca de {trip.climate.avgMonthlyRainMm} mm no mês.
+                {tx.climateLine(month ?? "", `${trip.climate.years[0]}–${trip.climate.years.at(-1)}`, Math.round(trip.climate.rainyDayShare * 10), trip.climate.avgMonthlyRainMm)}
               </p>
-              <p className="mt-1 text-xs text-muted">{trip.climate.source}. É média histórica, não previsão.</p>
+              <p className="mt-1 text-xs text-muted">{trip.climate.source}. {tx.historicalAverage}</p>
             </>
           ) : (
-            <p className="mt-3 text-[15px] text-ink-2">Sem mês definido, o clima ficou de fora. Diga o mês na conversa e monte de novo.</p>
+            <p className="mt-3 text-[15px] text-ink-2">{tx.noClimate}</p>
           )}
         </section>
 
         <section>
-          <h2 className="font-serif text-[26px]">Antes de ir</h2>
+          <h2 className="font-serif text-[26px]">{tx.beforeYouGo}</h2>
           <ul className="mt-3 flex list-disc flex-col gap-1.5 pl-5 text-[15px] text-ink-2 marker:text-muted">
             {trip.overview.checklist.map((c) => (
               <li key={c}>{c}</li>
@@ -1238,66 +1243,65 @@ function Overview({ trip }: { trip: Trip }) {
               rel="noopener noreferrer"
               className="mt-4 inline-block text-sm underline underline-offset-4 print:hidden"
             >
-              Ver eventos em {dest.name}
-              {month ? ` em ${month}` : ""}
+              {tx.events(dest.name, month)}
             </a>
           )}
         </section>
 
         {budget && (
           <section className="md:col-span-2">
-            <h2 className="font-serif text-[26px]">Orçamento estimado</h2>
+            <h2 className="font-serif text-[26px]">{tx.estimatedBudget}</h2>
             <p className="mt-1 text-[15px] text-ink-2">
-              {trip.days.length} {trip.days.length === 1 ? "dia" : "dias"} e {budget.nights} {budget.nights === 1 ? "noite" : "noites"},{" "}
-              {budget.peopleAssumed ? "considerando" : "para"} {budget.people} {budget.people === 1 ? "pessoa" : "pessoas"}.
+              {tx.budgetFor(trip.days.length, budget.nights, budget.people, budget.peopleAssumed)}
             </p>
             <dl className="mt-4 max-w-[560px] border-t border-line">
               {budget.lines.map((l) => (
                 <div key={l.key} className="flex items-baseline justify-between gap-4 border-b border-line py-2.5 text-[15px]">
                   <dt className="text-ink-2">{l.label}</dt>
                   <dd className="text-right tabular-nums">
-                    {formatRange(l.range, budget.currency)}
-                    {l.source && <span className="ml-2 whitespace-nowrap text-[11px] uppercase tracking-wide text-muted">{sourceMark(l.source)}</span>}
+                    {formatRange(l.range, budget.currency, locale)}
+                    {l.source && <span className="ml-2 whitespace-nowrap text-[11px] uppercase tracking-wide text-muted">{sourceMark(l.source, undefined, locale)}</span>}
                   </dd>
                 </div>
               ))}
               <div className="flex items-baseline justify-between gap-4 border-b border-ink py-3">
-                <dt className="font-semibold">Total</dt>
-                <dd className="font-serif text-[26px] leading-none tabular-nums">{formatRange(budget.total, budget.currency)}</dd>
+                <dt className="font-semibold">{tx.total}</dt>
+                <dd className="font-serif text-[26px] leading-none tabular-nums">{formatRange(budget.total, budget.currency, locale)}</dd>
               </div>
               {budget.people > 1 && (
                 <div className="flex items-baseline justify-between gap-4 py-2 text-sm text-muted">
-                  <dt>Por pessoa (estimado)</dt>
+                  <dt>{tx.perPersonEstimated}</dt>
                   <dd className="tabular-nums">
                     ~
                     {formatRange(
                       { low: Math.round(budget.total.low / budget.people), high: Math.round(budget.total.high / budget.people) },
                       budget.currency,
+                      locale,
                     )}
                   </dd>
                 </div>
               )}
             </dl>
             <p className="mt-2 text-xs text-muted">
-              {trip.frame ? "“Google”: preço buscado no Google; “estimativa”: cálculo da agente." : "Valores estimados"} — confira nos links antes de comprar.
+              {trip.frame ? tx.sourcesLegend : tx.estimatedValues} — {tx.checkLinks}
             </p>
           </section>
         )}
 
         {essentials && (
           <section className="border-t border-line pt-8 md:col-span-2">
-            <h2 className="font-serif text-[26px]">Guia prático antes de embarcar</h2>
-            <p className="mt-1 text-[15px] text-ink-2">Tudo o que costuma fazer diferença na prática antes e durante a viagem.</p>
+            <h2 className="font-serif text-[26px]">{tx.guide}</h2>
+            <p className="mt-1 text-[15px] text-ink-2">{tx.guideIntro}</p>
             <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {(
                 [
-                  ["Documentos e visto", essentials.documents],
-                  ["Dinheiro e gorjetas", essentials.money],
-                  ["Tomadas e internet", essentials.connectivity],
-                  ["Transporte e aeroporto", essentials.gettingAround],
-                  ["O que levar na mala", essentials.packing],
-                  ["Segurança e etiqueta", essentials.safetyAndEtiquette],
-                  ["Reservas antecipadas", essentials.bookings],
+                  [tx.essentials.documents, essentials.documents],
+                  [tx.essentials.money, essentials.money],
+                  [tx.essentials.connectivity, essentials.connectivity],
+                  [tx.essentials.gettingAround, essentials.gettingAround],
+                  [tx.essentials.packing, essentials.packing],
+                  [tx.essentials.safetyAndEtiquette, essentials.safetyAndEtiquette],
+                  [tx.essentials.bookings, essentials.bookings],
                 ] as const
               ).map(([title, text]) => (
                 <article key={title} className="rounded-2xl border border-line bg-surface p-4">
@@ -1311,7 +1315,7 @@ function Overview({ trip }: { trip: Trip }) {
       </div>
 
       <p className="mt-12 border-t border-line pt-4 text-xs text-muted">
-        Lugares: OpenStreetMap (ODbL). Clima: Open-Meteo. Mapa: OpenFreeMap. Textos do roteiro escritos pela agente a partir desses dados.
+        {tx.credits}
       </p>
     </div>
   );

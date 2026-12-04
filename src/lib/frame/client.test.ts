@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { exampleFrame } from "./__fixtures__/frame";
-import { activeFrameCard, flightFacts, flightLink, frameMessages, isFraming, latestFrame, latestProfile, sourceMark, type AgentUIMessage } from "./client";
+import { activeFrameCard, flightFacts, flightLink, frameMessages, frameMessagesFor, isFraming, latestFrame, latestProfile, sourceMark, type AgentUIMessage } from "./client";
 import type { TravelerProfile } from "@/lib/profile";
 
 const v1 = exampleFrame();
@@ -168,5 +168,26 @@ describe("sourceMark", () => {
     expect(sourceMark("google")).toBe("Google");
     expect(sourceMark("estimate")).toBe("estimativa");
     expect(sourceMark("osm")).toBe("estimativa");
+  });
+});
+
+describe("em inglês", () => {
+  const base = v1.bases[0];
+  const area = base.areas[0];
+  const google = v1.flights.options[0];
+  it("mensagens dos botões em inglês", () => {
+    const m = frameMessagesFor("en");
+    expect(m.chooseStay(base, area, area.stays[0])).toBe("I'll take Hotel Baixa Sol (Baixa) in Lisboa.");
+    expect(m.chooseArea(base, area)).toBe("I'd rather stay in Baixa, in Lisboa.");
+    expect(m.chooseFlight("cheapest")).toBe("I'd rather take the cheapest flight.");
+    expect(m.approve).toBe("I approve the trip outline.");
+    expect(frameMessagesFor("pt")).toBe(frameMessages);
+  });
+  it("flightFacts e sourceMark em inglês", () => {
+    expect(flightFacts(google, "en")).toEqual({ estimate: false, airlines: "TAP", stops: "nonstop", durationMin: 540 });
+    expect(flightFacts({ ...google, stops: 2, airlines: [] }, "en")).toMatchObject({ stops: "2 stops", airlines: "airline not given" });
+    expect(flightFacts({ ...google, source: "estimate" as const }, "en")).toEqual({ estimate: true, text: "price estimate" });
+    expect(sourceMark("estimate", undefined, "en")).toBe("estimate");
+    expect(sourceMark("google", "2026-10-06T12:00:00Z", "en")).toBe("Google · 10/06");
   });
 });

@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useLocale } from "@/lib/i18n/client";
+import type { Locale } from "@/lib/i18n/locale";
 
 type UsageView = { used: number; limit: number; left: number };
 
@@ -15,8 +17,9 @@ export function parseUsage(json: unknown): UsageView | null {
   return { used, limit, left };
 }
 
-export function usageText(u: UsageView): { text: string; low: boolean } {
-  return { text: `Buscas Google este mês: ${u.used}/${u.limit}`, low: u.left < LOW_LEFT };
+export function usageText(u: UsageView, locale: Locale = "pt"): { text: string; low: boolean } {
+  const label = locale === "en" ? "Google searches this month" : "Buscas Google este mês";
+  return { text: `${label}: ${u.used}/${u.limit}`, low: u.left < LOW_LEFT };
 }
 
 /**
@@ -24,6 +27,7 @@ export function usageText(u: UsageView): { text: string; low: boolean } {
  * resposta termina (`status` volta a `ready`). Sem chave (204) ou com erro, não mostra nada.
  */
 export function UsageFooter({ status }: { status: string }) {
+  const locale = useLocale();
   const [usage, setUsage] = useState<UsageView | null>(null);
   const ready = status === "ready";
 
@@ -43,6 +47,6 @@ export function UsageFooter({ status }: { status: string }) {
   }, [ready]);
 
   if (!usage) return null;
-  const { text, low } = usageText(usage);
+  const { text, low } = usageText(usage, locale);
   return <p className={`mt-2.5 px-5 text-xs tabular-nums ${low ? "text-warn" : "text-muted"}`}>{text}</p>;
 }

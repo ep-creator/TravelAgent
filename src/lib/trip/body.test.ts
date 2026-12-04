@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FRAME_REQUIRED_HINT, NOTHING_TO_BUILD, TripBodySchema } from "./body";
+import { FRAME_REQUIRED, FRAME_REQUIRED_HINT, frameRequired, NOTHING_TO_BUILD, TripBodySchema } from "./body";
 import { exampleFrame } from "@/lib/frame/__fixtures__/frame";
 
 const profile = { inferred: [] };
@@ -38,5 +38,12 @@ describe("textos da tela de montagem", () => {
 
   it("400 de FRAME_REQUIRED: volte à conversa (ou comece uma nova) e aprove o esqueleto", () => {
     expect(FRAME_REQUIRED_HINT).toContain("Volte à conversa (ou comece uma nova) e aprove o esqueleto");
+  });
+});
+
+describe("frameRequired", () => {
+  it("português igual à constante; inglês traduzido", () => {
+    expect(frameRequired("pt")).toBe(FRAME_REQUIRED);
+    expect(frameRequired("en")).toBe("Approve the trip outline first.");
   });
 });
