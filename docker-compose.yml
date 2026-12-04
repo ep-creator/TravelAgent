@@ -1,4 +1,4 @@
-# TravelAgent no servidor de casa (studiaserver), no mesmo padrão do STUDIA. Sempre com os dois arquivos de variáveis
+# TravelAgent no servidor de casa (enzoserver), no mesmo padrão do STUDIA. Sempre com os dois arquivos de variáveis
 # (é o que o scripts/deploy.sh faz):
 #   docker compose --env-file /etc/travelagent/stack.env --env-file .versao up -d
 # Passo a passo, atualização e volta de versão: docs/DEPLOY-HOME-SERVER.md.

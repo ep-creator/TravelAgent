@@ -47,7 +47,7 @@ cp "$DADOS/_backup/travelagent.sqlite" "$STAGING/travelagent/travelagent.sqlite"
 rm -rf "$DADOS/_backup"
 
 # 3. restic (--retry-lock: se o backup do STUDIA ainda estiver no prune, espera em vez de falhar)
-restic backup --retry-lock 30m --tag travelagent --host studiaserver "$STAGING"
+restic backup --retry-lock 30m --tag travelagent --host studiaserver "$STAGING"   # nome antigo do servidor, de propósito: mudar quebraria o forget
 restic forget --retry-lock 30m --prune --tag travelagent --keep-daily 14 --keep-weekly 8 --keep-monthly 6
 if [[ "$RESTIC_REPOSITORY" == /* && -n "${COPIA_GRUPO:-}" ]]; then
   chgrp -R "$COPIA_GRUPO" "$RESTIC_REPOSITORY"

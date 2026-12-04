@@ -1,4 +1,4 @@
-# Deploying TravelAgent on the home server (`studiaserver`)
+# Deploying TravelAgent on the home server (`enzoserver`)
 
 TravelAgent runs on the same Ubuntu box as STUDIA, following the same conventions, fully isolated from it:
 
@@ -26,7 +26,7 @@ container runs as UID `1000` (`node`), the same as `enzo`, so `/srv/travelagent`
 
 ## 2. Server (one time)
 
-Over Tailscale: `ssh enzo@studiaserver`.
+Over Tailscale: `ssh enzo@enzoserver`.
 
 ```bash
 # Folders (need sudo)
@@ -54,8 +54,8 @@ CF_TUNNEL_TOKEN=eyJ...          # token of the travelagent-linux tunnel
 *(Optional)* copy existing trips from the Windows PC (PowerShell):
 
 ```powershell
-ssh enzo@studiaserver "mkdir -p /srv/travelagent/trips"
-scp C:\Antigravity\TravelAgent\.data\trips\*.json enzo@studiaserver:/srv/travelagent/trips/
+ssh enzo@enzoserver "mkdir -p /srv/travelagent/trips"
+scp C:\Antigravity\TravelAgent\.data\trips\*.json enzo@enzoserver:/srv/travelagent/trips/
 ```
 
 First start (builds the image and brings up app + tunnel):
@@ -70,7 +70,7 @@ Invite others from **Convites** (`/admin`).
 ## 3. Updating
 
 ```bash
-ssh enzo@studiaserver /opt/travelagent-app/scripts/deploy.sh
+ssh enzo@enzoserver /opt/travelagent-app/scripts/deploy.sh
 ```
 
 Pulls `main`, builds `travelagent:<git-sha>`, recreates only the app (the tunnel stays up), waits for `/api/health`,
