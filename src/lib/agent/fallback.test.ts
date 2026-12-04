@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { APICallError, RetryError, streamText } from "ai";
+import { APICallError, RetryError, generateText, streamText } from "ai";
 import { MockLanguageModelV4, convertArrayToReadableStream } from "ai/test";
 import { friendlyModelError, isOverloadError, retryAfterSeconds, withFallback } from "./fallback";
 
@@ -50,6 +50,69 @@ describe("withFallback", () => {
     const r = streamText({ model, prompt: "oi", maxRetries: 0, onError: () => {} });
     await expect(r.text).rejects.toThrow();
     expect(second.doStreamCalls).toHaveLength(0);
+  });
+
+  it("troca para o próximo modelo quando o primeiro estoura modelTimeoutMs", async () => {
+    vi.useFakeTimers();
+    try {
+      const slow = new MockLanguageModelV4({
+        modelId: "slow",
+        doGenerate: ({ abortSignal }) =>
+          new Promise((_, reject) => abortSignal?.addEventListener("abort", () => reject(abortSignal.reason), { once: true })),
+      });
+      const fast = new MockLanguageModelV4({
+        modelId: "fast",
+        doGenerate: async () => ({
+          content: [{ type: "text", text: "ok do fast" }],
+          finishReason: { unified: "stop", raw: undefined },
+          usage,
+          warnings: [],
+        }),
+      });
+      const onFallback = vi.fn();
+      const model = withFallback([slow, fast], onFallback, { modelTimeoutMs: 5_000 });
+      const promise = generateText({ model, prompt: "oi", maxRetries: 0 });
+      await vi.advanceTimersByTimeAsync(5_000);
+      const res = await promise;
+      expect(res.text).toBe("ok do fast");
+      expect(onFallback).toHaveBeenCalledWith("slow", "fast", expect.anything());
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("não troca de modelo quando o caller aborta pelo abortSignal externo", async () => {
+    let entered!: () => void;
+    const started = new Promise<void>((resolve) => {
+      entered = resolve;
+    });
+    const slow = new MockLanguageModelV4({
+      modelId: "slow",
+      doGenerate: ({ abortSignal }) =>
+        new Promise((_, reject) => {
+          entered();
+          if (abortSignal?.aborted) return reject(abortSignal.reason);
+          abortSignal?.addEventListener("abort", () => reject(abortSignal.reason), { once: true });
+        }),
+    });
+    const fast = new MockLanguageModelV4({
+      modelId: "fast",
+      doGenerate: async () => ({
+        content: [{ type: "text", text: "não deveria" }],
+        finishReason: { unified: "stop", raw: undefined },
+        usage,
+        warnings: [],
+      }),
+    });
+    const caller = new AbortController();
+    const onFallback = vi.fn();
+    const model = withFallback([slow, fast], onFallback, { modelTimeoutMs: 5_000 });
+    const promise = generateText({ model, prompt: "oi", maxRetries: 0, abortSignal: caller.signal });
+    await started;
+    caller.abort(new DOMException("cancelled", "AbortError"));
+    await expect(promise).rejects.toThrow();
+    expect(onFallback).not.toHaveBeenCalled();
+    expect(fast.doGenerateCalls).toHaveLength(0);
   });
 });
 

@@ -75,6 +75,15 @@ function isBadOutput(e: unknown) {
 }
 
 const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+/** Extrai YYYY-MM-DD válido (aceita sufixo T...); devolve null se formato ou data do calendário forem inválidos. */
+export function parseIsoDate(raw?: string): string | null {
+  if (!raw) return null;
+  const m = raw.trim().match(/^(\d{4}-\d{2}-\d{2})(?:$|T)/);
+  if (!m) return null;
+  const d = m[1];
+  const ms = Date.parse(`${d}T00:00:00Z`);
+  return !Number.isNaN(ms) && iso(ms) === d ? d : null;
+}
 export const addDays = (date: string, n: number) => iso(Date.parse(`${date}T00:00:00Z`) + n * DAY_MS);
 export const brDate = (date: string) => `${date.slice(8, 10)}/${date.slice(5, 7)}`;
 /** "10/11" em português, "11/10" em inglês. */
@@ -154,7 +163,7 @@ export async function runPlanner(o: {
         output: Output.object({ schema: describedIn(FramePlanSchema, locale) }),
         prompt: attempt === 0 ? o.prompt : T.retry(o.prompt, lastError),
         maxRetries: 1,
-        providerOptions: { google: { thinkingConfig: { thinkingLevel: "medium" } } },
+        providerOptions: { google: { thinkingConfig: { thinkingLevel: attempt === 0 ? "medium" : "low" } } },
         abortSignal: o.signal ? AbortSignal.any([timeout.signal, o.signal]) : timeout.signal,
       });
       fixed = fixFramePlan(output as FramePlan, o.fixCtx);

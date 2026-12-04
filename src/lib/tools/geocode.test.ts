@@ -48,6 +48,7 @@ describe("kindFromFeatureCode", () => {
     expect(kindFromFeatureCode("PCLD")).toBe("country");
     expect(kindFromFeatureCode("ADM1")).toBe("region");
     expect(kindFromFeatureCode("ISLS")).toBe("region");
+    expect(kindFromFeatureCode("MTS")).toBe("region");
     expect(kindFromFeatureCode("PPLC")).toBe("city");
     expect(kindFromFeatureCode(undefined)).toBe("city");
   });
@@ -80,5 +81,29 @@ describe("kindFromFeatureCode", () => {
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.candidates[0]).toMatchObject({ name: "Califórnia", kind: "region", countryCode: "US" });
+  });
+
+  it("classifica mountain_range (em addresstype ou type) do Nominatim como region", async () => {
+    const byAddresstype = vi.fn(async (input: string | URL | Request) => {
+      if (String(input).includes("open-meteo.com")) return new Response(JSON.stringify({}));
+      return new Response(
+        JSON.stringify([
+          { place_id: 10, name: "Alpes Suíços", lat: "46.66", lon: "8.74", addresstype: "mountain_range", address: { country: "Suíça", country_code: "ch" } },
+        ]),
+      );
+    }) as unknown as typeof fetch;
+    const r1 = await geocode({ query: "Alpes Suíços" }, byAddresstype);
+    expect(r1.ok && r1.candidates[0].kind).toBe("region");
+
+    const byType = vi.fn(async (input: string | URL | Request) => {
+      if (String(input).includes("open-meteo.com")) return new Response(JSON.stringify({}));
+      return new Response(
+        JSON.stringify([
+          { place_id: 11, name: "Alpes Suíços", lat: "46.66", lon: "8.74", type: "mountain_range", address: { country: "Suíça", country_code: "ch" } },
+        ]),
+      );
+    }) as unknown as typeof fetch;
+    const r2 = await geocode({ query: "Alpes Suíços" }, byType);
+    expect(r2.ok && r2.candidates[0].kind).toBe("region");
   });
 });

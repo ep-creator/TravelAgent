@@ -9,7 +9,7 @@ import { buildBrief } from "@/lib/trip/brief";
 import { currencyOf, orderRange } from "@/lib/trip/budget";
 import { MAX_DAYS, monthFromProfile } from "@/lib/trip/build";
 import { frameBudget } from "./budget";
-import { addDays, baseIds, buildFlights, checkInDates, dateLabel, FRAME_NOTES, framePeople, runPlanner, searchStaysFor, toBase, toLeg } from "./build";
+import { addDays, baseIds, buildFlights, checkInDates, dateLabel, daysBetween, FRAME_NOTES, framePeople, parseIsoDate, runPlanner, searchStaysFor, toBase, toLeg } from "./build";
 import type { Locale } from "@/lib/i18n/locale";
 import { carAllowed, FrameError, maxBases } from "./rules";
 import type { Leg, TripFrame } from "./schema";
@@ -20,13 +20,14 @@ export const FRAME_DEADLINE_MS = 75_000;
 export const FRAME_SEARCH_LIMIT = 20;
 /** Trechos terrestres entre bases que ganham tempo de trajeto do Google. */
 const MAX_TRAVEL_TIMES = 3;
-const DAY_MS = 86_400_000;
 
 /** Dias pedidos (sem o teto): as datas valem mais que `when.days`; sem informação, 3. */
 function requestedDays(profile: TravelerProfile): number {
   const w = profile.when;
-  if (w?.startDate && w?.endDate) {
-    const d = Math.round((Date.parse(w.endDate) - Date.parse(w.startDate)) / DAY_MS) + 1;
+  const s = parseIsoDate(w?.startDate);
+  const e = parseIsoDate(w?.endDate);
+  if (s && e) {
+    const d = daysBetween(s, e);
     if (d >= 1) return d;
   }
   return w?.days ?? 3;
@@ -157,13 +158,14 @@ export async function proposeFrame(opts: {
     carPerDay: orderRange(plan.estimates.carPerDay),
   };
 
-  // 2. datas: as do perfil, ou de exemplo no mês
-  let start = profile.when?.startDate;
+  // 2. datas: as do perfil (validadas), ou de exemplo no mês
+  let start = parseIsoDate(profile.when?.startDate) ?? undefined;
+  const parsedEnd = parseIsoDate(profile.when?.endDate) ?? undefined;
   let end: string;
   const example = !start;
   if (start) {
     const last = addDays(start, days - 1);
-    end = profile.when?.endDate && profile.when.endDate <= last ? profile.when.endDate : last;
+    end = parsedEnd && parsedEnd >= start && parsedEnd <= last ? parsedEnd : last;
   } else {
     const month = monthFromProfile(profile) ?? ((now.getUTCMonth() + 1) % 12) + 1;
     ({ start, end } = exampleDates(month, days, now));

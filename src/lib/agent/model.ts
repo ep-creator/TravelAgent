@@ -1,6 +1,6 @@
 import { google } from "@ai-sdk/google";
 import { defaultAuthStore } from "../auth/db";
-import { withFallback } from "./fallback";
+import { withFallback, type FallbackOptions } from "./fallback";
 import { withUsageTracking } from "./usage-tracker";
 
 /** Monta a cadeia de ids: variável de ambiente (ou padrão) + reservas, sem repetir o principal. */
@@ -17,7 +17,7 @@ export function modelChain(
   return [main, ...rest];
 }
 
-function chained(ids: string[], userId?: string) {
+function chained(ids: string[], userId?: string, fallbackOpts?: FallbackOptions) {
   const models = ids.map((id) => {
     const base = google(id);
     if (!userId) return base;
@@ -27,10 +27,14 @@ function chained(ids: string[], userId?: string) {
       } catch {}
     });
   });
-  return withFallback(models, (from, to, error) =>
-    console.warn(`[agente] ${from} indisponível (${(error as Error)?.message ?? error}); usando ${to}`),
+  return withFallback(
+    models,
+    (from, to, error) => console.warn(`[agente] ${from} indisponível (${(error as Error)?.message ?? error}); usando ${to}`),
+    fallbackOpts,
   );
 }
+
+export const PLANNER_MODEL_TIMEOUT_MS = 35_000;
 
 export const CHAT_DEFAULTS = {
   primary: "gemini-4-neon",
@@ -49,5 +53,7 @@ export function chatModel(userId?: string) {
 
 /** Modelo forte que monta o esqueleto, o roteiro, trocas e refinos: Gemini 4 Carbon, com reservas Neon e Hydrogen. */
 export function plannerModel(userId?: string) {
-  return chained(modelChain(process.env.PLANNER_MODEL, process.env.PLANNER_FALLBACK_MODELS, PLANNER_DEFAULTS), userId);
+  return chained(modelChain(process.env.PLANNER_MODEL, process.env.PLANNER_FALLBACK_MODELS, PLANNER_DEFAULTS), userId, {
+    modelTimeoutMs: PLANNER_MODEL_TIMEOUT_MS,
+  });
 }

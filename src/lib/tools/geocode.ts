@@ -39,7 +39,7 @@ export type GeocodeInput = z.infer<typeof GeocodeInputSchema>;
 export type DestinationKind = "city" | "region" | "country";
 
 const COUNTRY_CODES = new Set(["PCL", "PCLI", "PCLD", "PCLF", "PCLS", "PCLIX"]);
-const REGION_CODES = new Set(["ADM1", "ADM2", "ADMD", "RGN", "ISL", "ISLS"]);
+const REGION_CODES = new Set(["ADM1", "ADM2", "ADMD", "RGN", "ISL", "ISLS", "MTS", "MT", "AREA", "VAL", "PEN", "CST", "PRK", "LKS", "CONT", "ZN"]);
 const NOMINATIM_ENDPOINT = "https://nominatim.openstreetmap.org/search";
 const USER_AGENT = "TravelAgent/0.2 (projeto pessoal; +https://github.com)";
 const SMALL_PLACE_MAX_POP = 50_000;
@@ -49,6 +49,7 @@ const NominatimResult = z.object({
   name: z.string().min(1),
   lat: z.string(),
   lon: z.string(),
+  type: z.string().optional(),
   addresstype: z.string().optional(),
   address: z
     .object({
@@ -60,9 +61,10 @@ const NominatimResult = z.object({
 });
 const NominatimResponse = z.array(NominatimResult);
 
-function kindFromNominatim(addresstype?: string): DestinationKind {
-  if (addresstype === "country") return "country";
-  if (addresstype && /^(state|region|province|county|island|archipelago)$/i.test(addresstype)) return "region";
+function kindFromNominatim(addresstype?: string, type?: string): DestinationKind {
+  if (addresstype === "country" || type === "country") return "country";
+  const regionRe = /^(state|state_district|region|province|county|island|archipelago|mountain_range|natural|valley|peninsula|national_park|protected_area)$/i;
+  if ((addresstype && regionRe.test(addresstype)) || (type && regionRe.test(type))) return "region";
   return "city";
 }
 
@@ -95,7 +97,7 @@ async function searchNominatim(query: string, countryCode: string | undefined, f
           ...(r.address?.country_code ? { countryCode: r.address.country_code.toUpperCase() } : {}),
           latitude,
           longitude,
-          kind: kindFromNominatim(r.addresstype),
+          kind: kindFromNominatim(r.addresstype, r.type),
         };
       })
       .filter((p): p is Place => !!p);

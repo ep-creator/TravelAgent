@@ -82,53 +82,55 @@
   --font-serif: var(--font-instrument-serif);
 }
 
-* {
-  scrollbar-width: thin;
-  scrollbar-color: var(--line-strong) transparent;
-}
+@layer base {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-strong) transparent;
+  }
 
-html,
-body {
-  overflow-x: clip;
-}
+  html,
+  body {
+    overflow-x: clip;
+  }
 
-body {
-  background: var(--bg);
-  color: var(--ink);
+  body {
+    background: var(--bg);
+    color: var(--ink);
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--accent) 24%, transparent);
+    color: var(--ink);
+  }
+
+  input, textarea {
+    caret-color: var(--accent);
+  }
+
+  button, a, input, textarea, summary {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  @media (pointer: fine) {
+    html {
+      overscroll-behavior: none;
+    }
+  }
+
+  h1, h2 {
+    text-wrap: balance;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
 }
 
 .cv-auto {
   content-visibility: auto;
   contain-intrinsic-size: auto 160px;
-}
-
-::selection {
-  background: color-mix(in srgb, var(--accent) 24%, transparent);
-  color: var(--ink);
-}
-
-input, textarea {
-  caret-color: var(--accent);
-}
-
-button, a, input, summary {
-  touch-action: manipulation;
-  -webkit-tap-highlight-color: transparent;
-}
-
-@media (pointer: fine) {
-  html {
-    overscroll-behavior: none;
-  }
-}
-
-h1, h2 {
-  text-wrap: balance;
-}
-
-:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
 }
 
 .btn-press {

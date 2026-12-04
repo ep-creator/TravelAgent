@@ -30,6 +30,15 @@ describe("updateTravelerProfile + geocode", () => {
     const out = (await tools.updateTravelerProfile.execute!({ destination: { name: "X", latitude: 1, longitude: 2 } }, ctx)) as { profile: { destination?: { kind?: string } } };
     expect(out.profile.destination?.kind).toBeUndefined();
   });
+
+  it("mantém o kind 'region' do geocode mesmo se o modelo arredondar coordenadas (0,04°) ou enviar kind 'city'", async () => {
+    const fetchMock = (async () =>
+      new Response(JSON.stringify({ results: [{ id: 1, name: "Alpes Suíços", latitude: 46.661, longitude: 8.744, country: "Suíça", feature_code: "MTS" }] }))) as unknown as typeof fetch;
+    const tools = buildTools(emptyProfile(), fetchMock);
+    await tools.geocode.execute!({ query: "Alpes Suíços" }, ctx);
+    const out = (await tools.updateTravelerProfile.execute!({ destination: { name: "Alpes Suíços", latitude: 46.7, longitude: 8.7, kind: "city" } }, ctx)) as { profile: { destination?: { kind?: string } } };
+    expect(out.profile.destination?.kind).toBe("region");
+  });
 });
 
 describe("updateTravelerProfile: hospedagem e crianças", () => {

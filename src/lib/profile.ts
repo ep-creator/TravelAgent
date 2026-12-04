@@ -174,8 +174,24 @@ export function mergeProfile(prev: TravelerProfile, patch: ProfilePatch): Travel
       }
       next[key] = merged as never;
     } else {
-      // destination é substituído por inteiro (mudar de cidade troca as coordenadas)
-      next[key] = value as never;
+      // destination é substituído por inteiro (mudar de cidade troca as coordenadas),
+      // mas preserva o kind se o mesmo ponto for reenviado sem ele
+      if (key === "destination" && value && typeof value === "object") {
+        const destVal = value as Destination;
+        const prevDest = prev.destination;
+        if (
+          !destVal.kind &&
+          prevDest?.kind &&
+          Math.abs(prevDest.latitude - destVal.latitude) < 0.01 &&
+          Math.abs(prevDest.longitude - destVal.longitude) < 0.01
+        ) {
+          next[key] = { ...destVal, kind: prevDest.kind } as never;
+        } else {
+          next[key] = value as never;
+        }
+      } else {
+        next[key] = value as never;
+      }
     }
 
     const isInferred = inferredKeys.includes(key);

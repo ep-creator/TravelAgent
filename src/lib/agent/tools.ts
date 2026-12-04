@@ -133,7 +133,16 @@ type FrameResult = { ok: true; frame: TripFrame; profile?: TravelerProfile } | {
 
 /** Só o tipo e a mensagem do erro vão ao console do servidor: nada do perfil nem do frame. */
 function logFailure(tool: string, e: unknown) {
-  console.error(`[${tool}]`, e instanceof Error ? `${e.name}: ${e.message}` : "erro desconhecido");
+  if (!(e instanceof Error)) {
+    console.error(`[${tool}]`, "erro desconhecido");
+    return;
+  }
+  const status = (e as { statusCode?: unknown }).statusCode;
+  const cause = e.cause instanceof Error ? `${e.cause.name}: ${e.cause.message}` : undefined;
+  const parts = [`${e.name}: ${e.message}`];
+  if (typeof status === "number") parts.push(`status=${status}`);
+  if (cause) parts.push(`cause=${cause}`);
+  console.error(`[${tool}]`, parts.join(" | "));
 }
 
 const DestinationIdeasSchema = z.object({
@@ -251,9 +260,9 @@ export function buildTools(
       inputSchema: describedIn(ProfilePatchSchema, locale),
       execute: async (patch) => {
         const d = patch.destination;
-        if (d && !d.kind) {
-          const match = seen.find((c) => Math.abs(c.latitude - d.latitude) < 0.01 && Math.abs(c.longitude - d.longitude) < 0.01);
-          if (match) patch = { ...patch, destination: { ...d, kind: match.kind } };
+        if (d) {
+          const match = seen.find((c) => Math.abs(c.latitude - d.latitude) < 0.05 && Math.abs(c.longitude - d.longitude) < 0.05);
+          if (match && (!d.kind || match.kind !== "city")) patch = { ...patch, destination: { ...d, kind: match.kind } };
         }
         const before = frameInputs(profile);
         try {

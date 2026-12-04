@@ -42,6 +42,15 @@ describe("mergeProfile", () => {
     expect(b.origin).toBeUndefined();
   });
 
+  it("preserva destination.kind ao reenviar as mesmas coordenadas sem kind, mas não quando muda de lugar", () => {
+    const alpes = { name: "Alpes Suíços", country: "Suíça", latitude: 46.661, longitude: 8.744, kind: "region" as const };
+    const a = mergeProfile(emptyProfile(), { destination: alpes });
+    const samePlace = mergeProfile(a, { destination: { name: "Alpes Suíços", latitude: 46.66, longitude: 8.74 } });
+    expect(samePlace.destination?.kind).toBe("region");
+    const moved = mergeProfile(a, { destination: { name: "Zurique", latitude: 47.37, longitude: 8.54 } });
+    expect(moved.destination?.kind).toBeUndefined();
+  });
+
   it("rejeita coordenadas inválidas", () => {
     expect(() =>
       mergeProfile(emptyProfile(), { destination: { name: "X", latitude: 200, longitude: 0 } }),

@@ -54,20 +54,37 @@ export function friendlyModelError(error: unknown, locale: Locale = "pt"): strin
   return "A agente teve um problema para responder. Tente de novo.";
 }
 
-export function withFallback(models: LanguageModelV4[], onFallback?: (from: string, to: string, error: unknown) => void): LanguageModelV4 {
+export type FallbackOptions = {
+  /** Tempo máximo por tentativa de modelo (exceto o último da cadeia) antes de passar ao próximo. */
+  modelTimeoutMs?: number;
+};
+
+export function withFallback(
+  models: LanguageModelV4[],
+  onFallback?: (from: string, to: string, error: unknown) => void,
+  opts?: FallbackOptions,
+): LanguageModelV4 {
   if (models.length === 0) throw new Error("withFallback: lista de modelos vazia");
   const [first] = models;
 
-  async function attempt<T>(call: (m: LanguageModelV4) => PromiseLike<T>): Promise<T> {
+  async function attempt<T>(call: (m: LanguageModelV4, signal?: AbortSignal) => PromiseLike<T>, outerSignal?: AbortSignal): Promise<T> {
     let lastError: unknown;
+    const timeoutMs = opts?.modelTimeoutMs;
     for (let i = 0; i < models.length; i++) {
+      const next = models[i + 1];
+      const useTimeout = Boolean(next && timeoutMs && timeoutMs > 0);
+      const ctrl = useTimeout ? new AbortController() : undefined;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(new DOMException("Model timeout", "TimeoutError")), timeoutMs) : undefined;
+      const signal = ctrl ? (outerSignal ? AbortSignal.any([outerSignal, ctrl.signal]) : ctrl.signal) : outerSignal;
       try {
-        return await call(models[i]);
+        return await call(models[i], signal);
       } catch (error) {
         lastError = error;
-        const next = models[i + 1];
-        if (!next || !isOverloadError(error)) throw error;
+        if (outerSignal?.aborted) throw error;
+        if (!next || (!ctrl?.signal.aborted && !isOverloadError(error))) throw error;
         onFallback?.(models[i].modelId, next.modelId, error);
+      } finally {
+        clearTimeout(timer);
       }
     }
     throw lastError;
@@ -78,7 +95,9 @@ export function withFallback(models: LanguageModelV4[], onFallback?: (from: stri
     provider: first.provider,
     modelId: models.map((m) => m.modelId).join(" → "),
     supportedUrls: first.supportedUrls,
-    doGenerate: (options: LanguageModelV4CallOptions) => attempt((m) => m.doGenerate(options)),
-    doStream: (options: LanguageModelV4CallOptions) => attempt((m) => m.doStream(options)),
+    doGenerate: (options: LanguageModelV4CallOptions) =>
+      attempt((m, signal) => m.doGenerate(signal ? { ...options, abortSignal: signal } : options), options.abortSignal),
+    doStream: (options: LanguageModelV4CallOptions) =>
+      attempt((m, signal) => m.doStream(signal ? { ...options, abortSignal: signal } : options), options.abortSignal),
   };
 }

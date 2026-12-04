@@ -271,6 +271,23 @@ describe("proposeFrame", () => {
     expect(frame.notes.some((n) => /datas de exemplo/i.test(n))).toBe(false);
   });
 
+  it("datas malformadas caem para datas de exemplo sem quebrar, e ISO com hora ou ano invertido são normalizados", async () => {
+    const malformed: TravelerProfile = { ...profile, when: { startDate: "29/12", endDate: "15/01", month: "dezembro", days: 5 } };
+    const f1 = await run({ profile: malformed });
+    expect(f1.dates.example).toBe(true);
+    expect(nightsSum(f1)).toBe(4);
+
+    const withTime: TravelerProfile = { ...profile, when: { startDate: "2026-12-29T00:00:00Z", endDate: "2027-01-03T12:00:00Z" } };
+    const f2 = await run({ profile: withTime });
+    expect(f2.dates).toEqual({ start: "2026-12-29", end: "2027-01-03", example: false });
+    expect(nightsSum(f2)).toBe(5);
+
+    const invertedYear: TravelerProfile = { ...profile, when: { startDate: "2026-12-29", endDate: "2026-01-15", days: 10 } };
+    const f3 = await run({ profile: invertedYear });
+    expect(f3.dates).toEqual({ start: "2026-12-29", end: "2027-01-07", example: false });
+    expect(nightsSum(f3)).toBe(9);
+  });
+
   it("com startDate e endDate, os dias vêm das datas (não de when.days)", async () => {
     const dated: TravelerProfile = { ...profile, when: { startDate: "2026-12-01", endDate: "2026-12-06", days: 10 } };
     const frame = await run({ profile: dated });
