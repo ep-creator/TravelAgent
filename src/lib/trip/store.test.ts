@@ -98,4 +98,14 @@ describe("createTripStore", () => {
     expect(await store.remove("aaaaaaaaaa")).toBe(false);
     expect(await store.remove("../evil000")).toBe(false);
   });
+
+  it("duplicate usa sufixo ' (copy)' em viagem em inglês e 'Trip' como fallback", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "trips-en-"));
+    const store = createTripStore(dir);
+    await store.save({ ...trip("cccccccccc"), lang: "en" });
+    const copy = await store.duplicate("cccccccccc");
+    expect(copy?.title).toBe("Trip (copy)");
+    const listedEn = await store.list(12, { locale: "en" });
+    expect(listedEn.map((x) => x.destination)).toContain("Trip (copy)");
+  });
 });

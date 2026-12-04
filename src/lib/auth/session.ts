@@ -1,6 +1,9 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { defaultAuthStore, ensureAdminFromEnv, type PublicUser } from "./db";
+import { apiText } from "@/lib/i18n/api";
+import type { Locale } from "@/lib/i18n/locale";
+import { localeFromRequest } from "@/lib/i18n/request";
 
 export const SESSION_COOKIE = "ta_session";
 
@@ -44,24 +47,29 @@ export async function getCurrentUser(req?: Request): Promise<PublicUser | null> 
   return defaultAuthStore().getSessionUser(token);
 }
 
+/** Idioma das mensagens: o informado, senão o do pedido, senão português. */
+const localeOf = (req?: Request, locale?: Locale): Locale => locale ?? (req ? localeFromRequest(req) : "pt");
+
 export async function requireApiUser(
   req?: Request,
+  locale?: Locale,
 ): Promise<{ ok: true; user: PublicUser | null } | { ok: false; response: Response }> {
   if (!isAuthEnabled()) return { ok: true, user: null };
   const user = await getCurrentUser(req);
   if (!user) {
-    return { ok: false, response: Response.json({ error: "Faça login para continuar." }, { status: 401 }) };
+    return { ok: false, response: Response.json({ error: apiText(localeOf(req, locale)).loginRequired }, { status: 401 }) };
   }
   return { ok: true, user };
 }
 
 export async function requireApiAdmin(
   req?: Request,
+  locale?: Locale,
 ): Promise<{ ok: true; user: PublicUser | null } | { ok: false; response: Response }> {
-  const auth = await requireApiUser(req);
+  const auth = await requireApiUser(req, locale);
   if (!auth.ok) return auth;
   if (isAuthEnabled() && auth.user?.role !== "admin") {
-    return { ok: false, response: Response.json({ error: "Acesso restrito ao administrador." }, { status: 403 }) };
+    return { ok: false, response: Response.json({ error: apiText(localeOf(req, locale)).adminOnly }, { status: 403 }) };
   }
   return auth;
 }

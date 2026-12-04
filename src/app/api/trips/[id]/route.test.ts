@@ -73,3 +73,27 @@ describe("/api/trips/[id]", () => {
     expect(missingRes.status).toBe(404);
   });
 });
+
+describe("/api/trips/[id] em inglês", () => {
+  it("404 com a mensagem no idioma do cookie", async () => {
+    const res = await GET(new Request("http://localhost/api/trips/ZzZzZz9999", { headers: { cookie: "ta_lang=en" } }), ctx("ZzZzZz9999"));
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: "Trip not found." });
+  });
+  it("sem cookie continua em português", async () => {
+    const res = await GET(new Request("http://localhost/api/trips/ZzZzZz9999"), ctx("ZzZzZz9999"));
+    expect(await res.json()).toEqual({ error: "Viagem não encontrada." });
+  });
+  it("erro de edição traduzido", async () => {
+    const res = await PATCH(
+      new Request("http://localhost/api/trips/AbCdEf1234", {
+        method: "PATCH",
+        headers: { "content-type": "application/json", cookie: "ta_lang=en" },
+        body: JSON.stringify({ kind: "removeItem", day: 9, index: 0 }),
+      }),
+      ctx("AbCdEf1234"),
+    );
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "Day 9 isn't in the itinerary." });
+  });
+});

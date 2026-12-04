@@ -4,9 +4,11 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { PublicUser } from "@/lib/auth/db";
+import { useT } from "@/lib/i18n/client";
 
 export function AccountMenu() {
   const router = useRouter();
+  const t = useT();
   const [user, setUser] = useState<PublicUser | null>(null);
   const [authEnabled, setAuthEnabled] = useState(false);
 
@@ -41,16 +43,16 @@ export function AccountMenu() {
           href="/admin"
           className="btn-press inline-flex min-h-9 items-center rounded-full border border-line-strong px-3 text-xs font-medium text-ink-2 hover:bg-soft hover:text-ink"
         >
-          Convites
+          {t.account.invites}
         </Link>
       )}
       <button
         type="button"
         onClick={() => void logout()}
-        title={`Conectado como ${user.email}`}
+        title={t.account.signedInAs(user.email)}
         className="btn-press min-h-9 rounded-full border border-line-strong px-3 text-xs text-ink-2 hover:bg-soft hover:text-ink"
       >
-        Sair
+        {t.account.signOut}
       </button>
     </div>
   );

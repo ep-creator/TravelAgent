@@ -1,3 +1,5 @@
+import { apiText } from "@/lib/i18n/api";
+import type { Locale } from "@/lib/i18n/locale";
 /**
  * Limite simples por chave (janela fixa, em memória). Protege a cota do Gemini e os serviços
  * gratuitos (Overpass, Open-Meteo) de uso acidental em excesso. Num servidor com várias
@@ -36,9 +38,9 @@ export function clientKey(req: Request, userId?: string) {
   );
 }
 
-export function tooManyRequests(retryAfterS: number) {
+export function tooManyRequests(retryAfterS: number, locale: Locale = "pt") {
   return Response.json(
-    { error: `Muitas solicitações seguidas. Tente de novo em ${retryAfterS} s.` },
+    { error: apiText(locale).tooMany(retryAfterS) },
     { status: 429, headers: { "retry-after": String(retryAfterS) } },
   );
 }

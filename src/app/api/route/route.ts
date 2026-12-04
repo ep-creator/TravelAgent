@@ -1,4 +1,5 @@
 import { fetchRoadRoute, type LngLat } from "@/lib/map/routing";
+import { msg } from "@/lib/i18n/api";
 
 const MAX_WAYPOINTS = 15;
 
@@ -23,7 +24,7 @@ export async function GET(req: Request) {
   const coordsParam = new URL(req.url).searchParams.get("coords");
   const waypoints = parseCoords(coordsParam);
   if (!waypoints) {
-    return Response.json({ error: "Parâmetro coords inválido (use 2 a 15 pares lng,lat separados por ;)." }, { status: 400 });
+    return Response.json({ error: msg(req).badCoords }, { status: 400 });
   }
   const coordinates = await fetchRoadRoute(waypoints);
   return Response.json(

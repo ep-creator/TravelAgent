@@ -12,6 +12,7 @@ import { emptyProfile, mergeProfile } from "@/lib/profile";
 import { haversineM, resetServerHealth } from "@/lib/tools/places";
 import { buildTrip, groupAnchors, monthFromProfile, TripInputError } from "./build";
 import { TripSchema, type ProgressEvent, type Trip } from "./schema";
+import { BREAKFAST_TITLES, isBreakfastTitle } from "./meals";
 
 const usage = {
   inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 },
@@ -891,5 +892,46 @@ describe("buildTrip", () => {
       const nonMealPlaced = trip.days[d - 1].items.filter((it) => it.placeId && it.role !== "meal");
       expect(nonMealPlaced.length).toBeGreaterThanOrEqual(2);
     }
+  });
+});
+
+describe("buildTrip em inglês", () => {
+  const enFrame = () => approved({ ...exampleFrame(), lang: "en" });
+  const promptOf = (m: MockLanguageModelV4) => JSON.stringify(m.doGenerateCalls[0].prompt);
+
+  it("esqueleto em inglês: grava lang, o prompt e as refeições em inglês", async () => {
+    const m = model();
+    const trip = await run({ frame: enFrame(), model: m });
+    expect(trip.lang).toBe("en");
+    const prompt = promptOf(m);
+    expect(prompt).toContain("Build the itinerary");
+    expect(prompt).toContain("Texts in English");
+    for (const pt of ["Monte o roteiro", "Dossiê do viajante", "Regras de curadoria", "Textos em português"]) expect(prompt).not.toContain(pt);
+    expect(trip.days[1].items[0]).toMatchObject({ title: BREAKFAST_TITLES.en, role: "meal", placeId: null });
+    const mealNotes = trip.days.flatMap((d) => d.items.filter((it) => it.role === "meal").map((it) => `${it.title} ${it.note}`)).join(" ");
+    expect(mealNotes).not.toMatch(/Incluso|por conta de vocês|min a pé|Livre perto/);
+  });
+
+  it("esqueleto sem lang (português, ou cliente antigo): nada muda", async () => {
+    const m = model();
+    const trip = await run({ model: m });
+    expect("lang" in trip).toBe(false);
+    expect(promptOf(m)).toContain("Monte o roteiro");
+    expect(trip.days[1].items[0]).toMatchObject({ title: "Café da manhã no hotel" });
+  });
+
+  it("isBreakfastTitle reconhece os dois idiomas", () => {
+    expect(isBreakfastTitle("Café da manhã no hotel")).toBe(true);
+    expect(isBreakfastTitle(BREAKFAST_TITLES.en)).toBe(true);
+    expect(isBreakfastTitle("Almoço")).toBe(false);
+  });
+});
+
+describe("descrições do PlanSchema", () => {
+  it("todas têm tradução para o inglês", async () => {
+    const { asSchema } = await import("ai");
+    const { untranslated } = await import("@/lib/i18n/schema");
+    const { PlanSchema } = await import("./schema");
+    expect(await untranslated(asSchema(PlanSchema))).toEqual([]);
   });
 });

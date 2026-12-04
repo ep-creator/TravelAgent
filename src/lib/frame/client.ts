@@ -5,6 +5,7 @@ import type { Source } from "@/lib/sources/serpapi";
 import type { Base, StayArea, TripFrame } from "./schema";
 import type { FlightOption } from "@/lib/sources/flights";
 import type { Stay } from "@/lib/sources/stays";
+import type { Locale } from "@/lib/i18n/locale";
 
 export type AgentUIMessage = UIMessage<never, UIDataTypes, InferUITools<AgentTools>>;
 
@@ -89,20 +90,37 @@ export const frameMessages = {
   fewerMoves: "Quero menos trocas de hotel.",
 } as const;
 
+const frameMessagesEn = {
+  chooseStay: (base: Base, area: StayArea, stay: Stay) => `I'll take ${stay.name} (${area.name}) in ${base.name}.`,
+  chooseArea: (base: Base, area: StayArea) => `I'd rather stay in ${area.name}, in ${base.name}.`,
+  chooseFlight: (label: "cheapest" | "best") => `I'd rather take the ${label === "cheapest" ? "cheapest" : "best"} flight.`,
+  approve: "I approve the trip outline.",
+  cheaper: "I want to spend less.",
+  fewerMoves: "I want fewer hotel changes.",
+};
+
+/** Os textos dos botões no idioma da conversa. */
+export function frameMessagesFor(locale: Locale): { [K in keyof typeof frameMessages]: (typeof frameMessagesEn)[K] } {
+  return locale === "en" ? frameMessagesEn : frameMessages;
+}
+
 export type FlightFacts =
   | { estimate: false; airlines: string; stops: string; durationMin: number }
-  | { estimate: true; text: "estimativa de preço" };
+  | { estimate: true; text: string };
 
 /**
  * O que o cartão, a Logística e o resumo dizem de uma opção de voo. Do Google: companhia, escalas ("direto",
  * "1 escala", "2 escalas") e duração. Estimado: só "estimativa de preço" (as paradas e a duração seriam inventadas).
  */
-export function flightFacts(o: FlightOption): FlightFacts {
-  if (o.source !== "google") return { estimate: true, text: "estimativa de preço" };
+export function flightFacts(o: FlightOption, locale: Locale = "pt"): FlightFacts {
+  const en = locale === "en";
+  if (o.source !== "google") return { estimate: true, text: en ? "price estimate" : "estimativa de preço" };
   return {
     estimate: false,
-    airlines: o.airlines.join(", ") || "companhia não informada",
-    stops: o.stops === 0 ? "direto" : `${o.stops} ${o.stops === 1 ? "escala" : "escalas"}`,
+    airlines: o.airlines.join(", ") || (en ? "airline not given" : "companhia não informada"),
+    stops: en
+      ? o.stops === 0 ? "nonstop" : `${o.stops} ${o.stops === 1 ? "stop" : "stops"}`
+      : o.stops === 0 ? "direto" : `${o.stops} ${o.stops === 1 ? "escala" : "escalas"}`,
     durationMin: o.durationMin,
   };
 }
@@ -113,11 +131,11 @@ export function flightLink(option: FlightOption, flights: TripFrame["flights"]):
 }
 
 /** A marca de origem de um número: "Google · 06/10", "Google" (sem data) ou "estimativa". */
-export function sourceMark(source: Source, fetchedAt?: string): string {
-  if (source !== "google") return "estimativa";
+export function sourceMark(source: Source, fetchedAt?: string, locale: Locale = "pt"): string {
+  if (source !== "google") return locale === "en" ? "estimate" : "estimativa";
   const at = fetchedAt ? new Date(fetchedAt) : null;
   if (!at || Number.isNaN(at.getTime())) return "Google";
   const dd = String(at.getUTCDate()).padStart(2, "0");
   const mm = String(at.getUTCMonth() + 1).padStart(2, "0");
-  return `Google · ${dd}/${mm}`;
+  return locale === "en" ? `Google · ${mm}/${dd}` : `Google · ${dd}/${mm}`;
 }

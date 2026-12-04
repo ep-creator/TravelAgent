@@ -2,9 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useT } from "@/lib/i18n/client";
 
 export function LoginForm({ nextPath }: { nextPath: string }) {
   const router = useRouter();
+  const t = useT();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -22,12 +24,12 @@ export function LoginForm({ nextPath }: { nextPath: string }) {
         body: JSON.stringify({ email, password }),
       });
       const body = (await res.json()) as { error?: string };
-      if (!res.ok) throw new Error(body.error ?? "Não consegui entrar.");
+      if (!res.ok) throw new Error(body.error ?? t.auth.loginFailed);
       const safeNext = nextPath.startsWith("/") && !nextPath.startsWith("//") ? nextPath : "/";
       router.push(safeNext);
       router.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Não consegui entrar.");
+      setError(err instanceof Error ? err.message : t.auth.loginFailed);
       setBusy(false);
     }
   };
@@ -36,7 +38,7 @@ export function LoginForm({ nextPath }: { nextPath: string }) {
     <form onSubmit={submit} className="mt-6 flex flex-col gap-4">
       <div>
         <label htmlFor="login-email" className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.12em] text-muted">
-          E-mail
+          {t.auth.email}
         </label>
         <input
           id="login-email"
@@ -46,13 +48,13 @@ export function LoginForm({ nextPath }: { nextPath: string }) {
           autoComplete="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          placeholder="voce@exemplo.com"
+          placeholder={t.auth.emailPlaceholder}
           className="w-full rounded-xl border border-line-strong bg-bg px-3.5 py-2.5 text-base text-ink outline-none placeholder:text-muted focus:border-ink focus:ring-2 focus:ring-accent/30 sm:text-sm"
         />
       </div>
       <div>
         <label htmlFor="login-password" className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.12em] text-muted">
-          Senha
+          {t.auth.password}
         </label>
         <input
           id="login-password"
@@ -75,7 +77,7 @@ export function LoginForm({ nextPath }: { nextPath: string }) {
         disabled={busy}
         className="btn-press btn-lift mt-2 min-h-11 rounded-full bg-ink px-6 text-sm font-semibold text-bg disabled:opacity-50"
       >
-        {busy ? "Entrando…" : "Entrar"}
+        {busy ? t.auth.signingIn : t.auth.signIn}
       </button>
     </form>
   );

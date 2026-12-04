@@ -3,6 +3,8 @@ import { z } from "zod";
 import { AuthError, defaultAuthStore } from "@/lib/auth/db";
 import { isAuthEnabled, SESSION_COOKIE, sessionCookieOptions, verifySameOrigin } from "@/lib/auth/session";
 import { authLimiter, clientKey, tooManyRequests } from "@/lib/ratelimit";
+import { localizeError, msg } from "@/lib/i18n/api";
+import { localeFromRequest } from "@/lib/i18n/request";
 
 const AcceptSchema = z.object({
   token: z.string().trim().min(10),
@@ -13,22 +15,22 @@ const AcceptSchema = z.object({
 
 export async function GET(req: Request) {
   const token = new URL(req.url).searchParams.get("token")?.trim() ?? "";
-  if (!token) return Response.json({ error: "Token ausente." }, { status: 400 });
+  if (!token) return Response.json({ error: msg(req).tokenMissing }, { status: 400 });
   const invite = defaultAuthStore().getInviteByToken(token);
-  if (!invite) return Response.json({ error: "Convite inválido ou revogado." }, { status: 404 });
-  if (!invite.valid) return Response.json({ error: invite.reason ?? "Convite indisponível." }, { status: 410 });
+  if (!invite) return Response.json({ error: msg(req).inviteInvalid }, { status: 404 });
+  if (!invite.valid) return Response.json({ error: localizeError(invite.reason ?? msg(req).inviteUnavailable, localeFromRequest(req)) }, { status: 410 });
   return Response.json({ valid: true, email: invite.email, expiresAt: invite.expiresAt });
 }
 
 export async function POST(req: Request) {
-  if (!isAuthEnabled()) return Response.json({ error: "Autenticação desativada." }, { status: 400 });
-  if (!verifySameOrigin(req)) return Response.json({ error: "Origem inválida." }, { status: 403 });
+  if (!isAuthEnabled()) return Response.json({ error: msg(req).authDisabled }, { status: 400 });
+  if (!verifySameOrigin(req)) return Response.json({ error: msg(req).badOrigin }, { status: 403 });
   const limit = authLimiter.check(clientKey(req));
-  if (!limit.ok) return tooManyRequests(limit.retryAfterS);
+  if (!limit.ok) return tooManyRequests(limit.retryAfterS, localeFromRequest(req));
 
   const parsed = AcceptSchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) {
-    return Response.json({ error: "Preencha nome, e-mail válido e senha com pelo menos 10 caracteres." }, { status: 400 });
+    return Response.json({ error: msg(req).fillAccount }, { status: 400 });
   }
 
   const store = defaultAuthStore();
@@ -38,7 +40,7 @@ export async function POST(req: Request) {
     (await cookies()).set(SESSION_COOKIE, session.token, sessionCookieOptions(session.expiresAt));
     return Response.json({ user }, { status: 201 });
   } catch (e) {
-    if (e instanceof AuthError) return Response.json({ error: e.message }, { status: e.status });
+    if (e instanceof AuthError) return Response.json({ error: localizeError(e.message, localeFromRequest(req)) }, { status: e.status });
     throw e;
   }
 }

@@ -150,4 +150,25 @@ describe("searchTripPlaces", () => {
     });
     expect(results.map((p) => p.id)).toEqual(["p-cat"]);
   });
+
+  it("viagem em inglês repassa locale=en para a busca ao vivo", async () => {
+    const urls: string[] = [];
+    const f = vi.fn(async (input: string | URL | Request) => {
+      urls.push(String(input));
+      return new Response(JSON.stringify({ local_results: [] }), { status: 200 });
+    }) as unknown as typeof fetch;
+
+    await searchTripPlaces({
+      trip: { ...trip, lang: "en" },
+      query: "bookstore",
+      day: 1,
+      kind: "attraction",
+      fetchImpl: f,
+      cacheDir: join(dir, "cache"),
+      usageFile: join(dir, "usage.json"),
+    });
+    const serpCall = urls.find((u) => u.includes("serpapi.com"));
+    expect(serpCall).toBeDefined();
+    expect(new URL(serpCall!).searchParams.get("hl")).toBe("en");
+  });
 });

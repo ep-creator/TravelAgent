@@ -1,6 +1,7 @@
 import type { TravelerProfile } from "@/lib/profile";
 import { haversineM, type Place, type PlaceKind } from "@/lib/tools/places";
 import type { Day, Item } from "./schema";
+import type { Locale } from "@/lib/i18n/locale";
 
 /** Tipos de lugar que são refeição (não contam como atração; a troca de refeição só oferece estes). */
 export const MEAL_KINDS: readonly PlaceKind[] = ["food", "cafe", "market"];
@@ -11,6 +12,38 @@ export const MEAL_RADIUS_M = 800;
 /** Refeições com lugar por dia (o café no hotel não tem lugar). */
 const MAX_PLACED_MEALS = 2;
 export const BREAKFAST_TITLE = "Café da manhã no hotel";
+/** O título do café no hotel em cada idioma (a viagem guarda o do idioma em que foi escrita). */
+export const BREAKFAST_TITLES: Record<Locale, string> = { pt: BREAKFAST_TITLE, en: "Breakfast at the hotel" };
+/** O item é o café no hotel, em qualquer idioma? */
+export const isBreakfastTitle = (title: string) => Object.values(BREAKFAST_TITLES).includes(title);
+
+/** O que as refeições dizem, por idioma (o português é o de sempre). */
+const MEAL_TEXT = {
+  pt: {
+    like: (l: string) => `combina com seu interesse em ${l}`,
+    veg: "compatível com preferência vegetariana",
+    rating: (r: number, n?: number) => `nota ${r.toFixed(1).replace(".", ",")}${n ? ` (${n} avaliações)` : ""}`,
+    walk: (label: string, min: number, anchor: string) => `${label} a ${min} min a pé de ${anchor}`,
+    freeTitle: (anchor: string) => `Livre perto de ${anchor}`,
+    freeNote: (label: string, anchor: string) => `${label} por conta de vocês, perto de ${anchor}.`,
+    lunch: "Almoço",
+    dinner: "Jantar",
+    lodging: "hospedagem",
+    breakfastNote: "Incluso na hospedagem.",
+  },
+  en: {
+    like: (l: string) => `matches your interest in ${l}`,
+    veg: "suits a vegetarian preference",
+    rating: (r: number, n?: number) => `rated ${r.toFixed(1)}${n ? ` (${n} reviews)` : ""}`,
+    walk: (label: string, min: number, anchor: string) => `${label} a ${min}-minute walk from ${anchor}`,
+    freeTitle: (anchor: string) => `Free near ${anchor}`,
+    freeNote: (label: string, anchor: string) => `${label} on your own, near ${anchor}.`,
+    lunch: "Lunch",
+    dinner: "Dinner",
+    lodging: "the hotel",
+    breakfastNote: "Included with the stay.",
+  },
+} satisfies Record<Locale, unknown>;
 const LIKE_BOOST = 1.5;
 
 const norm = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
@@ -81,7 +114,9 @@ function mealDescription(
   anchor: Place,
   best: Place,
   prefs?: TravelerProfile["food"],
+  locale: Locale = "pt",
 ): string {
+  const T = MEAL_TEXT[locale];
   const walkMin = Math.max(1, Math.round(haversineM(anchor, best) / WALK_M_PER_MIN));
   const hay = norm(`${best.name} ${best.cuisine ?? ""}`);
   const matchedLike = prefs?.likes?.find((l) => {
@@ -91,16 +126,16 @@ function mealDescription(
   const isVeg = prefs?.restrictions?.some((r) => VEG_RESTRICT_RE.test(norm(r))) ?? false;
   const vegMatch = isVeg && !MEAT_HEAVY_RE.test(hay);
   const whyPart = matchedLike
-    ? `combina com seu interesse em ${matchedLike}`
+    ? T.like(matchedLike)
     : vegMatch
-      ? "compatível com preferência vegetariana"
+      ? T.veg
       : "";
   const ratingText =
     best.rating !== undefined
-      ? `nota ${best.rating.toFixed(1).replace(".", ",")}${best.reviews ? ` (${best.reviews} avaliações)` : ""}`
+      ? T.rating(best.rating, best.reviews)
       : "";
   const details = [whyPart, best.cuisine, ratingText, best.priceLevel].filter(Boolean).join(" · ");
-  return `${label} a ${walkMin} min a pé de ${anchorTitle}${details ? ` — ${details}` : ""}.`;
+  return `${T.walk(label, walkMin, anchorTitle)}${details ? ` — ${details}` : ""}.`;
 }
 
 /**
@@ -117,8 +152,10 @@ export function assignMeals(
   places: Place[],
   food: Place[],
   usedIds: Set<string>,
-  ctx: { breakfastIncluded: boolean; food?: TravelerProfile["food"]; stayPlace?: Place },
+  ctx: { breakfastIncluded: boolean; food?: TravelerProfile["food"]; stayPlace?: Place; locale?: Locale },
 ): Day {
+  const locale = ctx.locale ?? "pt";
+  const T = MEAL_TEXT[locale];
   const byId = new Map(places.map((p) => [p.id, p]));
   const anchors = day.items.filter((it) => it.role === "anchor" && it.placeId && byId.has(it.placeId));
   let placed = day.items.filter((it) => it.role === "meal" && it.placeId).length;
@@ -129,26 +166,26 @@ export function assignMeals(
     if (best) {
       usedIds.add(best.id);
       placed++;
-      return { item: meal(slot, best.name, mealDescription(label, anchor.title, at, best, ctx.food), best.id), anchor };
+      return { item: meal(slot, best.name, mealDescription(label, anchor.title, at, best, ctx.food, locale), best.id), anchor };
     }
-    return { item: meal(slot, `Livre perto de ${anchor.title}`, `${label} por conta de vocês, perto de ${anchor.title}.`, null), anchor };
+    return { item: meal(slot, T.freeTitle(anchor.title), T.freeNote(label, anchor.title), null), anchor };
   };
 
   const lunchAnchor = anchors.find((it) => it.slot === "morning") ?? anchors[0];
-  const lunch = lunchAnchor ? near(lunchAnchor, "lunch", "Almoço") : null;
-  let dinner: { item: Item; anchor?: Item } | null = anchors.length ? near(anchors[anchors.length - 1], "evening", "Jantar") : null;
+  const lunch = lunchAnchor ? near(lunchAnchor, "lunch", T.lunch) : null;
+  let dinner: { item: Item; anchor?: Item } | null = anchors.length ? near(anchors[anchors.length - 1], "evening", T.dinner) : null;
 
   // Em dia de deslocamento sem âncora, encaixa jantar real se houver restaurante perto da parada ou do hotel
   if (!dinner && day.type === "travel" && placed < MAX_PLACED_MEALS) {
     const stop = day.items.find((it) => it.role !== "meal" && it.placeId && byId.has(it.placeId));
     const refPlace = stop ? byId.get(stop.placeId!)! : ctx.stayPlace;
-    const refLabel = stop ? stop.title : "hospedagem";
+    const refLabel = stop ? stop.title : T.lodging;
     if (refPlace) {
       const best = rankNear(refPlace, food, usedIds, { slot: "evening", prefs: ctx.food })[0];
       if (best) {
         usedIds.add(best.id);
         placed++;
-        dinner = { item: meal("evening", best.name, mealDescription("Jantar", refLabel, refPlace, best, ctx.food), best.id) };
+        dinner = { item: meal("evening", best.name, mealDescription(T.dinner, refLabel, refPlace, best, ctx.food, locale), best.id) };
       }
     }
   }
@@ -156,7 +193,7 @@ export function assignMeals(
   // ordem do dia: café, manhã, almoço, tarde e fim de tarde, jantar, noite
   const before = (it: Item) => it.slot === "morning" || it.slot === "lunch";
   const items: Item[] = [
-    ...(ctx.breakfastIncluded ? [meal("morning", BREAKFAST_TITLE, "Incluso na hospedagem.", null)] : []),
+    ...(ctx.breakfastIncluded ? [meal("morning", BREAKFAST_TITLES[locale], T.breakfastNote, null)] : []),
     ...day.items.filter(before),
     ...(lunch ? [lunch.item] : []),
     ...day.items.filter((it) => !before(it) && it.slot !== "evening"),

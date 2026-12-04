@@ -22,14 +22,15 @@ import { ProfileCard } from "./ProfileCard";
 import { placeParts } from "@/lib/profile-rows";
 import { RouteDots } from "./RouteDots";
 import { SiteHeader } from "./SiteHeader";
+import { useLocale, useT } from "@/lib/i18n/client";
 
 /** Erros do servidor chegam como texto ou como JSON {"error": "..."}; mostra só a frase. */
-function friendlyError(message: string): string {
+function friendlyError(message: string, fallback: string): string {
   try {
     const parsed = JSON.parse(message) as { error?: unknown };
     if (typeof parsed.error === "string") return parsed.error;
   } catch {}
-  return message || "Não consegui responder agora.";
+  return message || fallback;
 }
 
 /** Os lugares da busca mais recente, para virar pinos no mapa. */
@@ -53,6 +54,8 @@ const noPeek = () => {};
 
 export function Concierge({ initialQuery }: { initialQuery: string }) {
   const router = useRouter();
+  const locale = useLocale();
+  const tx = useT().chat;
   const transport = useMemo(() => new DefaultChatTransport<AgentUIMessage>({ api: "/api/chat" }), []);
   const { messages, setMessages, sendMessage, status, error, regenerate, stop } = useChat<AgentUIMessage>({ transport });
 
@@ -158,7 +161,7 @@ export function Concierge({ initialQuery }: { initialQuery: string }) {
     el.scrollTo({ top: el.scrollHeight, behavior: reduce ? "auto" : "smooth" });
   }, [messages, status]);
 
-  const ready = readiness(profile);
+  const ready = readiness(profile, locale);
   const totalReq = REQUIRED_FOR_ITINERARY.length;
   const doneReq = totalReq - missingForItinerary(profile).length;
   const buildTrip = () => {
@@ -169,7 +172,7 @@ export function Concierge({ initialQuery }: { initialQuery: string }) {
     router.push("/trip/new");
   };
   const canBuild = ready.ready && frame?.status === "approved";
-  const readyText = !ready.ready || !frame ? ready.text : canBuild ? "Esqueleto aprovado. Já dá para montar o roteiro." : "Esqueleto em rascunho: aprove para montar o roteiro.";
+  const readyText = !ready.ready || !frame ? ready.text : canBuild ? tx.frameApproved : tx.frameDraft;
   const framing = isFraming(messages);
   const waitingFirst = !!initialQuery && messages.length === 0 && !error;
 
@@ -185,7 +188,7 @@ export function Concierge({ initialQuery }: { initialQuery: string }) {
                 confirmReset ? "border-warn text-warn" : "border-line-strong text-ink-2 hover:border-ink hover:text-ink"
               }`}
             >
-              {confirmReset ? "Confirmar?" : "Nova conversa"}
+              {confirmReset ? tx.confirmReset : tx.newChat}
             </button>
           )}
         </SiteHeader>
@@ -202,7 +205,7 @@ export function Concierge({ initialQuery }: { initialQuery: string }) {
         <section id="main-content" className="pointer-events-auto flex min-h-0 w-full min-w-0 flex-col bg-bg lg:w-[600px] lg:flex-none lg:border-r lg:border-line">
           <div className="px-4 pb-3 pt-5 sm:px-8 sm:pb-4 sm:pt-7">
             <h1 className="font-serif text-[32px] leading-[0.95] tracking-tight sm:text-[44px]">
-              {profile.destination ? profile.destination.name : profile.destinationIdea ? "Procurando o lugar certo" : "Nova viagem"}
+              {profile.destination ? profile.destination.name : profile.destinationIdea ? tx.findingPlace : tx.newTrip}
             </h1>
             {profile.destination && placeParts(profile.destination).length > 1 && (
               <p className="mt-1.5 text-sm text-muted">{placeParts(profile.destination).slice(1).join(", ")}</p>
@@ -210,7 +213,7 @@ export function Concierge({ initialQuery }: { initialQuery: string }) {
             {/* no celular o caderno e o mapa ficam sob demanda, em vez de disputar espaço na tela */}
             <div className="mt-3 flex flex-wrap items-start justify-between gap-2 lg:hidden">
               <details className="min-w-0 flex-1">
-                <summary className="min-h-11 cursor-pointer py-2 text-sm text-ink-2">Ver o caderno da viagem</summary>
+                <summary className="min-h-11 cursor-pointer py-2 text-sm text-ink-2">{tx.showNotebook}</summary>
                 <div className="mt-2">
                   <ProfileCard profile={profile} frame={frame} />
                 </div>
@@ -220,7 +223,7 @@ export function Concierge({ initialQuery }: { initialQuery: string }) {
                 onClick={() => setMobileMapOpen((v) => !v)}
                 className="btn-press mt-1 min-h-10 shrink-0 rounded-full border border-line-strong px-3.5 text-xs font-medium text-ink hover:bg-soft"
               >
-                {mobileMapOpen ? "Ocultar mapa" : "Ver mapa"}
+                {mobileMapOpen ? tx.hideMap : tx.showMap}
               </button>
             </div>
           </div>
@@ -228,7 +231,7 @@ export function Concierge({ initialQuery }: { initialQuery: string }) {
           <div ref={scrollRef} onScroll={onChatScroll} className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 py-3 sm:gap-6 sm:px-8 sm:py-4">
             {messages.length === 0 && !busy && !initialQuery && (
               <p className="font-serif text-[18px] leading-[1.45] text-ink-2 sm:text-[21px]">
-                Me conte para onde quer ir, ou o que está com vontade de viver. Pode escrever do seu jeito.
+                {tx.empty}
               </p>
             )}
 
@@ -249,7 +252,7 @@ export function Concierge({ initialQuery }: { initialQuery: string }) {
                         ) : null;
                       }
                       if (NOTE_TOOLS.has(p.type) && "state" in p && p.state === "output-available") {
-                        const note = toolNote(p.type.slice(5), p.output);
+                        const note = toolNote(p.type.slice(5), p.output, locale);
                         if (!note) return null;
                         return (
                           <p key={i} className="note flex items-start gap-2 text-[13px] leading-snug text-muted">
@@ -294,7 +297,7 @@ export function Concierge({ initialQuery }: { initialQuery: string }) {
 
             {/* com esqueleto o mapa mostra as bases, não estes lugares */}
             {places.length > 0 && !busy && !frame && (
-              <ol className="flex flex-col gap-0.5 border-l border-line pl-4 text-sm" aria-label="Lugares marcados no mapa">
+              <ol className="flex flex-col gap-0.5 border-l border-line pl-4 text-sm" aria-label={tx.mapPlaces}>
                 {places.map((p, i) => (
                   <li key={p.id}>
                     <button
@@ -317,12 +320,12 @@ export function Concierge({ initialQuery }: { initialQuery: string }) {
               </ol>
             )}
 
-            {framing && busy ? <RouteDots label="Montando o esqueleto" /> : (status === "submitted" || waitingFirst) && <RouteDots label="A agente está pensando" />}
+            {framing && busy ? <RouteDots label={tx.framing} /> : (status === "submitted" || waitingFirst) && <RouteDots label={tx.thinking} />}
             {error && (
               <div role="alert" className="rounded-2xl border border-line-strong bg-surface p-4 text-sm">
-                <p>{friendlyError(error.message)}</p>
+                <p>{friendlyError(error.message, tx.replyFailed)}</p>
                 <button type="button" onClick={() => regenerate({ body: { profile, frame: frame ?? undefined } })} className="mt-2 font-semibold underline underline-offset-4">
-                  Tentar de novo
+                  {tx.retry}
                 </button>
               </div>
             )}
@@ -336,10 +339,10 @@ export function Concierge({ initialQuery }: { initialQuery: string }) {
                 </p>
                 {canBuild ? (
                   <button type="button" onClick={buildTrip} className="btn-press btn-lift min-h-11 flex-none rounded-full bg-accent px-5 font-semibold text-bg">
-                    Montar roteiro
+                    {tx.build}
                   </button>
                 ) : (
-                  <span className="flex-none text-xs tabular-nums text-muted" aria-label={`${doneReq} de ${totalReq} informações obrigatórias`}>
+                  <span className="flex-none text-xs tabular-nums text-muted" aria-label={tx.requiredCount(doneReq, totalReq)}>
                     {doneReq}/{totalReq}
                   </span>
                 )}
@@ -361,7 +364,7 @@ export function Concierge({ initialQuery }: { initialQuery: string }) {
               className="flex items-center gap-2 rounded-full border border-line-strong bg-surface p-1.5 pl-4 focus-within:border-ink focus-within:ring-2 focus-within:ring-accent/30 sm:pl-5"
             >
               <label htmlFor="msg" className="sr-only">
-                Sua resposta
+                {tx.yourAnswer}
               </label>
               <input
                 id="msg"
@@ -370,16 +373,16 @@ export function Concierge({ initialQuery }: { initialQuery: string }) {
                 onChange={(e) => setInput(e.target.value)}
                 maxLength={2000}
                 autoComplete="off"
-                placeholder="Responda do seu jeito…"
+                placeholder={tx.placeholder}
                 className="min-w-0 flex-1 bg-transparent py-2.5 text-base text-ink outline-none placeholder:text-muted"
               />
               {busy ? (
                 <button type="button" onClick={() => stop()} className="btn-press min-h-11 rounded-full border border-line-strong px-5 font-semibold hover:bg-soft">
-                  Parar
+                  {tx.stop}
                 </button>
               ) : (
                 <button type="submit" className="btn-press btn-lift min-h-11 rounded-full bg-ink px-5 font-semibold text-bg">
-                  Enviar
+                  {tx.send}
                 </button>
               )}
             </form>

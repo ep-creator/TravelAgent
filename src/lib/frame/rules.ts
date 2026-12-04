@@ -4,6 +4,7 @@ import { IATA_LIST } from "@/lib/sources/flights";
 import { haversineM } from "@/lib/tools/places";
 import { AREA_MAX_KM } from "@/lib/trip/areas";
 import { RangeSchema } from "@/lib/trip/schema";
+import type { Locale } from "@/lib/i18n/locale";
 
 export class FrameError extends Error {}
 
@@ -66,7 +67,35 @@ export type FixContext = {
   driving: TravelerProfile["driving"];
   /** Nome da origem nos trechos (padrão: o que a planejadora escreveu). */
   origin?: string;
+  /** Idioma dos avisos (que viram notas do esqueleto) e das correções pedidas à planejadora. */
+  locale?: Locale;
 };
+
+/** Avisos e erros da conferência, por idioma (o português é o de sempre). */
+const RULES_TEXT = {
+  pt: {
+    tooFar: (name: string, km: number, dest: string) => `Tirei a base "${name}": fica a ${km} km de ${dest}, longe demais.`,
+    noneClose: (km: number, dest: string, lat: number, lon: number) => `Nenhuma base fica a menos de ${km} km de ${dest} (${lat}, ${lon}).`,
+    tooMany: (most: number, dropped: string) => `Planejo até ${most} ${most === 1 ? "base" : "bases"} nesta viagem; tirei ${dropped}.`,
+    smallChild: "com criança pequena",
+    slow: "no ritmo tranquilo",
+    fewNights: (name: string, n: number, reason: string, min: number) => `"${name}" tem ${n} ${n === 1 ? "noite" : "noites"}; ${reason}, o ideal são pelo menos ${min} noites.`,
+    noDriving: "Ninguém vai dirigir.",
+    origin: "Origem",
+    unknownLeg: (from: string, to: string) => `Não sei como ir de ${from} a ${to}; deixei ônibus como estimativa.`,
+  },
+  en: {
+    tooFar: (name: string, km: number, dest: string) => `I dropped the base "${name}": it's ${km} km from ${dest}, too far.`,
+    noneClose: (km: number, dest: string, lat: number, lon: number) => `No base is within ${km} km of ${dest} (${lat}, ${lon}).`,
+    tooMany: (most: number, dropped: string) => `I plan up to ${most} ${most === 1 ? "base" : "bases"} for this trip; I dropped ${dropped}.`,
+    smallChild: "with a small child",
+    slow: "at a relaxed pace",
+    fewNights: (name: string, n: number, reason: string, min: number) => `"${name}" has ${n} ${n === 1 ? "night" : "nights"}; ${reason}, at least ${min} nights is ideal.`,
+    noDriving: "Nobody will drive.",
+    origin: "Origin",
+    unknownLeg: (from: string, to: string) => `I don't know how to get from ${from} to ${to}; I left a bus as an estimate.`,
+  },
+} satisfies Record<Locale, unknown>;
 
 const MAX_ANCHORS = 4;
 const MAX_BASES = 6;
@@ -95,16 +124,17 @@ export function carAllowed(driving: TravelerProfile["driving"]): boolean {
 /** Confere o plano: distância das bases, soma das noites, carro, IATA e a ordem dos trechos. */
 export function fixFramePlan(plan: FramePlan, ctx: FixContext): { plan: FixedPlan; warnings: string[] } {
   const warnings: string[] = [];
+  const T = RULES_TEXT[ctx.locale ?? "pt"];
   const maxKm = AREA_MAX_KM[ctx.kind];
 
   let bases = plan.bases.filter((b) => {
     const km = Math.round(haversineM(b, ctx.destination) / 1000);
     if (km <= maxKm) return true;
-    warnings.push(`Tirei a base "${b.name}": fica a ${km} km de ${ctx.destination.name}, longe demais.`);
+    warnings.push(T.tooFar(b.name, km, ctx.destination.name));
     return false;
   });
   if (!bases.length) {
-    throw new FrameError(`Nenhuma base fica a menos de ${maxKm} km de ${ctx.destination.name} (${ctx.destination.latitude}, ${ctx.destination.longitude}).`);
+    throw new FrameError(T.noneClose(maxKm, ctx.destination.name, ctx.destination.latitude, ctx.destination.longitude));
   }
 
   // noites: a soma é dias − 1; a última base absorve a diferença, sem ficar com menos de 1
@@ -112,7 +142,7 @@ export function fixFramePlan(plan: FramePlan, ctx: FixContext): { plan: FixedPla
   const most = maxBases(ctx.days);
   if (bases.length > most) {
     const dropped = bases.slice(most).map((b) => b.name);
-    warnings.push(`Planejo até ${most} ${most === 1 ? "base" : "bases"} nesta viagem; tirei ${dropped.join(", ")}.`);
+    warnings.push(T.tooMany(most, dropped.join(", ")));
     bases = bases.slice(0, most);
   }
   const nights = bases.map((b) => Math.max(1, Math.round(b.nights)));
@@ -137,20 +167,20 @@ export function fixFramePlan(plan: FramePlan, ctx: FixContext): { plan: FixedPla
   for (const b of fixedBases) {
     const smallChildStop = ctx.youngestChild !== undefined && ctx.youngestChild < SMALL_CHILD_AGE && b.nights === 1;
     if (b.nights < min && !smallChildStop) {
-      const reason = min === 3 ? "com criança pequena" : "no ritmo tranquilo";
-      warnings.push(`"${b.name}" tem ${b.nights} ${b.nights === 1 ? "noite" : "noites"}; ${reason}, o ideal são pelo menos ${min} noites.`);
+      const reason = min === 3 ? T.smallChild : T.slow;
+      warnings.push(T.fewNights(b.name, b.nights, reason, min));
     }
   }
 
   const driving = carAllowed(ctx.driving);
   const car = fixedBases.map((b) => {
     const said = plan.car.find((c) => same(c.base, b.name));
-    if (!driving) return { base: b.name, use: false, why: said?.use ? "Ninguém vai dirigir." : said?.why ?? "" };
+    if (!driving) return { base: b.name, use: false, why: said?.use ? T.noDriving : said?.why ?? "" };
     return { base: b.name, use: said?.use ?? false, why: said?.why ?? "" };
   });
 
   // trechos refeitos na ordem: origem → bases → origem, aproveitando os da planejadora
-  const origin = ctx.origin ?? plan.legs[0]?.from ?? "Origem";
+  const origin = ctx.origin ?? plan.legs[0]?.from ?? T.origin;
   const stops = [origin, ...fixedBases.map((b) => b.name), origin];
   const legs: FixedPlan["legs"] = [];
   for (let i = 0; i < stops.length - 1; i++) {
@@ -164,7 +194,7 @@ export function fixFramePlan(plan: FramePlan, ctx: FixContext): { plan: FixedPla
       if (last) return same(l.from, from) && (same(l.to, origin) || l.mode === "flight");
       return same(l.from, from) && same(l.to, to);
     });
-    if (!said && !first && !last) warnings.push(`Não sei como ir de ${from} a ${to}; deixei ônibus como estimativa.`);
+    if (!said && !first && !last) warnings.push(T.unknownLeg(from, to));
     let mode = said?.mode ?? (first || last ? "flight" : "bus");
     if (mode === "car" && !driving) mode = "bus";
     const leg: FixedPlan["legs"][number] = { from, to, mode, why: said?.why ?? "" };

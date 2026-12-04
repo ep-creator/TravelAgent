@@ -2,8 +2,10 @@ import { generateText, Output, type LanguageModel } from "ai";
 import { z } from "zod";
 import { haversineM, searchPlaces, type LatLng, type Place, type PlaceKind } from "@/lib/tools/places";
 import { withWalkTimes } from "./build";
-import { BREAKFAST_TITLE, isMealKind, MEAL_KINDS, MEAL_RADIUS_M } from "./meals";
+import { isBreakfastTitle, isMealKind, MEAL_KINDS, MEAL_RADIUS_M } from "./meals";
 import type { Item, Slot, Trip } from "./schema";
+import { localeOrDefault, type Locale } from "@/lib/i18n/locale";
+import { describedIn } from "@/lib/i18n/schema";
 
 export class SwapError extends Error {}
 
@@ -18,7 +20,7 @@ const KINDS_BY_SLOT: Record<Slot, PlaceKind[]> = {
   evening: ["food", "nightlife", "cafe"],
 };
 
-const OptionsSchema = z.object({
+export const OptionsSchema = z.object({
   options: z.array(
     z.object({
       placeId: z.string(),
@@ -31,13 +33,64 @@ const OptionsSchema = z.object({
 
 export type SwapOption = { place: Place; why: string; tip?: string; durationMin?: number };
 
-const isHotelBreakfast = (it: Item) => it.role === "meal" && !it.placeId && it.title === BREAKFAST_TITLE;
+/** Os textos da troca, no idioma da viagem (o português é o de sempre). */
+const SWAP_TEXT = {
+  pt: {
+    noItem: "Essa atividade não existe no roteiro.",
+    breakfast: "O café da manhã é no hotel.",
+    noDestination: "A viagem não tem destino definido.",
+    fromPrevious: "da parada anterior",
+    fromPlace: (name: string) => `de ${name}`,
+    rating: (r: number, n?: number) => ` | nota ${r}${n !== undefined ? ` (${n})` : ""}`,
+    hours: (h: string) => ` | horário: ${h}`,
+    closed: (d: string) => ` | fecha ${d}`,
+    alternative: "uma alternativa",
+    prompt: (o: { day: number; slot: string; title: string; request: string; profile: string; max: number; list: string }) =>
+      `O viajante quer trocar esta atividade do dia ${o.day} (${o.slot}): "${o.title}".
+Pedido dele: "${o.request}".
+Perfil (JSON): ${o.profile}
+
+Escolha até ${o.max} opções SOMENTE desta lista de lugares reais, usando o código curto (ex.: "C1") em placeId:
+${o.list}
+
+Para cada uma, explique em 1 frase por que atende ao pedido, e (para atrações/passeios) dê uma dica prática curta em "tip" e "durationMin" realista em minutos. Pode citar uma faixa de preço estimada, dizendo que é estimativa. Não invente horários nem notas.`,
+    near: (label: string, dist: string) => `Fica perto ${label} (${dist}).`,
+    freeTitle: (name: string) => `Livre perto de ${name}`,
+    freeNote: (name: string) => `Por conta de vocês, perto de ${name}.`,
+  },
+  en: {
+    noItem: "That activity isn't in the itinerary.",
+    breakfast: "Breakfast is at the hotel.",
+    noDestination: "The trip has no destination set.",
+    fromPrevious: "to the previous stop",
+    fromPlace: (name: string) => `to ${name}`,
+    rating: (r: number, n?: number) => ` | rated ${r}${n !== undefined ? ` (${n})` : ""}`,
+    hours: (h: string) => ` | hours: ${h}`,
+    closed: (d: string) => ` | closed ${d}`,
+    alternative: "an alternative",
+    prompt: (o: { day: number; slot: string; title: string; request: string; profile: string; max: number; list: string }) =>
+      `The traveler wants to swap this activity on day ${o.day} (${o.slot}): "${o.title}".
+Their request: "${o.request}".
+Profile (JSON): ${o.profile}
+
+Pick up to ${o.max} options ONLY from this list of real places, using the short code (e.g. "C1") in placeId:
+${o.list}
+
+For each one, explain in 1 sentence why it meets the request, and (for attractions/outings) give a short practical tip in "tip" and a realistic "durationMin" in minutes. You may mention an estimated price range, saying it's an estimate. Don't make up opening hours or ratings. Write in English.`,
+    near: (label: string, dist: string) => `Close ${label} (${dist}).`,
+    freeTitle: (name: string) => `Free near ${name}`,
+    freeNote: (name: string) => `On your own, near ${name}.`,
+  },
+} satisfies Record<Locale, unknown>;
+
+const isHotelBreakfast = (it: Item) => it.role === "meal" && !it.placeId && isBreakfastTitle(it.title);
 
 function locate(trip: Trip, day: number, index: number) {
   const d = trip.days.find((x) => x.n === day);
   const item = d?.items[index];
-  if (!d || !item) throw new SwapError("Essa atividade não existe no roteiro.");
-  if (isHotelBreakfast(item)) throw new SwapError("O café da manhã é no hotel.");
+  const T = SWAP_TEXT[localeOrDefault(trip.lang)];
+  if (!d || !item) throw new SwapError(T.noItem);
+  if (isHotelBreakfast(item)) throw new SwapError(T.breakfast);
   return { d, item };
 }
 
@@ -60,7 +113,8 @@ export async function suggestSwaps(opts: {
 
   // de onde medir a distância e quais lugares servem, conforme o papel do item
   let anchor: LatLng | null;
-  let anchorLabel = "da parada anterior";
+  const T = SWAP_TEXT[localeOrDefault(trip.lang)];
+  let anchorLabel = T.fromPrevious;
   let source: Place[];
   let accepts: (p: Place) => boolean;
   if (item.role === "anchor" || item.role === "secondary") {
@@ -87,8 +141,8 @@ export async function suggestSwaps(opts: {
     const near = item.near !== undefined ? d.items[item.near] : undefined;
     const nearPlace = near?.placeId ? byId.get(near.placeId) : undefined;
     anchor = nearPlace ?? own ?? trip.profile.destination ?? null;
-    if (nearPlace) anchorLabel = `de ${nearPlace.name}`;
-    if (!anchor) throw new SwapError("A viagem não tem destino definido.");
+    if (nearPlace) anchorLabel = T.fromPlace(nearPlace.name);
+    if (!anchor) throw new SwapError(T.noDestination);
     const fresh = await searchPlaces(
       { latitude: anchor.latitude, longitude: anchor.longitude, radiusM: MEAL_RADIUS_M, kinds: [...MEAL_KINDS], limit: 20 },
       fetchImpl,
@@ -99,13 +153,13 @@ export async function suggestSwaps(opts: {
   } else {
     // viagem antiga (sem papel): a parada anterior; senão a própria; senão o destino
     anchor = before ?? own ?? trip.profile.destination ?? null;
-    if (!anchor) throw new SwapError("A viagem não tem destino definido.");
+    if (!anchor) throw new SwapError(T.noDestination);
     const kinds = KINDS_BY_SLOT[item.slot];
     const fresh = await searchPlaces({ latitude: anchor.latitude, longitude: anchor.longitude, radiusM: 1500, kinds, limit: 20 }, fetchImpl);
     source = [...trip.places, ...(fresh.ok ? fresh.places : [])];
     accepts = (p) => kinds.includes(p.kind);
   }
-  if (!anchor) throw new SwapError("A viagem não tem destino definido.");
+  if (!anchor) throw new SwapError(T.noDestination);
 
   const pool = new Map<string, Place>();
   for (const p of source) {
@@ -123,9 +177,9 @@ export async function suggestSwaps(opts: {
     .map(({ p, dist }, ci) => {
       const alias = `C${ci + 1}`;
       aliasToPlace.set(alias, p);
-      const rating = p.rating !== undefined ? ` | nota ${p.rating}${p.reviews !== undefined ? ` (${p.reviews})` : ""}` : "";
-      const hours = p.openingHours ? ` | horário: ${p.openingHours}` : "";
-      const closed = p.closedDays?.length ? ` | fecha ${p.closedDays.join(",")}` : "";
+      const rating = p.rating !== undefined ? T.rating(p.rating, p.reviews) : "";
+      const hours = p.openingHours ? T.hours(p.openingHours) : "";
+      const closed = p.closedDays?.length ? T.closed(p.closedDays.join(",")) : "";
       return `- ${alias} | ${p.name} | ${p.kind}${p.cuisine ? ` (${p.cuisine})` : ""} | ${dist} m${rating}${hours}${closed}`;
     })
     .join("\n");
@@ -133,17 +187,18 @@ export async function suggestSwaps(opts: {
   try {
     const { output } = await generateText({
       model,
-      output: Output.object({ schema: OptionsSchema }),
+      output: Output.object({ schema: describedIn(OptionsSchema, localeOrDefault(trip.lang)) }),
       maxRetries: 1,
       providerOptions: { google: { thinkingConfig: { thinkingLevel: "low" } } },
-      prompt: `O viajante quer trocar esta atividade do dia ${day} (${item.slot}): "${item.title}".
-Pedido dele: "${request || "uma alternativa"}".
-Perfil (JSON): ${JSON.stringify(trip.profile)}
-
-Escolha até ${MAX_OPTIONS} opções SOMENTE desta lista de lugares reais, usando o código curto (ex.: "C1") em placeId:
-${list}
-
-Para cada uma, explique em 1 frase por que atende ao pedido, e (para atrações/passeios) dê uma dica prática curta em "tip" e "durationMin" realista em minutos. Pode citar uma faixa de preço estimada, dizendo que é estimativa. Não invente horários nem notas.`,
+      prompt: T.prompt({
+        day,
+        slot: item.slot,
+        title: item.title,
+        request: request || T.alternative,
+        profile: JSON.stringify(trip.profile),
+        max: MAX_OPTIONS,
+        list,
+      }),
     });
     picked = output.options;
   } catch {
@@ -168,7 +223,7 @@ Para cada uma, explique em 1 frase por que atende ao pedido, e (para atrações/
   if (!options.length) {
     options = candidates.slice(0, MAX_OPTIONS).map(({ p, dist }) => ({
       place: p,
-      why: `Fica perto ${anchorLabel} (${dist < 1000 ? `${dist} m` : `${(dist / 1000).toFixed(1)} km`}).`,
+      why: T.near(anchorLabel, dist < 1000 ? `${dist} m` : `${(dist / 1000).toFixed(1)} km`),
     }));
   }
   return { options };
@@ -183,6 +238,7 @@ export function applySwap(
   extra?: { tip?: string; durationMin?: number },
 ): Trip {
   const { item } = locate(trip, day, index);
+  const T = SWAP_TEXT[localeOrDefault(trip.lang)];
   const places = trip.places.some((p) => p.id === place.id) ? trip.places : [...trip.places, place];
   const byId = new Map(places.map((p) => [p.id, p]));
   /** Refeição presa a esta âncora: fica se ainda estiver a até 800 m da nova; senão vira "Livre perto de <nova>". */
@@ -190,7 +246,7 @@ export function applySwap(
     if (item.role !== "anchor" || it.role !== "meal" || it.near !== index) return it;
     const at = it.placeId ? byId.get(it.placeId) : undefined;
     if (at && haversineM(at, place) <= MEAL_RADIUS_M) return it;
-    return { ...it, placeId: null, title: `Livre perto de ${place.name}`, note: `Por conta de vocês, perto de ${place.name}.`, price: null };
+    return { ...it, placeId: null, title: T.freeTitle(place.name), note: T.freeNote(place.name), price: null };
   };
   return {
     ...trip,

@@ -1,16 +1,18 @@
 "use client";
 
+import { useT } from "@/lib/i18n/client";
 import { setTheme, useTheme } from "@/lib/theme";
 
 export function ThemeToggle() {
   const theme = useTheme();
+  const t = useT();
   const next = theme === "dark" ? "light" : "dark";
 
   return (
     <button
       type="button"
       onClick={() => setTheme(next)}
-      aria-label={next === "dark" ? "Usar tema escuro" : "Usar tema claro"}
+      aria-label={next === "dark" ? t.theme.useDark : t.theme.useLight}
       className="btn-press flex h-11 w-11 items-center justify-center rounded-full border border-line-strong bg-bg text-ink hover:bg-soft"
     >
       {theme === "dark" ? (

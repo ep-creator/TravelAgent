@@ -9,6 +9,9 @@ describe("usageText", () => {
     expect(usageText({ used: 226, limit: 250, left: 24 }).low).toBe(true);
     expect(usageText({ used: 225, limit: 250, left: 25 }).low).toBe(false);
   });
+  it("em inglês", () => {
+    expect(usageText({ used: 12, limit: 250, left: 238 }, "en").text).toBe("Google searches this month: 12/250");
+  });
 });
 
 describe("parseUsage", () => {

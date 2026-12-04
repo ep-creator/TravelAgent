@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { dataPath } from "../data-dir";
 import { TripSchema, type Trip } from "./schema";
 import { tripSubtitle } from "./view";
+import { localeOrDefault, type Locale } from "@/lib/i18n/locale";
 
 /**
  * Viagens salvas como arquivos JSON (uma por id). Simples e suficiente para rodar localmente;
@@ -53,7 +54,7 @@ export function createTripStore(dir: string) {
         return null;
       }
     },
-    async list(limit = 12, filter?: { ownerId?: string; includeUnowned?: boolean }): Promise<TripSummary[]> {
+    async list(limit = 12, filter?: { ownerId?: string; includeUnowned?: boolean; locale?: Locale }): Promise<TripSummary[]> {
       let entries;
       try {
         entries = await readdir(dir, { withFileTypes: true });
@@ -81,8 +82,8 @@ export function createTripStore(dir: string) {
           );
           return {
             id: t.id,
-            destination: t.title?.trim() || t.profile.destination?.name || t.frame?.bases[0]?.name || "Viagem",
-            subtitle: tripSubtitle(t),
+            destination: t.title?.trim() || t.profile.destination?.name || t.frame?.bases[0]?.name || (filter?.locale === "en" ? "Trip" : "Viagem"),
+            subtitle: tripSubtitle(t, filter?.locale),
             daysCount: t.days.length,
             basesCount: t.frame?.bases.length ?? 1,
             placedStops,
@@ -103,8 +104,9 @@ export function createTripStore(dir: string) {
     async duplicate(id: string, ownerId?: string): Promise<Trip | null> {
       const orig = await this.get(id);
       if (!orig) return null;
-      const baseName = orig.title?.trim() || orig.profile.destination?.name || orig.frame?.bases[0]?.name || "Viagem";
-      const suffix = " (cópia)";
+      const en = localeOrDefault(orig.lang) === "en";
+      const baseName = orig.title?.trim() || orig.profile.destination?.name || orig.frame?.bases[0]?.name || (en ? "Trip" : "Viagem");
+      const suffix = en ? " (copy)" : " (cópia)";
       const title = `${baseName.slice(0, 80 - suffix.length)}${suffix}`;
       const nextOwner = ownerId ?? orig.ownerId;
       const copy: Trip = {

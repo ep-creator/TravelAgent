@@ -3,6 +3,7 @@ import type { Lodging } from "../profile";
 import { haversineM, searchOverpass, type SearchOptions } from "../tools/places";
 import type { Range } from "../trip/schema";
 import { SearchBudget, serpSearch, type SerpResult, type Source } from "./serpapi";
+import type { Locale } from "@/lib/i18n/locale";
 
 export type Stay = {
   name: string;
@@ -56,7 +57,10 @@ const MAX_STAYS = 3;
 const TOLERANCE = 0.3;
 const OSM_RADIUS_M = 1000;
 /** Termo que o Google Hotels entende para hostel e pousada; apartamento usa vacation_rentals, hotel fica sem termo. */
-const TYPE_TERM: Partial<Record<StayQuery["type"], string>> = { hostel: "hostel", guesthouse: "pousada" };
+const TYPE_TERM: Record<Locale, Partial<Record<StayQuery["type"], string>>> = {
+  pt: { hostel: "hostel", guesthouse: "pousada" },
+  en: { hostel: "hostel", guesthouse: "guesthouse" },
+};
 const OSM_FILTER = '["tourism"~"^(hotel|guest_house|hostel|apartment)$"]';
 
 const Property = z.object({
@@ -120,38 +124,67 @@ const OSM_TOURISM: Record<StayQuery["type"], string> = {
   apartment: "apartment",
 };
 
-const HOTEL_WHY_AMENITY_RULES: [RegExp, string][] = [
-  [/parking|estacionamento/i, "estacionamento no local"],
-  [/\bspa\b|sauna|wellness/i, "estrutura de spa"],
-  [/pool|piscina/i, "piscina"],
-  [/kitchen|cozinha/i, "cozinha equipada"],
-  [/free wi-?fi|wi-?fi gratuito/i, "Wi-Fi gratuito"],
+const HOTEL_WHY_AMENITY_RULES: [RegExp, Record<Locale, string>][] = [
+  [/parking|estacionamento/i, { pt: "estacionamento no local", en: "on-site parking" }],
+  [/\bspa\b|sauna|wellness/i, { pt: "estrutura de spa", en: "spa facilities" }],
+  [/pool|piscina/i, { pt: "piscina", en: "pool" }],
+  [/kitchen|cozinha/i, { pt: "cozinha equipada", en: "equipped kitchen" }],
+  [/free wi-?fi|wi-?fi gratuito/i, { pt: "Wi-Fi gratuito", en: "free Wi-Fi" }],
 ];
 
-function justifyStay(s: Stay, q: StayQuery): string {
+/** Os motivos de uma estadia, por idioma (o português é o de sempre). */
+const WHY = {
+  pt: {
+    breakfastAsked: "com café da manhã incluso como pedido",
+    breakfast: "café da manhã incluso",
+    inRange: "dentro da sua faixa de diária",
+    family: (n: number) => `prático para família (${n} pessoas)`,
+    group: (n: number) => `comporta bem grupo de ${n} pessoas`,
+    rating: (r: number, n: number | undefined) => `nota ${r.toFixed(1).replace(".", ",")} (${n} avaliações)`,
+    location: "boa localização",
+    inArea: (head: string, area: string) => `${head} em ${area}.`,
+    osmNote: "Hotéis do OpenStreetMap; a diária é uma estimativa, sem preço do Google.",
+    noneNote: "Não achei hospedagem para este bairro; a diária é uma estimativa.",
+  },
+  en: {
+    breakfastAsked: "breakfast included, as requested",
+    breakfast: "breakfast included",
+    inRange: "within your nightly range",
+    family: (n: number) => `practical for a family (${n} people)`,
+    group: (n: number) => `fits a group of ${n} well`,
+    rating: (r: number, n: number | undefined) => `rated ${r.toFixed(1)} (${n} reviews)`,
+    location: "good location",
+    inArea: (head: string, area: string) => `${head} in ${area}.`,
+    osmNote: "Hotels from OpenStreetMap; the nightly rate is an estimate, with no Google price.",
+    noneNote: "Couldn't find lodging in this neighborhood; the nightly rate is an estimate.",
+  },
+} satisfies Record<Locale, unknown>;
+
+function justifyStay(s: Stay, q: StayQuery, locale: Locale): string {
+  const T = WHY[locale];
   const parts: string[] = [];
-  if (s.breakfast && (q.breakfast === "required" || q.breakfast === "nice")) parts.push("com café da manhã incluso como pedido");
-  else if (s.breakfast) parts.push("café da manhã incluso");
-  if (inRange(s.nightly, q.targetNightly)) parts.push("dentro da sua faixa de diária");
+  if (s.breakfast && (q.breakfast === "required" || q.breakfast === "nice")) parts.push(T.breakfastAsked);
+  else if (s.breakfast) parts.push(T.breakfast);
+  if (inRange(s.nightly, q.targetNightly)) parts.push(T.inRange);
   const groupSize = q.adults + q.children;
-  if (q.children > 0) parts.push(`prático para família (${groupSize} pessoas)`);
-  else if (groupSize >= 4) parts.push(`comporta bem grupo de ${groupSize} pessoas`);
+  if (q.children > 0) parts.push(T.family(groupSize));
+  else if (groupSize >= 4) parts.push(T.group(groupSize));
   if (s.rating !== undefined && s.rating >= 4.2 && (s.reviews ?? 0) >= 50) {
-    parts.push(`nota ${s.rating.toFixed(1).replace(".", ",")} (${s.reviews} avaliações)`);
+    parts.push(T.rating(s.rating, s.reviews));
   }
   for (const [re, label] of HOTEL_WHY_AMENITY_RULES) {
     if (parts.length >= 3) break;
     if (s.amenities.some((a) => re.test(a))) {
-      parts.push(label);
+      parts.push(label[locale]);
       break;
     }
   }
-  const head = parts.length ? parts.slice(0, 3).join(", ") : "boa localização";
+  const head = parts.length ? parts.slice(0, 3).join(", ") : T.location;
   const cap = head.charAt(0).toUpperCase() + head.slice(1);
-  return `${cap} em ${q.area}.`;
+  return T.inArea(cap, q.area);
 }
 
-function pickBest(stays: Stay[], q: StayQuery): Stay[] {
+function pickBest(stays: Stay[], q: StayQuery, locale: Locale): Stay[] {
   let pool = stays;
   if (q.breakfast === "required") {
     const withBreakfast = stays.filter((s) => s.breakfast);
@@ -166,10 +199,10 @@ function pickBest(stays: Stay[], q: StayQuery): Stay[] {
         rank(b) - rank(a),
     )
     .slice(0, MAX_STAYS)
-    .map((s) => ({ ...s, why: justifyStay(s, q) }));
+    .map((s) => ({ ...s, why: justifyStay(s, q, locale) }));
 }
 
-async function osmStays(q: StayQuery, fetchImpl?: typeof fetch, opts?: SearchOptions): Promise<Stay[]> {
+async function osmStays(q: StayQuery, fetchImpl?: typeof fetch, opts?: SearchOptions, locale: Locale = "pt"): Promise<Stay[]> {
   const r = await searchOverpass(
     { latitude: q.latitude, longitude: q.longitude, radiusM: OSM_RADIUS_M, filters: [OSM_FILTER], limit: 50 },
     fetchImpl,
@@ -206,19 +239,20 @@ async function osmStays(q: StayQuery, fetchImpl?: typeof fetch, opts?: SearchOpt
   return found
     .sort((a, b) => b.typeMatch - a.typeMatch || b.quality - a.quality || a.distanceM - b.distanceM)
     .slice(0, MAX_STAYS)
-    .map((x) => ({ ...x.stay, why: justifyStay(x.stay, q) }));
+    .map((x) => ({ ...x.stay, why: justifyStay(x.stay, q, locale) }));
 }
 
 /** Hospedagem de um bairro: Google Hotels e, sem resultado, hotéis do OpenStreetMap com a diária-alvo. */
 export async function findStays(q: StayQuery, ctx: Ctx): Promise<StaysResult> {
   const { overpassOpts, ...serpCtx } = ctx;
+  const locale = ctx.locale ?? "pt";
   const multiRoom = q.type !== "apartment" && q.children === 0 && q.adults > 3;
   const rooms = multiRoom ? Math.ceil(q.adults / 2) : 1;
 
   const res = await serpSearch(
     {
       engine: "google_hotels",
-      q: [TYPE_TERM[q.type], q.area, q.city].filter(Boolean).join(", "),
+      q: [TYPE_TERM[locale][q.type], q.area, q.city].filter(Boolean).join(", "),
       check_in_date: q.checkIn,
       check_out_date: q.checkOut,
       adults: multiRoom ? 2 : q.adults,
@@ -232,15 +266,15 @@ export async function findStays(q: StayQuery, ctx: Ctx): Promise<StaysResult> {
     serpCtx,
   );
   if (res.ok) {
-    const stays = pickBest(parseGoogle(res.data, rooms), q);
+    const stays = pickBest(parseGoogle(res.data, rooms), q, locale);
     if (stays.length) return { stays, source: "google", fetchedAt: res.fetchedAt };
   }
 
   const reason = res.ok ? {} : { reason: res.reason };
   if (ctx.signal?.aborted) return { stays: [], source: "estimate", reason: "aborted" };
-  const stays = await osmStays(q, ctx.fetchImpl, { ...overpassOpts, signal: ctx.signal });
+  const stays = await osmStays(q, ctx.fetchImpl, { ...overpassOpts, signal: ctx.signal }, locale);
   if (stays.length) {
-    return { stays, source: "osm", note: "Hotéis do OpenStreetMap; a diária é uma estimativa, sem preço do Google.", ...reason };
+    return { stays, source: "osm", note: WHY[locale].osmNote, ...reason };
   }
-  return { stays: [], source: "estimate", note: "Não achei hospedagem para este bairro; a diária é uma estimativa.", ...reason };
+  return { stays: [], source: "estimate", note: WHY[locale].noneNote, ...reason };
 }

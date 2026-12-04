@@ -1,4 +1,5 @@
 import { RetryError } from "ai";
+import type { Locale } from "@/lib/i18n/locale";
 import type { LanguageModelV4, LanguageModelV4CallOptions } from "@ai-sdk/provider";
 
 /**
@@ -36,16 +37,20 @@ export function retryAfterSeconds(error: unknown): number | null {
   return null;
 }
 
-/** Mensagem em português para o usuário, a partir de um erro do modelo. */
-export function friendlyModelError(error: unknown): string {
+/** Mensagem para o usuário (em português, ou inglês), a partir de um erro do modelo. */
+export function friendlyModelError(error: unknown, locale: Locale = "pt"): string {
   error = unwrapRetry(error);
+  const en = locale === "en";
   if ((error as { statusCode?: number } | null)?.statusCode === 429) {
     const s = retryAfterSeconds(error);
+    if (en) return `We hit Gemini's free per-minute limit. Try again in ${s ? `about ${s} seconds` : "a minute"}.`;
     return `Chegamos ao limite gratuito do Gemini por minuto. Tente de novo em ${s ? `uns ${s} segundos` : "um minuto"}.`;
   }
   if (isOverloadError(error)) {
+    if (en) return "Gemini's models are overloaded right now. Wait a few seconds and try again.";
     return "Os modelos do Gemini estão sobrecarregados agora. Espere alguns segundos e tente de novo.";
   }
+  if (en) return "The agent had a problem replying. Try again.";
   return "A agente teve um problema para responder. Tente de novo.";
 }
 

@@ -16,8 +16,8 @@ import {
   addDays,
   freshId,
   slug,
-  LIMIT_NOTE,
-  QUOTA_NOTE,
+  FRAME_NOTES,
+  isExampleNote,
   runPlanner,
   searchStaysFor,
   toBase,
@@ -30,6 +30,7 @@ import { FRAME_DEADLINE_MS, framePrompt } from "./propose";
 import { FrameError, fixFramePlan, same, type FixContext, type FixedPlan, type FramePlan } from "./rules";
 import type { Base, Leg, TripFrame } from "./schema";
 import { frameSummary } from "./summary";
+import { localeOrDefault, type Locale } from "@/lib/i18n/locale";
 
 /** Teto de buscas na SerpApi para um ajuste. */
 export const ADJUST_SEARCH_LIMIT = 6;
@@ -87,28 +88,96 @@ export type AdjustOptions = {
   signal?: AbortSignal;
 };
 
-const CHEAPER_REQUEST = "Deixe a viagem mais barata: proponha cortes concretos: menos noites em bases caras, bairros mais baratos, voo com escala.";
-const NO_DRIVING = "A pessoa disse que ninguém vai dirigir; confirme antes de pôr carro.";
 
 /** A planejadora renomeou a base (ex.: "Kyoto" por "Quioto") quando a nova fica até esta distância da antiga. */
 const RENAME_MAX_M = 20_000;
-const FLIGHT_LABEL = { cheapest: "mais barato", best: "melhor" } as const;
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const money = (r: Range) => (r.low === r.high ? `${r.low}` : `${r.low}–${r.high}`);
-const listed = (items: string[], none = "nenhum") => (items.length ? items.map((s, i) => `${i} ${s}`).join(", ") : none);
+const listed = (items: string[], none: string) => (items.length ? items.map((s, i) => `${i} ${s}`).join(", ") : none);
+
+/** O que o ajuste diz (à agente, à planejadora e nas notas), no idioma do esqueleto. */
+const ADJ = {
+  pt: {
+    flightLabel: { cheapest: "mais barato", best: "melhor" },
+    night: ["noite", "noites"] as const,
+    none: "nenhum",
+    noneOption: "nenhuma",
+    noStaysYet: "nenhuma ainda; escolha o bairro para eu buscar",
+    cheaper: "Deixe a viagem mais barata: proponha cortes concretos: menos noites em bases caras, bairros mais baratos, voo com escala.",
+    noDriving: "A pessoa disse que ninguém vai dirigir; confirme antes de pôr carro.",
+    noBase: (ref: string, bases: string) => `Não achei a base '${ref}'. Bases: ${bases}.`,
+    noArea: (name: string, base: string, areas: string) => `Não achei o bairro ${name} em ${base}. Bairros: ${areas}.`,
+    onlyBaseNights: (base: string, nights: string) => `${base} é a única base e fica com as ${nights} da viagem; para mudar, mude as datas.`,
+    maxNights: (base: string, nights: string, days: number) => `${base} pode ter no máximo ${nights} nesta viagem de ${days} dias; para mais, mude as datas ou tire uma base.`,
+    noDestination: "Falta o destino no perfil; sem ele não dá para conferir as bases.",
+    noStay: (ref: string, area: string, base: string, valid: string) => `Não achei a estadia ${ref} em ${area} (${base}). Estadias: ${valid}.`,
+    noFlight: (ref: string, valid: string) => `Não achei a opção de voo ${ref}. Opções: ${valid}.`,
+    badDate: (d: string) => `A data ${d} não existe; use AAAA-MM-DD.`,
+    badRange: (a: string, b: string) => `Datas inválidas: ${a} a ${b}. A volta precisa ser no mesmo dia ou depois da ida.`,
+    past: (a: string, today: string) => `A ida (${a}) já passou; escolha uma data a partir de hoje (${today}).`,
+    onlyBase: (base: string) => `${base} é a única base; não dá para tirar. Para trocar de cidade, acrescente outra base antes.`,
+    replan: (summary: string, request: string) => `Já existe um esqueleto desta viagem:
+${summary}
+
+Pedido da pessoa: ${request}
+Devolva o esqueleto COMPLETO com o pedido aplicado. Mantenha as bases, os bairros e os trechos que o pedido não muda, com os mesmos nomes.`,
+    missingAdded: (name: string) => `A planejadora não incluiu ${name}; tente de novo.`,
+    otherPosition: (name: string, after: string) => `${name} ficou em outra posição, não logo depois de ${after}.`,
+    carAsked: "A pessoa pediu carro aqui.",
+    carDeclined: "A pessoa preferiu sem carro.",
+    baseExists: (name: string, bases: string) => `Já existe a base '${name}'. Bases: ${bases}.`,
+    addBase: (name: string, nights: string, after: string) =>
+      `Acrescente a base ${name} com ${nights}, logo depois de ${after}. Tire as noites das outras bases para a soma continuar fechando.`,
+  },
+  en: {
+    flightLabel: { cheapest: "cheapest", best: "best" },
+    night: ["night", "nights"] as const,
+    none: "none",
+    noneOption: "none",
+    noStaysYet: "none yet; choose the neighborhood so I can search",
+    cheaper: "Make the trip cheaper: propose concrete cuts: fewer nights at expensive bases, cheaper neighborhoods, a flight with a layover.",
+    noDriving: "The person said nobody will drive; confirm before adding a car.",
+    noBase: (ref: string, bases: string) => `Couldn't find the base '${ref}'. Bases: ${bases}.`,
+    noArea: (name: string, base: string, areas: string) => `Couldn't find the neighborhood ${name} in ${base}. Neighborhoods: ${areas}.`,
+    onlyBaseNights: (base: string, nights: string) => `${base} is the only base and keeps the trip's ${nights}; to change that, change the dates.`,
+    maxNights: (base: string, nights: string, days: number) => `${base} can have at most ${nights} on this ${days}-day trip; for more, change the dates or remove a base.`,
+    noDestination: "The profile has no destination; without it the bases can't be checked.",
+    noStay: (ref: string, area: string, base: string, valid: string) => `Couldn't find the stay ${ref} in ${area} (${base}). Stays: ${valid}.`,
+    noFlight: (ref: string, valid: string) => `Couldn't find the flight option ${ref}. Options: ${valid}.`,
+    badDate: (d: string) => `The date ${d} doesn't exist; use YYYY-MM-DD.`,
+    badRange: (a: string, b: string) => `Invalid dates: ${a} to ${b}. The return must be on the same day as the departure or later.`,
+    past: (a: string, today: string) => `The departure (${a}) has already passed; pick a date from today (${today}) on.`,
+    onlyBase: (base: string) => `${base} is the only base; it can't be removed. To switch cities, add another base first.`,
+    replan: (summary: string, request: string) => `A trip outline for this trip already exists:
+${summary}
+
+The person's request: ${request}
+Return the COMPLETE outline with the request applied. Keep the bases, neighborhoods and legs the request doesn't change, with the same names.`,
+    missingAdded: (name: string) => `The planner didn't include ${name}; try again.`,
+    otherPosition: (name: string, after: string) => `${name} ended up in a different position, not right after ${after}.`,
+    carAsked: "The person asked for a car here.",
+    carDeclined: "The person preferred no car.",
+    baseExists: (name: string, bases: string) => `The base '${name}' already exists. Bases: ${bases}.`,
+    addBase: (name: string, nights: string, after: string) =>
+      `Add the base ${name} with ${nights}, right after ${after}. Take the nights from the other bases so the total still adds up.`,
+  },
+} satisfies Record<Locale, unknown>;
+
+/** Os textos no idioma do esqueleto (ausente = português). */
+const adj = (frame: TripFrame) => ADJ[localeOrDefault(frame.lang)];
 
 function baseIndex(frame: TripFrame, ref: string): number {
   const i = frame.bases.findIndex((b) => b.id === ref || same(b.id, ref) || same(b.name, ref));
-  if (i < 0) throw new FrameChangeError(`Não achei a base '${ref}'. Bases: ${frame.bases.map((b) => b.name).join(", ")}.`);
+  if (i < 0) throw new FrameChangeError(adj(frame).noBase(ref, frame.bases.map((b) => b.name).join(", ")));
   return i;
 }
 
 /** Índice do bairro pelo índice ou pelo nome; inexistente → FrameChangeError com os bairros. */
-function areaIndex(base: Base, ref: number | string): number {
+function areaIndex(base: Base, ref: number | string, L: (typeof ADJ)[Locale]): number {
   const i = typeof ref === "number" ? ref : base.areas.findIndex((a) => same(a.name, ref));
   if (!base.areas[i]) {
     const name = typeof ref === "number" ? `${ref}` : `'${ref}'`;
-    throw new FrameChangeError(`Não achei o bairro ${name} em ${base.name}. Bairros: ${listed(base.areas.map((a) => a.name))}.`);
+    throw new FrameChangeError(L.noArea(name, base.name, listed(base.areas.map((a) => a.name), L.none)));
   }
   return i;
 }
@@ -128,10 +197,11 @@ function setNights(frame: TripFrame, i: number, nights: number): TripFrame {
   const max = target - others;
   if (nights > max || (others === 0 && nights !== target)) {
     const base = frame.bases[i].name;
+    const L = adj(frame);
     throw new FrameChangeError(
       others === 0
-        ? `${base} é a única base e fica com as ${plural(target, "noite", "noites")} da viagem; para mudar, mude as datas.`
-        : `${base} pode ter no máximo ${plural(max, "noite", "noites")} nesta viagem de ${frameDays(frame)} dias; para mais, mude as datas ou tire uma base.`,
+        ? L.onlyBaseNights(base, plural(target, L.night[0], L.night[1]))
+        : L.maxNights(base, plural(max, L.night[0], L.night[1]), frameDays(frame)),
     );
   }
   const all = shiftNights(frame.bases.map((b) => b.nights), i, nights, target);
@@ -186,7 +256,7 @@ function planFromFrame(frame: TripFrame): FramePlan {
 
 function fixContext(frame: TripFrame, profile: TravelerProfile, days: number): FixContext {
   const dest = profile.destination;
-  if (!dest) throw new FrameChangeError("Falta o destino no perfil; sem ele não dá para conferir as bases.");
+  if (!dest) throw new FrameChangeError(adj(frame).noDestination);
   const ages = frame.people.childrenAges;
   return {
     days,
@@ -196,6 +266,7 @@ function fixContext(frame: TripFrame, profile: TravelerProfile, days: number): F
     youngestChild: ages.length ? Math.min(...ages) : undefined,
     driving: profile.driving,
     origin: frame.legs[0]?.from ?? profile.origin,
+    locale: localeOrDefault(frame.lang),
   };
 }
 
@@ -229,11 +300,12 @@ function staySearch(frame: TripFrame, c: Ctx, type = c.profile.lodging?.type ?? 
 }
 
 /** Nota da cota ou do teto de buscas, quando a busca bateu nele. */
-function searchNotes(notes: string[], r: { quotaHit: boolean; limitHit: boolean; skipped: string[] }): string[] {
+function searchNotes(frame: TripFrame, notes: string[], r: { quotaHit: boolean; limitHit: boolean; skipped: string[] }): string[] {
+  const N = FRAME_NOTES[localeOrDefault(frame.lang)];
   let out = notes;
-  if (r.quotaHit) out = addNote(out, QUOTA_NOTE);
-  else if (r.limitHit) out = addNote(out, LIMIT_NOTE);
-  if (r.skipped.length) out = addNote(out, `Faltou tempo para buscar hospedagem em: ${r.skipped.join(", ")}.`);
+  if (r.quotaHit) out = addNote(out, N.quota);
+  else if (r.limitHit) out = addNote(out, N.limit);
+  if (r.skipped.length) out = addNote(out, N.skipped(r.skipped.join(", ")));
   return out;
 }
 
@@ -253,12 +325,12 @@ async function researchChosenAreas(frame: TripFrame, c: Ctx, type?: StaySearch["
     const stays = found.stays[at] ?? [];
     return { ...b, areas: b.areas.map((a, ai) => ({ ...a, stays: ai === b.chosenArea ? stays : [] })), chosenStay: stays.length ? 0 : null };
   });
-  return { ...frame, bases, notes: searchNotes(frame.notes, found) };
+  return { ...frame, bases, notes: searchNotes(frame, frame.notes, found) };
 }
 
 async function chooseArea(frame: TripFrame, i: number, ref: number | string, c: Ctx): Promise<TripFrame> {
   const base = frame.bases[i];
-  const area = areaIndex(base, ref);
+  const area = areaIndex(base, ref, adj(frame));
   if (base.areas[area].stays.length) {
     // o bairro que já está escolhido mantém a estadia escolhida
     if (area === base.chosenArea) return frame;
@@ -272,20 +344,21 @@ async function chooseArea(frame: TripFrame, i: number, ref: number | string, c: 
     chosenArea: area,
     chosenStay: stays.length ? 0 : null,
   });
-  return { ...next, notes: searchNotes(frame.notes, found) };
+  return { ...next, notes: searchNotes(frame, frame.notes, found) };
 }
 
 function chooseStay(frame: TripFrame, i: number, areaRef: number | string, stayRef: number | string): TripFrame {
   const base = frame.bases[i];
-  const area = areaIndex(base, areaRef);
+  const L = adj(frame);
+  const area = areaIndex(base, areaRef, L);
   const stays = base.areas[area].stays;
   const stay = typeof stayRef === "number" ? stayRef : stays.findIndex((s) => same(s.name, stayRef));
   if (!stays[stay]) {
     const valid = listed(
       stays.map((s) => s.name),
-      "nenhuma ainda; escolha o bairro para eu buscar",
+      L.noStaysYet,
     );
-    throw new FrameChangeError(`Não achei a estadia ${typeof stayRef === "number" ? stayRef : `'${stayRef}'`} em ${base.areas[area].name} (${base.name}). Estadias: ${valid}.`);
+    throw new FrameChangeError(L.noStay(typeof stayRef === "number" ? `${stayRef}` : `'${stayRef}'`, base.areas[area].name, base.name, valid));
   }
   return withBase(frame, i, { chosenArea: area, chosenStay: stay });
 }
@@ -294,8 +367,9 @@ function chooseFlight(frame: TripFrame, option: number | "cheapest" | "best"): T
   const options = frame.flights.options;
   const index = typeof option === "number" ? option : options.findIndex((o) => o.label === option);
   if (!options[index]) {
-    const valid = options.map((o, k) => `${k} ${FLIGHT_LABEL[o.label]} (${money(o.price)} ${frame.currency})`).join(", ") || "nenhuma";
-    throw new FrameChangeError(`Não achei a opção de voo ${typeof option === "number" ? option : FLIGHT_LABEL[option]}. Opções: ${valid}.`);
+    const L = adj(frame);
+    const valid = options.map((o, k) => `${k} ${L.flightLabel[o.label]} (${money(o.price)} ${frame.currency})`).join(", ") || L.noneOption;
+    throw new FrameChangeError(L.noFlight(typeof option === "number" ? `${option}` : L.flightLabel[option], valid));
   }
   return { ...frame, flights: { ...frame.flights, chosen: index } };
 }
@@ -311,15 +385,15 @@ function flightFallback(frame: TripFrame): Range {
 /** Data AAAA-MM-DD que existe no calendário (2026-02-31 não). */
 const realDate = (d: string) => !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && addDays(d, 0) === d;
 
-const isExampleNote = (n: string) => n.startsWith("Datas de exemplo");
-
 async function changeDates(frame: TripFrame, start: string, end: string, c: Ctx): Promise<TripFrame> {
+  const L = adj(frame);
+  const N = FRAME_NOTES[localeOrDefault(frame.lang)];
   for (const d of [start, end]) {
-    if (!realDate(d)) throw new FrameChangeError(`A data ${d} não existe; use AAAA-MM-DD.`);
+    if (!realDate(d)) throw new FrameChangeError(L.badDate(d));
   }
-  if (end < start) throw new FrameChangeError(`Datas inválidas: ${start} a ${end}. A volta precisa ser no mesmo dia ou depois da ida.`);
+  if (end < start) throw new FrameChangeError(L.badRange(start, end));
   const today = (c.opts.now ?? new Date()).toISOString().slice(0, 10);
-  if (start < today) throw new FrameChangeError(`A ida (${start}) já passou; escolha uma data a partir de hoje (${today}).`);
+  if (start < today) throw new FrameChangeError(L.past(start, today));
   const asked = daysBetween(start, end);
   const days = Math.min(asked, MAX_DAYS);
   const lastDay = addDays(start, days - 1);
@@ -337,7 +411,7 @@ async function changeDates(frame: TripFrame, start: string, end: string, c: Ctx)
     notes: frame.notes.filter((n) => !isExampleNote(n)),
   };
   for (const w of warnings) next.notes = addNote(next.notes, w);
-  if (asked > MAX_DAYS) next.notes = addNote(next.notes, `A viagem tem ${asked} dias; planejo até 14 dias.`);
+  if (asked > MAX_DAYS) next.notes = addNote(next.notes, N.maxDays(asked));
 
   const prefer = frame.flights.options[frame.flights.chosen]?.label;
   const flights = await buildFlights(
@@ -345,12 +419,12 @@ async function changeDates(frame: TripFrame, start: string, end: string, c: Ctx)
     c.serp,
   );
   next = await researchChosenAreas({ ...next, flights }, c);
-  if (flights.note) next.notes = addNote(next.notes, QUOTA_NOTE);
+  if (flights.note) next.notes = addNote(next.notes, N.quota);
   return next;
 }
 
 function removeBase(frame: TripFrame, i: number, c: Ctx): TripFrame {
-  if (frame.bases.length === 1) throw new FrameChangeError(`${frame.bases[i].name} é a única base; não dá para tirar. Para trocar de cidade, acrescente outra base antes.`);
+  if (frame.bases.length === 1) throw new FrameChangeError(adj(frame).onlyBase(frame.bases[i].name));
   // as noites voltam à base anterior (ou à seguinte, se for a primeira)
   const heir = i === 0 ? 1 : i - 1;
   const bases = frame.bases.map((b, k) => (k === heir ? { ...b, nights: b.nights + frame.bases[i].nights } : b)).filter((_, k) => k !== i);
@@ -381,20 +455,18 @@ async function replan(
   const days = frameDays(frame);
   const people = frame.people.adults + frame.people.children;
   const fixCtx = fixContext(frame, profile, days);
+  const L = adj(frame);
   const prompt = `${framePrompt({
-    brief: buildBrief(profile, opts.userTexts),
+    brief: buildBrief(profile, opts.userTexts, fixCtx.locale),
     profile,
     days,
     people,
     youngestChild: fixCtx.youngestChild,
     currency: frame.currency,
+    locale: fixCtx.locale,
   })}
 
-Já existe um esqueleto desta viagem:
-${frameSummary(frame, profile)}
-
-Pedido da pessoa: ${request}
-Devolva o esqueleto COMPLETO com o pedido aplicado. Mantenha as bases, os bairros e os trechos que o pedido não muda, com os mesmos nomes.`;
+${L.replan(frameSummary(frame, profile), request)}`;
   const { plan, warnings } = await runPlanner({ model: opts.model, prompt, fixCtx, deadline: c.deadline, signal: opts.signal });
   const planBases = plan.bases.map((p) => ({ ...p }));
   const notesOut: string[] = [];
@@ -403,7 +475,7 @@ Devolva o esqueleto COMPLETO com o pedido aplicado. Mantenha as bases, os bairro
 
   if (add) {
     const j = planBases.findIndex((p, k) => match[k] === undefined && same(p.name, add.name));
-    if (j < 0) throw new FrameError(`A planejadora não incluiu ${add.name}; tente de novo.`);
+    if (j < 0) throw new FrameError(L.missingAdded(add.name));
     // as noites pedidas valem para a base nova; as outras se acomodam como no ajuste de noites
     const target = days - 1;
     const wanted = Math.min(add.nights, target - (planBases.length - 1));
@@ -412,7 +484,7 @@ Devolva o esqueleto COMPLETO com o pedido aplicado. Mantenha as bases, os bairro
       planBases.forEach((p, k) => (p.nights = all[k]));
     }
     const afterAt = match.indexOf(add.afterIndex);
-    if (afterAt < 0 || j !== afterAt + 1) notesOut.push(`${add.name} ficou em outra posição, não logo depois de ${frame.bases[add.afterIndex].name}.`);
+    if (afterAt < 0 || j !== afterAt + 1) notesOut.push(L.otherPosition(add.name, frame.bases[add.afterIndex].name));
   }
 
   const taken = new Set(frame.bases.map((b) => b.id));
@@ -506,7 +578,7 @@ Devolva o esqueleto COMPLETO com o pedido aplicado. Mantenha as bases, os bairro
     const cheapestFlight = options.reduce((m, o, k) => (orderRange(o.price).low < orderRange(options[m].price).low ? k : m), options[frame.flights.chosen] ? frame.flights.chosen : 0);
     if (options.length) next = { ...next, flights: { ...frame.flights, chosen: cheapestFlight } };
   }
-  let notes = searchNotes(frame.notes, found);
+  let notes = searchNotes(frame, frame.notes, found);
   for (const w of [...warnings, ...notesOut]) notes = addNote(notes, w);
   return { ...next, notes };
 }
@@ -560,6 +632,7 @@ function cheapestStay(stays: Stay[]): number | null {
 }
 
 async function apply(frame: TripFrame, change: FrameChange, c: Ctx): Promise<TripFrame> {
+  const L = adj(frame);
   switch (change.kind) {
     case "chooseStay":
       return chooseStay(frame, baseIndex(frame, change.base), change.area, change.stay);
@@ -571,10 +644,10 @@ async function apply(frame: TripFrame, change: FrameChange, c: Ctx): Promise<Tri
       return setNights(frame, baseIndex(frame, change.base), change.nights);
     case "car": {
       const i = baseIndex(frame, change.base);
-      if (change.use && c.profile.driving === "no") throw new FrameChangeError(NO_DRIVING);
+      if (change.use && c.profile.driving === "no") throw new FrameChangeError(L.noDriving);
       const id = frame.bases[i].id;
       const prev = frame.car.perBase[id];
-      const why = prev && prev.use === change.use ? prev.why : change.use ? "A pessoa pediu carro aqui." : "A pessoa preferiu sem carro.";
+      const why = prev && prev.use === change.use ? prev.why : change.use ? L.carAsked : L.carDeclined;
       return { ...frame, car: { perBase: { ...frame.car.perBase, [id]: { use: change.use, why } } } };
     }
     case "stayType":
@@ -586,16 +659,16 @@ async function apply(frame: TripFrame, change: FrameChange, c: Ctx): Promise<Tri
     case "addBase": {
       const afterIndex = baseIndex(frame, change.after);
       const dup = frame.bases.find((b) => same(b.name, change.name) || same(b.id, change.name));
-      if (dup) throw new FrameChangeError(`Já existe a base '${dup.name}'. Bases: ${frame.bases.map((b) => b.name).join(", ")}.`);
+      if (dup) throw new FrameChangeError(L.baseExists(dup.name, frame.bases.map((b) => b.name).join(", ")));
       return replan(
         frame,
-        `Acrescente a base ${change.name} com ${plural(change.nights, "noite", "noites")}, logo depois de ${frame.bases[afterIndex].name}. Tire as noites das outras bases para a soma continuar fechando.`,
+        L.addBase(change.name, plural(change.nights, L.night[0], L.night[1]), frame.bases[afterIndex].name),
         c,
         { add: { name: change.name, nights: change.nights, afterIndex } },
       );
     }
     case "cheaper":
-      return replan(frame, CHEAPER_REQUEST, c, { cheaper: true });
+      return replan(frame, L.cheaper, c, { cheaper: true });
     case "custom":
       return replan(frame, change.instruction, c, { custom: true });
   }
@@ -609,6 +682,7 @@ export async function adjustFrame(frame: TripFrame, change: FrameChange, opts: A
     cacheDir: opts.cacheDir,
     usageFile: opts.usageFile,
     signal: opts.signal,
+    locale: localeOrDefault(frame.lang),
   };
   const c: Ctx = { profile: opts.profile, opts, serp, deadline: Date.now() + (opts.deadlineMs ?? FRAME_DEADLINE_MS) };
   const next = await apply(frame, change, c);

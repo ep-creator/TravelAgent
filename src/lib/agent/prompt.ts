@@ -2,6 +2,8 @@ import type { TravelerProfile } from "@/lib/profile";
 import { missingForFrame, nextTopic, topicLabel, TOPIC_LABEL } from "@/lib/profile";
 import type { TripFrame } from "@/lib/frame/schema";
 import { frameSummary } from "@/lib/frame/summary";
+import type { Locale } from "@/lib/i18n/locale";
+import { systemPromptEn } from "./prompt.en";
 
 /** O que fazer com o esqueleto, conforme o status. */
 function framePhase(frame: TripFrame, profile: TravelerProfile): string {
@@ -20,7 +22,9 @@ ${common}`;
 ${common}`;
 }
 
-export function systemPrompt(profile: TravelerProfile, today = new Date(), frame?: TripFrame): string {
+/** O prompt de sistema da agente; em inglês vem de prompt.en.ts (mantenha os dois em sintonia). */
+export function systemPrompt(profile: TravelerProfile, today = new Date(), frame?: TripFrame, locale: Locale = "pt"): string {
+  if (locale === "en") return systemPromptEn(profile, today, frame);
   const next = nextTopic(profile);
   const faltando = missingForFrame(profile);
   const completo = faltando.length === 0;

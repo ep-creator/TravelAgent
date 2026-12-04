@@ -1,4 +1,5 @@
 import type { StyleSpecification, ExpressionSpecification } from "maplibre-gl";
+import type { Locale } from "@/lib/i18n/locale";
 import type { Theme } from "@/lib/theme";
 
 /**
@@ -49,7 +50,8 @@ const PALETTE = {
   },
 } as const;
 
-const name: ExpressionSpecification = ["coalesce", ["get", "name:pt"], ["get", "name"]];
+/** Nome no idioma do app, com o nome local de reserva. */
+const nameIn = (locale: Locale): ExpressionSpecification => ["coalesce", ["get", `name:${locale}`], ["get", "name"]];
 const zoom: ExpressionSpecification = ["zoom"];
 
 /** Paralelos e meridianos a cada 15°, como linhas GeoJSON. */
@@ -68,8 +70,9 @@ export function graticule(step = 15): GeoJSON.FeatureCollection {
   return { type: "FeatureCollection", features };
 }
 
-export function editorialStyle(theme: Theme): StyleSpecification {
+export function editorialStyle(theme: Theme, locale: Locale = "pt"): StyleSpecification {
   const c = PALETTE[theme];
+  const name = nameIn(locale);
   return {
     version: 8,
     projection: { type: "globe" },
@@ -86,7 +89,7 @@ export function editorialStyle(theme: Theme): StyleSpecification {
         type: "vector",
         url: "https://tiles.openfreemap.org/planet",
         attribution:
-          '<a href="https://openfreemap.org" target="_blank">OpenFreeMap</a> © <a href="https://www.openmaptiles.org/" target="_blank">OpenMapTiles</a> Dados de <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>',
+          `<a href="https://openfreemap.org" target="_blank">OpenFreeMap</a> © <a href="https://www.openmaptiles.org/" target="_blank">OpenMapTiles</a> ${locale === "en" ? "Data from" : "Dados de"} <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>`,
       },
     },
     layers: [

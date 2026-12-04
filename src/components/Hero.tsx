@@ -6,20 +6,32 @@ import { useEffect, useRef, useState } from "react";
 import { setMapView, type MapFocus } from "@/lib/map/view";
 import type { TripSummary } from "@/lib/trip/store";
 import { PlacePhoto } from "./PlacePhoto";
+import { useLocale, useT } from "@/lib/i18n/client";
+import type { Locale } from "@/lib/i18n/locale";
 
 /** Atalhos. Os que têm lugar fixo fazem o globo girar até lá quando o mouse passa. */
-const SUGGESTIONS: { text: string; peek?: MapFocus }[] = [
-  { text: "Recife", peek: { name: "Recife", latitude: -8.05, longitude: -34.88 } },
-  { text: "Quioto no outono", peek: { name: "Quioto", latitude: 35.01, longitude: 135.77 } },
-  { text: "Lisboa com calma", peek: { name: "Lisboa", latitude: 38.72, longitude: -9.14 } },
-  { text: "Montanha e comida boa" },
-];
+const SUGGESTIONS: Record<Locale, { text: string; peek?: MapFocus }[]> = {
+  pt: [
+    { text: "Recife", peek: { name: "Recife", latitude: -8.05, longitude: -34.88 } },
+    { text: "Quioto no outono", peek: { name: "Quioto", latitude: 35.01, longitude: 135.77 } },
+    { text: "Lisboa com calma", peek: { name: "Lisboa", latitude: 38.72, longitude: -9.14 } },
+    { text: "Montanha e comida boa" },
+  ],
+  en: [
+    { text: "Recife", peek: { name: "Recife", latitude: -8.05, longitude: -34.88 } },
+    { text: "Kyoto in the fall", peek: { name: "Kyoto", latitude: 35.01, longitude: 135.77 } },
+    { text: "Lisbon, slowly", peek: { name: "Lisbon", latitude: 38.72, longitude: -9.14 } },
+    { text: "Mountains and good food" },
+  ],
+};
 
 const HEADLINE = "Where to?";
 const LEAVE_MS = 260;
 
 export function Hero({ initialTrips }: { initialTrips?: TripSummary[] }) {
   const router = useRouter();
+  const locale = useLocale();
+  const tx = useT().home;
   const [leaving, setLeaving] = useState(false);
   const [query, setQuery] = useState("");
   const [savedTrips, setSavedTrips] = useState<TripSummary[]>(initialTrips ?? []);
@@ -130,7 +142,7 @@ export function Hero({ initialTrips }: { initialTrips?: TripSummary[] }) {
 
       <div className="hero-after">
         <p className="mx-auto mt-5 max-w-[34ch] text-pretty text-[17px] leading-relaxed text-ink-2 sm:mt-6 sm:text-[19px]">
-          Diga um lugar ou só o que você quer sentir na viagem. O resto a gente descobre conversando.
+          {tx.lead}
         </p>
 
         <form
@@ -141,7 +153,7 @@ export function Hero({ initialTrips }: { initialTrips?: TripSummary[] }) {
           className="mx-auto mt-7 flex max-w-[620px] items-center gap-2 rounded-full border border-line-strong bg-surface p-1.5 pl-4 shadow-[0_1px_0_var(--line)] focus-within:border-ink focus-within:ring-2 focus-within:ring-accent/30 sm:mt-9 sm:pl-6"
         >
           <label htmlFor="q" className="sr-only">
-            Para onde você quer ir?
+            {tx.whereLabel}
           </label>
           <input
             id="q"
@@ -151,16 +163,16 @@ export function Hero({ initialTrips }: { initialTrips?: TripSummary[] }) {
             autoComplete="off"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Lisboa, Japão em abril, praia sem muvuca…"
+            placeholder={tx.placeholder}
             className="min-w-0 flex-1 bg-transparent py-3 text-base text-ink focus:outline-none placeholder:text-muted sm:text-[17px]"
           />
           <button type="submit" disabled={leaving} className="btn-press btn-lift min-h-12 flex-none rounded-full bg-ink px-5 font-semibold text-bg disabled:opacity-60 sm:px-6">
-            Começar
+            {tx.start}
           </button>
         </form>
 
-        <ul className="mt-5 flex flex-wrap justify-center gap-2 text-[15px]" aria-label="Sugestões">
-          {SUGGESTIONS.map((s) => (
+        <ul className="mt-5 flex flex-wrap justify-center gap-2 text-[15px]" aria-label={tx.suggestions}>
+          {SUGGESTIONS[locale].map((s) => (
             <li key={s.text}>
               <button
                 type="button"
@@ -178,16 +190,16 @@ export function Hero({ initialTrips }: { initialTrips?: TripSummary[] }) {
         </ul>
 
         {savedTrips.length > 0 && (
-          <section aria-label="Suas viagens" className="mx-auto mt-10 max-w-[680px] text-left">
+          <section aria-label={tx.yourTrips} className="mx-auto mt-10 max-w-[680px] text-left">
             <div className="mb-3 flex items-center justify-between gap-4">
-              <h2 className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">Suas viagens</h2>
+              <h2 className="text-xs font-semibold uppercase tracking-[0.14em] text-muted">{tx.yourTrips}</h2>
               {savedTrips.length > 4 && (
                 <button
                   type="button"
                   onClick={() => setShowAllTrips((v) => !v)}
                   className="text-xs font-medium text-ink-2 underline underline-offset-4 hover:text-ink"
                 >
-                  {showAllTrips ? "Ver menos" : `Ver todas (${savedTrips.length})`}
+                  {showAllTrips ? tx.showLess : tx.showAll(savedTrips.length)}
                 </button>
               )}
             </div>
@@ -213,7 +225,7 @@ export function Hero({ initialTrips }: { initialTrips?: TripSummary[] }) {
                         className="flex flex-col gap-2"
                       >
                         <label htmlFor={`rename-trip-${t.id}`} className="sr-only">
-                          Novo nome da viagem
+                          {tx.newName}
                         </label>
                         <input
                           id={`rename-trip-${t.id}`}
@@ -230,14 +242,14 @@ export function Hero({ initialTrips }: { initialTrips?: TripSummary[] }) {
                             onClick={() => setEditingId(null)}
                             className="btn-press min-h-9 rounded-full border border-line-strong px-3 text-xs text-ink-2 hover:bg-soft"
                           >
-                            Cancelar
+                            {tx.cancel}
                           </button>
                           <button
                             type="submit"
                             disabled={isBusy || !editingTitle.trim()}
                             className="btn-press min-h-9 rounded-full bg-ink px-3.5 text-xs font-semibold text-bg disabled:opacity-50"
                           >
-                            Salvar
+                            {tx.save}
                           </button>
                         </div>
                       </form>
@@ -256,8 +268,7 @@ export function Hero({ initialTrips }: { initialTrips?: TripSummary[] }) {
                         <div className="min-w-0 flex-1">
                           <p className="truncate font-semibold text-[15px] text-ink group-hover:text-accent">{t.destination}</p>
                           <p className="mt-0.5 text-xs tabular-nums text-ink-2">
-                            {t.daysCount} {t.daysCount === 1 ? "dia" : "dias"} · {t.placedStops}{" "}
-                            {t.placedStops === 1 ? "parada" : "paradas"}
+                            {tx.days(t.daysCount)} · {tx.stops(t.placedStops)}
                           </p>
                           <p className="mt-0.5 line-clamp-1 text-xs text-muted">{t.subtitle}</p>
                         </div>
@@ -276,7 +287,7 @@ export function Hero({ initialTrips }: { initialTrips?: TripSummary[] }) {
                           }}
                           className="min-h-9 rounded-md px-2.5 text-ink-2 hover:bg-soft hover:text-ink disabled:opacity-50"
                         >
-                          Renomear
+                          {tx.rename}
                         </button>
                         <button
                           type="button"
@@ -284,7 +295,7 @@ export function Hero({ initialTrips }: { initialTrips?: TripSummary[] }) {
                           onClick={() => void duplicateSavedTrip(t.id)}
                           className="min-h-9 rounded-md px-2.5 text-ink-2 hover:bg-soft hover:text-ink disabled:opacity-50"
                         >
-                          {isBusy && !isEditing && !isConfirming ? "Copiando…" : "Duplicar"}
+                          {isBusy && !isEditing && !isConfirming ? tx.copying : tx.duplicate}
                         </button>
                       </div>
                       {isConfirming ? (
@@ -295,7 +306,7 @@ export function Hero({ initialTrips }: { initialTrips?: TripSummary[] }) {
                             onClick={() => void deleteSavedTrip(t.id)}
                             className="min-h-9 rounded-full bg-warn px-3 font-semibold text-bg disabled:opacity-50"
                           >
-                            Confirmar
+                            {tx.confirm}
                           </button>
                           <button
                             type="button"
@@ -303,7 +314,7 @@ export function Hero({ initialTrips }: { initialTrips?: TripSummary[] }) {
                             onClick={() => setConfirmDeleteId(null)}
                             className="min-h-9 rounded-full border border-line-strong px-2.5 text-ink-2 hover:bg-soft"
                           >
-                            Cancelar
+                            {tx.cancel}
                           </button>
                         </div>
                       ) : (
@@ -316,7 +327,7 @@ export function Hero({ initialTrips }: { initialTrips?: TripSummary[] }) {
                           }}
                           className="min-h-9 rounded-md px-2.5 text-muted hover:bg-soft hover:text-warn disabled:opacity-50"
                         >
-                          Excluir
+                          {tx.delete}
                         </button>
                       )}
                     </div>
@@ -327,7 +338,7 @@ export function Hero({ initialTrips }: { initialTrips?: TripSummary[] }) {
           </section>
         )}
 
-        <p className="mt-8 text-[13px] text-muted">Lugares do Google Maps e OpenStreetMap, clima do Open-Meteo. Preços são estimativas.</p>
+        <p className="mt-8 text-[13px] text-muted">{tx.credits}</p>
       </div>
     </main>
   );

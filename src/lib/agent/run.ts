@@ -3,6 +3,7 @@ import { buildTools } from "@/lib/agent/tools";
 import { systemPrompt } from "@/lib/agent/prompt";
 import type { TravelerProfile } from "@/lib/profile";
 import type { TripFrame } from "@/lib/frame/schema";
+import type { Locale } from "@/lib/i18n/locale";
 
 /** Registro e consulta, esqueleto, texto final e atalhos (último passo sem ferramentas garante resposta). */
 export const MAX_STEPS = 8;
@@ -31,16 +32,19 @@ export async function runAgent(opts: {
   userTexts?: string[];
   /** O pedido da conversa: Parar aborta o modelo, a planejadora e as buscas. */
   signal?: AbortSignal;
+  /** Idioma da conversa (padrão português). */
+  locale?: Locale;
 }) {
   const tools = buildTools(opts.profile, opts.fetchImpl, opts.today, {
     planner: opts.planner,
     frame: opts.frame,
     userTexts: opts.userTexts,
     signal: opts.signal,
+    locale: opts.locale,
   });
   return streamText({
     model: opts.model,
-    system: systemPrompt(opts.profile, opts.today, opts.frame),
+    system: systemPrompt(opts.profile, opts.today, opts.frame, opts.locale),
     // com as ferramentas, os resultados antigos passam pelo toModelOutput (o esqueleto vira resumo)
     messages: await convertToModelMessages(opts.messages, { tools }),
     tools,

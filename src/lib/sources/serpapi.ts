@@ -3,6 +3,7 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { dataPath } from "../data-dir";
 import { recordLocalSearch } from "./usage";
+import type { Locale } from "@/lib/i18n/locale";
 
 export { SOURCES, type Source } from "./source";
 
@@ -49,6 +50,8 @@ type Ctx = {
   usageFile?: string;
   /** A pessoa clicou em Parar: a busca nem começa, ou o fetch é abortado. */
   signal?: AbortSignal;
+  /** Idioma dos resultados: em inglês, `hl` vira "en" (o mercado, `gl`, não muda). */
+  locale?: Locale;
 };
 
 const fail = (reason: Exclude<SerpResult, { ok: true }>["reason"], message: string): SerpResult => ({ ok: false, reason, message });
@@ -97,6 +100,7 @@ const inflight = new Map<string, Promise<SerpResult>>();
 
 /** Busca na SerpApi com cache em disco, teto por esqueleto e falhas sem vazar a chave. */
 export async function serpSearch(params: Params, ctx: Ctx): Promise<SerpResult> {
+  if (ctx.locale === "en" && "hl" in params) params = { ...params, hl: "en" };
   const key = process.env.SERP_API_API_KEY;
   if (!key) return fail("no-key", "Falta SERP_API_API_KEY no .env.local.");
   if (ctx.signal?.aborted) return ABORTED();

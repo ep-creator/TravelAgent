@@ -3,21 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Trip } from "@/lib/trip/schema";
 import { RouteDots } from "../RouteDots";
-
-const DAY_SUGGESTIONS = [
-  "Mais tranquilo",
-  "Mais gastronomia e bares",
-  "Plano para chuva",
-  "Menos caminhada",
-  "Mais lugares fora do óbvio",
-];
-
-const TRIP_SUGGESTIONS = [
-  "Ritmo mais leve no geral",
-  "Mais experiências locais e comida",
-  "Menos museus, mais rua e mirantes",
-  "Mais opções ao pôr do sol e à noite",
-];
+import { useT } from "@/lib/i18n/client";
 
 export type RefineMode = { scope: "day"; day: number; dayTitle: string; initialInstruction?: string } | { scope: "trip" };
 
@@ -32,6 +18,8 @@ export function RefineDrawer({
   onClose: () => void;
   onRefined: (trip: Trip, summary: string) => void;
 }) {
+  const t = useT();
+  const tx = t.refine;
   const [instruction, setInstruction] = useState(
     mode.scope === "day" && mode.initialInstruction ? mode.initialInstruction : "",
   );
@@ -91,20 +79,20 @@ export function RefineDrawer({
         body: JSON.stringify(payload),
       });
       const body = (await res.json()) as { trip?: Trip; summary?: string; error?: string };
-      if (!res.ok || !body.trip) throw new Error(body.error ?? "Não consegui ajustar o roteiro agora.");
-      onRefined(body.trip, body.summary ?? "Roteiro ajustado.");
+      if (!res.ok || !body.trip) throw new Error(body.error ?? tx.failed);
+      onRefined(body.trip, body.summary ?? tx.done);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Não consegui ajustar o roteiro agora.");
+      setError(e instanceof Error ? e.message : tx.failed);
     } finally {
       setLoading(false);
     }
   };
 
-  const suggestions = mode.scope === "day" ? DAY_SUGGESTIONS : TRIP_SUGGESTIONS;
+  const suggestions = mode.scope === "day" ? tx.daySuggestions : tx.tripSuggestions;
 
   return (
     <div className="pointer-events-auto fixed inset-0 z-40 print:hidden">
-      <button type="button" aria-label="Fechar" onClick={() => !loading && onClose()} className="scrim absolute inset-0 bg-ink/25" />
+      <button type="button" aria-label={tx.close} onClick={() => !loading && onClose()} className="scrim absolute inset-0 bg-ink/25" />
       <aside
         ref={asideRef}
         role="dialog"
@@ -115,17 +103,17 @@ export function RefineDrawer({
         <div className="flex items-start justify-between gap-4">
           <div>
             <p className="text-sm text-muted">
-              {mode.scope === "day" ? `Dia ${mode.day} · ${mode.dayTitle}` : `Viagem inteira · ${trip.days.length} dias`}
+              {mode.scope === "day" ? `${t.trip.dayN(mode.day)} · ${mode.dayTitle}` : tx.wholeTrip(trip.days.length)}
             </p>
             <h2 id="refine-title" className="mt-1 font-serif text-[28px] leading-[1.05] sm:text-[34px]">
-              {mode.scope === "day" ? "Como melhorar este dia?" : "O que ajustar na viagem?"}
+              {mode.scope === "day" ? tx.dayHeading : tx.tripHeading}
             </h2>
           </div>
           <button
             type="button"
             disabled={loading}
             onClick={onClose}
-            aria-label="Fechar"
+            aria-label={tx.close}
             className="btn-press grid h-11 w-11 flex-none place-items-center rounded-full border border-line-strong hover:bg-soft disabled:opacity-50"
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
@@ -136,8 +124,8 @@ export function RefineDrawer({
 
         <p className="text-[15px] leading-relaxed text-ink-2">
           {mode.scope === "day"
-            ? "A agente busca novos lugares reais na região e reorganiza passeios, dicas e refeições deste dia sem repetir o que já está nos outros."
-            : "A agente repensa a curadoria dos dias mantendo suas bases e hospedagens aprovadas."}
+            ? tx.dayIntro
+            : tx.tripIntro}
         </p>
 
         <div className="flex flex-wrap gap-2 text-[14px]">
@@ -165,7 +153,7 @@ export function RefineDrawer({
           className="flex flex-col gap-3"
         >
           <label htmlFor="refine-instruction" className="text-xs font-semibold uppercase tracking-[0.12em] text-muted">
-            Seu pedido
+            {tx.yourRequest}
           </label>
           <textarea
             id="refine-instruction"
@@ -177,8 +165,8 @@ export function RefineDrawer({
             onChange={(e) => setInstruction(e.target.value)}
             placeholder={
               mode.scope === "day"
-                ? "Ex.: quero um fim de tarde em um bar com vista e menos museus…"
-                : "Ex.: troque dias muito parecidos e inclua mais mercados locais…"
+                ? tx.dayPlaceholder
+                : tx.tripPlaceholder
             }
             className="w-full resize-none rounded-2xl border border-line-strong bg-bg px-4 py-3 text-base text-ink outline-none placeholder:text-muted focus:border-ink focus:ring-2 focus:ring-accent/30 sm:text-[15px]"
           />
@@ -189,12 +177,12 @@ export function RefineDrawer({
               disabled={loading || instruction.trim().length < 2}
               className="btn-press btn-lift min-h-11 rounded-full bg-accent px-5 text-sm font-semibold text-bg disabled:opacity-50"
             >
-              {loading ? "Ajustando…" : "Aplicar ajuste"}
+              {loading ? tx.applying : tx.apply}
             </button>
           </div>
         </form>
 
-        {loading && <RouteDots label="Repensando o roteiro com lugares reais" />}
+        {loading && <RouteDots label={tx.working} />}
         {error && (
           <p role="alert" className="rounded-2xl border border-warn/40 bg-bg p-4 text-sm text-warn">
             {error}
@@ -202,7 +190,7 @@ export function RefineDrawer({
         )}
 
         <button type="button" disabled={loading} onClick={onClose} className="mt-auto self-start text-sm text-ink-2 underline underline-offset-4 hover:text-ink disabled:opacity-50">
-          Cancelar
+          {tx.cancel}
         </button>
       </aside>
     </div>

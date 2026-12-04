@@ -2,9 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useT } from "@/lib/i18n/client";
 
 export function InviteForm({ token, lockedEmail }: { token: string; lockedEmail: string | null }) {
   const router = useRouter();
+  const t = useT();
   const [name, setName] = useState("");
   const [email, setEmail] = useState(lockedEmail ?? "");
   const [password, setPassword] = useState("");
@@ -16,11 +18,11 @@ export function InviteForm({ token, lockedEmail }: { token: string; lockedEmail:
     e.preventDefault();
     if (busy) return;
     if (password.length < 10) {
-      setError("A senha precisa ter pelo menos 10 caracteres.");
+      setError(t.auth.passwordTooShort);
       return;
     }
     if (password !== confirm) {
-      setError("As senhas não conferem.");
+      setError(t.auth.passwordMismatch);
       return;
     }
     setBusy(true);
@@ -32,11 +34,11 @@ export function InviteForm({ token, lockedEmail }: { token: string; lockedEmail:
         body: JSON.stringify({ token, name, email: lockedEmail ?? email, password }),
       });
       const body = (await res.json()) as { error?: string };
-      if (!res.ok) throw new Error(body.error ?? "Não consegui aceitar o convite.");
+      if (!res.ok) throw new Error(body.error ?? t.auth.acceptFailed);
       router.push("/");
       router.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Não consegui aceitar o convite.");
+      setError(err instanceof Error ? err.message : t.auth.acceptFailed);
       setBusy(false);
     }
   };
@@ -45,7 +47,7 @@ export function InviteForm({ token, lockedEmail }: { token: string; lockedEmail:
     <form onSubmit={submit} className="mt-6 flex flex-col gap-4">
       <div>
         <label htmlFor="invite-name" className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.12em] text-muted">
-          Seu nome
+          {t.auth.yourName}
         </label>
         <input
           id="invite-name"
@@ -57,13 +59,13 @@ export function InviteForm({ token, lockedEmail }: { token: string; lockedEmail:
           autoComplete="name"
           value={name}
           onChange={(e) => setName(e.target.value)}
-          placeholder="Como quer ser chamado"
+          placeholder={t.auth.callYou}
           className="w-full rounded-xl border border-line-strong bg-bg px-3.5 py-2.5 text-base text-ink outline-none placeholder:text-muted focus:border-ink focus:ring-2 focus:ring-accent/30 sm:text-sm"
         />
       </div>
       <div>
         <label htmlFor="invite-email" className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.12em] text-muted">
-          E-mail
+          {t.auth.email}
         </label>
         <input
           id="invite-email"
@@ -74,13 +76,13 @@ export function InviteForm({ token, lockedEmail }: { token: string; lockedEmail:
           autoComplete="email"
           value={lockedEmail ?? email}
           onChange={(e) => setEmail(e.target.value)}
-          placeholder="voce@exemplo.com"
+          placeholder={t.auth.emailPlaceholder}
           className="w-full rounded-xl border border-line-strong bg-bg px-3.5 py-2.5 text-base text-ink outline-none placeholder:text-muted focus:border-ink focus:ring-2 focus:ring-accent/30 disabled:opacity-70 sm:text-sm"
         />
       </div>
       <div>
         <label htmlFor="invite-password" className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.12em] text-muted">
-          Senha (mínimo 10 caracteres)
+          {t.auth.passwordMin}
         </label>
         <input
           id="invite-password"
@@ -97,7 +99,7 @@ export function InviteForm({ token, lockedEmail }: { token: string; lockedEmail:
       </div>
       <div>
         <label htmlFor="invite-confirm" className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.12em] text-muted">
-          Confirmar senha
+          {t.auth.confirmPassword}
         </label>
         <input
           id="invite-confirm"
@@ -122,7 +124,7 @@ export function InviteForm({ token, lockedEmail }: { token: string; lockedEmail:
         disabled={busy}
         className="btn-press btn-lift mt-2 min-h-11 rounded-full bg-accent px-6 text-sm font-semibold text-bg disabled:opacity-50"
       >
-        {busy ? "Ativando conta…" : "Criar minha conta"}
+        {busy ? t.auth.activating : t.auth.createMine}
       </button>
     </form>
   );

@@ -104,6 +104,8 @@ export const TripSchema = z.object({
   costs: CostsSchema.optional(),
   /** Esqueleto aprovado que deu origem ao roteiro (viagens antigas não têm). */
   frame: TripFrameSchema.optional(),
+  /** Idioma em que a viagem foi escrita; ausente (viagens antigas e as em português) = português. */
+  lang: z.enum(["pt", "en"]).optional(),
 });
 export type Trip = z.infer<typeof TripSchema>;
 

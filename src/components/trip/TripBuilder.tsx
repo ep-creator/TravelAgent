@@ -8,18 +8,11 @@ import { focusOf } from "@/lib/map/focus";
 import { useMapMode } from "@/lib/map/view";
 import type { TripFrame } from "@/lib/frame/schema";
 import type { TravelerProfile } from "@/lib/profile";
-import { FRAME_REQUIRED, FRAME_REQUIRED_HINT, NOTHING_TO_BUILD } from "@/lib/trip/body";
+import { frameRequired } from "@/lib/trip/body";
+import { useLocale, useT } from "@/lib/i18n/client";
 import { readNdjson } from "@/lib/trip/ndjson";
 import { PROGRESS_STEPS, type ProgressEvent, type ProgressStep } from "@/lib/trip/schema";
 import { SiteHeader } from "../SiteHeader";
-
-const LABEL: Record<ProgressStep, string> = {
-  areas: "Atrações por base",
-  climate: "Clima típico do mês",
-  plan: "Distribuindo os dias no ritmo de vocês",
-  places: "Onde comer perto das atrações",
-  check: "Conferindo cada lugar e as distâncias a pé",
-};
 
 type StepState = { status: "waiting" | ProgressEvent["status"]; detail?: string };
 type Event = ({ type: "progress" } & ProgressEvent) | { type: "done"; id: string } | { type: "error"; message: string };
@@ -29,6 +22,8 @@ const initial = (): Record<ProgressStep, StepState> =>
 
 export function TripBuilder() {
   const router = useRouter();
+  const locale = useLocale();
+  const tx = useT().build;
   const userTextsRef = useRef<string[]>([]);
   const frameRef = useRef<TripFrame | undefined>(undefined);
   const [profile, setProfile] = useState<TravelerProfile | null | undefined>(undefined);
@@ -57,8 +52,8 @@ export function TripBuilder() {
         });
         if (!res.ok || !res.body) {
           const body = (await res.json().catch(() => ({}))) as { error?: string };
-          if (res.status === 400 && body.error === FRAME_REQUIRED) setNeedsFrame(true);
-          throw new Error(body.error ?? "Não consegui montar o roteiro.");
+          if (res.status === 400 && body.error === frameRequired(locale)) setNeedsFrame(true);
+          throw new Error(body.error ?? tx.failed);
         }
         let doneId: string | null = null;
         await readNdjson(res.body, (raw) => {
@@ -69,10 +64,10 @@ export function TripBuilder() {
         });
         if (doneId) router.replace(`/trip/${doneId}`);
       } catch (e) {
-        setError(e instanceof Error ? e.message : "Não consegui montar o roteiro.");
+        setError(e instanceof Error ? e.message : tx.failed);
       }
     },
-    [router],
+    [router, locale, tx.failed],
   );
 
   // lê o perfil guardado pela conversa e começa (uma vez, mesmo no StrictMode)
@@ -102,19 +97,19 @@ export function TripBuilder() {
         <section id="main-content" className="pointer-events-auto flex w-full flex-col gap-8 overflow-y-auto bg-bg px-8 py-10 lg:w-[560px] lg:flex-none lg:border-r lg:border-line lg:px-14">
           {profile === null ? (
             <div className="flex flex-col gap-4">
-              <h1 className="font-serif text-[44px] leading-none">Nada para montar ainda</h1>
-              <p className="text-ink-2">{NOTHING_TO_BUILD}</p>
+              <h1 className="font-serif text-[44px] leading-none">{tx.nothingTitle}</h1>
+              <p className="text-ink-2">{tx.nothing}</p>
               <Link href="/chat" className="btn-press inline-flex min-h-11 w-fit items-center rounded-full bg-ink px-5 font-semibold text-bg">
-                Ir para a conversa
+                {tx.goToChat}
               </Link>
             </div>
           ) : (
             <>
               <div>
-                <h1 className="font-serif text-[52px] leading-[0.95] tracking-tight">Montando a viagem</h1>
+                <h1 className="font-serif text-[52px] leading-[0.95] tracking-tight">{tx.heading}</h1>
                 <p className="mt-4 max-w-[42ch] text-[17px] leading-relaxed text-ink-2">
                   {profile?.destination ? `${profile.destination.name}. ` : ""}
-                  Cada etapa abaixo é uma consulta real. Quando terminar, você revisa tudo e troca o que quiser.
+                  {tx.intro}
                 </p>
               </div>
               <ol className="flex flex-col border-t border-line" aria-live="polite">
@@ -136,10 +131,10 @@ export function TripBuilder() {
                         )}
                       </span>
                       <span className="flex flex-col">
-                        <span className={st.status === "waiting" ? "text-muted" : "text-ink"}>{LABEL[s]}</span>
+                        <span className={st.status === "waiting" ? "text-muted" : "text-ink"}>{tx.steps[s]}</span>
                         {st.detail && <span className="text-sm text-muted">{st.detail}</span>}
                         <span className="sr-only">
-                          {st.status === "done" ? "concluído" : st.status === "running" ? "em andamento" : st.status === "failed" ? "falhou" : "aguardando"}
+                          {tx.status[st.status]}
                         </span>
                       </span>
                     </li>
@@ -150,7 +145,7 @@ export function TripBuilder() {
                 <div role="alert" className="rounded-2xl border border-line-strong bg-surface p-4">
                   <p>{error}</p>
                   {needsFrame && (
-                    <p className="mt-1 text-sm text-ink-2">{FRAME_REQUIRED_HINT}</p>
+                    <p className="mt-1 text-sm text-ink-2">{tx.frameRequiredHint}</p>
                   )}
                   <div className="mt-3 flex flex-wrap gap-3">
                     {!needsFrame && (
@@ -159,19 +154,19 @@ export function TripBuilder() {
                         onClick={() => profile && run(profile, userTextsRef.current, frameRef.current)}
                         className="btn-press min-h-11 rounded-full bg-ink px-5 font-semibold text-bg"
                       >
-                        Tentar de novo
+                        {tx.retry}
                       </button>
                     )}
                     <Link
                       href="/chat"
                       className={`btn-press inline-flex min-h-11 items-center rounded-full px-5 ${needsFrame ? "bg-ink font-semibold text-bg" : "border border-line-strong"}`}
                     >
-                      Voltar à conversa
+                      {tx.backToChat}
                     </Link>
                   </div>
                 </div>
               ) : (
-                <p className="text-sm text-muted">Leva cerca de meio minuto. A viagem fica salva com um link próprio.</p>
+                <p className="text-sm text-muted">{tx.takesTime}</p>
               )}
             </>
           )}

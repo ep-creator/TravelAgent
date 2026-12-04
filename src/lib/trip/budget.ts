@@ -1,3 +1,4 @@
+import { intlTag, localeOrDefault, type Locale } from "@/lib/i18n/locale";
 import { frameBudget, frameDays } from "@/lib/frame/budget";
 import type { TravelerProfile } from "@/lib/profile";
 import type { Source } from "@/lib/sources/serpapi";
@@ -25,10 +26,10 @@ export type Budget = {
   total: Range;
 };
 
-/** Moeda do perfil se for um código de 3 letras (em caixa alta); qualquer outra coisa ("US$", "real") vira BRL. */
-export function currencyOf(profile: TravelerProfile): string {
+/** Moeda do perfil se for um código de 3 letras (em caixa alta); qualquer outra coisa ("US$", "real") vira BRL (USD em inglês). */
+export function currencyOf(profile: TravelerProfile, locale: Locale = "pt"): string {
   const c = profile.budget?.currency;
-  return c && /^[A-Za-z]{3}$/.test(c) ? c.toUpperCase() : "BRL";
+  return c && /^[A-Za-z]{3}$/.test(c) ? c.toUpperCase() : locale === "en" ? "USD" : "BRL";
 }
 
 /** Pessoas do grupo: o tamanho informado ou o padrão do tipo (assumed). Sem grupo, 1. */
@@ -80,7 +81,7 @@ export function estimateBudget(trip: Trip): Budget | null {
   if (priced.length) lines.push({ key: "activities", label: "Atrações e passeios", range: times(activitiesPerPerson, people) });
   const total = lines.reduce<Range>((sum, l) => plus(sum, l.range), { low: 0, high: 0 });
 
-  return { currency: currencyOf(trip.profile), people, peopleAssumed, nights, lines, total };
+  return { currency: currencyOf(trip.profile, localeOrDefault(trip.lang)), people, peopleAssumed, nights, lines, total };
 }
 
 /**
@@ -96,19 +97,21 @@ function budgetFromFrame(trip: Trip, frame: NonNullable<Trip["frame"]>): Budget 
     lines.push({ key: "activities", label: "Atrações e passeios", range: times(perPerson, people), source: "estimate" });
   }
   const total = lines.reduce<Range>((sum, l) => plus(sum, l.range), { low: 0, high: 0 });
-  return { currency: currencyOf(trip.profile), people, peopleAssumed: false, nights: Math.max(1, frameDays(frame) - 1), lines, total };
+  return { currency: frame.currency || currencyOf(trip.profile, localeOrDefault(trip.lang)), people, peopleAssumed: false, nights: Math.max(1, frameDays(frame) - 1), lines, total };
 }
 
+const FREE: Record<Locale, string> = { pt: "Grátis", en: "Free" };
+
 /** "R$ 80–150" (símbolo uma vez), "R$ 60" quando as pontas coincidem, "Grátis" quando o máximo é 0. */
-export function formatRange(r: Range, currency: string): string {
+export function formatRange(r: Range, currency: string, locale: Locale = "pt"): string {
   const { low, high } = orderRange(r);
-  if (high === 0) return "Grátis";
+  if (high === 0) return FREE[locale];
   const digits = { minimumFractionDigits: 0, maximumFractionDigits: 0 };
-  const plain = new Intl.NumberFormat("pt-BR", digits);
+  const plain = new Intl.NumberFormat(intlTag(locale), digits);
   const tail = low === high ? "" : `–${plain.format(high)}`;
   let head: string;
   try {
-    head = new Intl.NumberFormat("pt-BR", { style: "currency", currency, ...digits }).format(low);
+    head = new Intl.NumberFormat(intlTag(locale), { style: "currency", currency, ...digits }).format(low);
   } catch {
     // código que o Intl não conhece (ex.: "US$"): número pt-BR com o código na frente, em vez de derrubar a tela
     head = `${currency} ${plain.format(low)}`;
@@ -118,6 +121,7 @@ export function formatRange(r: Range, currency: string): string {
 }
 
 /** Preço de um item do roteiro: "≈ R$ 80–150 por pessoa (estimativa)" ou "Grátis (estimativa)". */
-export function formatItemPrice(r: Range, currency: string): string {
+export function formatItemPrice(r: Range, currency: string, locale: Locale = "pt"): string {
+  if (locale === "en") return orderRange(r).high === 0 ? "Free (estimate)" : `≈ ${formatRange(r, currency, locale)} per person (estimate)`;
   return orderRange(r).high === 0 ? "Grátis (estimativa)" : `≈ ${formatRange(r, currency)} por pessoa (estimativa)`;
 }

@@ -2,9 +2,12 @@
 
 import { useId, useState } from "react";
 import { frameBudget, frameDays } from "@/lib/frame/budget";
-import { flightFacts, flightLink, frameMessages, sourceMark } from "@/lib/frame/client";
+import { flightFacts, flightLink, frameMessagesFor, sourceMark } from "@/lib/frame/client";
+import { useLocale, useT } from "@/lib/i18n/client";
+import { numberFmt, ratingFmt } from "@/lib/i18n/format";
+import type { Locale } from "@/lib/i18n/locale";
 import { areaPeek, keepsPeek, stayPeek, type FramePeek } from "@/lib/frame/map";
-import type { Base, Leg, TripFrame } from "@/lib/frame/schema";
+import type { Base, TripFrame } from "@/lib/frame/schema";
 import type { TravelerProfile } from "@/lib/profile";
 import type { Source } from "@/lib/sources/serpapi";
 import { formatRange } from "@/lib/trip/budget";
@@ -21,12 +24,6 @@ type Props = {
   onPeek: (point: FramePeek | null) => void;
 };
 
-const MODE: Record<Leg["mode"], string> = { flight: "avião", train: "trem", bus: "ônibus", car: "carro", ferry: "balsa" };
-const LEVEL = { low: "preço baixo", typical: "preço típico", high: "preço alto" } as const;
-const FLIGHT_LABEL = { cheapest: "Mais barato", best: "Melhor" } as const;
-
-const num = new Intl.NumberFormat("pt-BR");
-const rating = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
 function duration(min: number): string {
   const h = Math.floor(min / 60);
@@ -35,18 +32,20 @@ function duration(min: number): string {
   return m ? `${h} h ${String(m).padStart(2, "0")}` : `${h} h`;
 }
 
-function day(iso: string): string {
+function day(iso: string, locale: Locale): string {
   const [y, mo, d] = iso.split("-");
-  return y && mo && d ? `${d}/${mo}` : iso;
+  if (!(y && mo && d)) return iso;
+  return locale === "en" ? `${mo}/${d}` : `${d}/${mo}`;
 }
 
 /** Um valor com a marca da origem logo depois, discreta. */
 function Price({ range, currency, source, fetchedAt, suffix }: { range: Range; currency: string; source: Source; fetchedAt?: string; suffix?: string }) {
+  const locale = useLocale();
   return (
     <span>
-      <span className="whitespace-nowrap tabular-nums text-ink">{formatRange(range, currency)}</span>
+      <span className="whitespace-nowrap tabular-nums text-ink">{formatRange(range, currency, locale)}</span>
       {suffix && <span className="text-muted"> {suffix}</span>}{" "}
-      <span className="whitespace-nowrap text-[11px] uppercase tracking-wide text-muted">{sourceMark(source, fetchedAt)}</span>
+      <span className="whitespace-nowrap text-[11px] uppercase tracking-wide text-muted">{sourceMark(source, fetchedAt, locale)}</span>
     </span>
   );
 }
@@ -68,6 +67,12 @@ export function FrameCard({ frame, profile, active, onSend, onPeek }: Props) {
   const titleId = useId();
   const tabsId = useId();
   const [tab, setTab] = useState(0);
+  const locale = useLocale();
+  const tx = useT().frame;
+  const frameMessages = frameMessagesFor(locale);
+  const num = numberFmt(locale);
+  const rating = ratingFmt(locale);
+  const fmt = (r: Range) => formatRange(r, cur, locale);
   const budget = frameBudget(frame, profile);
   const cur = frame.currency;
   const people = frame.people.adults + frame.people.children;
@@ -89,12 +94,12 @@ export function FrameCard({ frame, profile, active, onSend, onPeek }: Props) {
   const header = (
     <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
       <h3 id={titleId} className="font-serif text-[26px] leading-none">
-        Esqueleto da viagem
+        {tx.title}
       </h3>
       <p className="flex items-center gap-2 text-xs tabular-nums text-muted">
         <span>v{frame.version}</span>
         <span className={`rounded-full px-2.5 py-0.5 font-semibold ${draft ? "border border-line-strong text-ink-2" : "bg-accent text-bg"}`}>
-          {draft ? "rascunho" : "aprovado"}
+          {draft ? tx.draft : tx.approved}
         </span>
       </p>
     </div>
@@ -102,14 +107,13 @@ export function FrameCard({ frame, profile, active, onSend, onPeek }: Props) {
 
   const facts = (
     <p className="mt-2 text-sm text-ink-2">
-      {day(frame.dates.start)} a {day(frame.dates.end)}
-      {frame.dates.example && <em className="text-muted"> (datas de exemplo)</em>} · {days} {days === 1 ? "dia" : "dias"} · {people}{" "}
-      {people === 1 ? "pessoa" : "pessoas"}
+      {tx.dateRange(day(frame.dates.start, locale), day(frame.dates.end, locale))}
+      {frame.dates.example && <em className="text-muted"> {tx.exampleDates}</em>} · {tx.days(days)} · {tx.people(people)}
     </p>
   );
 
   const route = (
-    <Section title="Rota">
+    <Section title={tx.route}>
       <p className="font-serif text-[19px] leading-snug">
         {frame.legs[0]?.from ?? frame.iata.from}
         {frame.bases.map((b) => (
@@ -119,7 +123,7 @@ export function FrameCard({ frame, profile, active, onSend, onPeek }: Props) {
               →
             </span>{" "}
             <span className="whitespace-nowrap">
-              {b.name} <span className="font-sans text-sm text-muted">({b.nights} {b.nights === 1 ? "noite" : "noites"})</span>
+              {b.name} <span className="font-sans text-sm text-muted">({tx.nights(b.nights)})</span>
             </span>
           </span>
         ))}
@@ -140,13 +144,13 @@ export function FrameCard({ frame, profile, active, onSend, onPeek }: Props) {
               {l.from} → {l.to}
             </span>
             <span className="text-muted">
-              {MODE[l.mode]}
+              {tx.mode[l.mode]}
               {l.durationMin ? ` · ${duration(l.durationMin)}` : ""}
             </span>
             {l.costPerPerson ? (
-              <Price range={l.costPerPerson} currency={cur} source={l.source} suffix="por pessoa" />
+              <Price range={l.costPerPerson} currency={cur} source={l.source} suffix={tx.perPerson} />
             ) : l.mode === "flight" ? (
-              <span className="text-muted">no voo abaixo</span>
+              <span className="text-muted">{tx.inFlightBelow}</span>
             ) : null}
           </li>
         ))}
@@ -160,27 +164,27 @@ export function FrameCard({ frame, profile, active, onSend, onPeek }: Props) {
   });
 
   const flights = (
-    <Section title="Voo">
+    <Section title={tx.flight}>
       <div className="mb-2 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm text-muted">
         <span>
           {frame.iata.from} ⇄ {frame.iata.to}
         </span>
-        {fl.level && <span className="rounded-full border border-line-strong px-2 py-0.5 text-[12px] text-ink-2">{LEVEL[fl.level]}</span>}
+        {fl.level && <span className="rounded-full border border-line-strong px-2 py-0.5 text-[12px] text-ink-2">{tx.level[fl.level]}</span>}
         {fl.typicalRange && (
           <span className="text-xs tabular-nums">
-            Faixa típica no Google: {formatRange(fl.typicalRange, cur)}
-            {people > 1 ? ` (~${formatRange(perPersonRange(fl.typicalRange), cur)}/pessoa)` : ""}
+            {tx.typicalRange} {fmt(fl.typicalRange)}
+            {people > 1 ? ` (~${fmt(perPersonRange(fl.typicalRange))}/${tx.personShort})` : ""}
           </span>
         )}
       </div>
       {fl.options.length === 0 ? (
         <p className="text-sm text-ink-2">
-          {fl.note ?? "A busca não trouxe opções de voo."}
+          {fl.note ?? tx.noFlights}
           {fl.searchUrl && (
             <>
               {" "}
               <a href={fl.searchUrl} target="_blank" rel="noreferrer" className={linkCls}>
-                Ver no Google Voos
+                {tx.googleFlights}
               </a>
             </>
           )}
@@ -190,38 +194,38 @@ export function FrameCard({ frame, profile, active, onSend, onPeek }: Props) {
           <ul className="flex flex-col gap-2.5">
             {fl.options.slice(0, 2).map((o, i) => {
               const chosen = i === (fl.options[fl.chosen] ? fl.chosen : 0);
-              const facts = flightFacts(o);
+              const facts = flightFacts(o, locale);
               return (
                 <li key={o.label} className="flex items-start justify-between gap-3 text-sm">
                   <div className="min-w-0">
                     <p>
-                      <span className="font-semibold">{FLIGHT_LABEL[o.label]}</span>
+                      <span className="font-semibold">{tx.flightLabel[o.label]}</span>
                       {!facts.estimate && <span className="text-ink-2"> · {facts.airlines}</span>}
                     </p>
                     <p className="text-muted">{facts.estimate ? facts.text : `${facts.stops} · ${duration(facts.durationMin)}`}</p>
                     <p className="mt-0.5">
                       {people > 1 && (
                         <span className="mr-1.5 font-medium tabular-nums text-ink">
-                          ~{formatRange(perPersonRange(o.price), cur)} por pessoa ·
+                          ~{fmt(perPersonRange(o.price))} {tx.perPerson} ·
                         </span>
                       )}
-                      <Price range={o.price} currency={cur} source={o.source} fetchedAt={fl.fetchedAt} suffix="ida e volta, todos" />
+                      <Price range={o.price} currency={cur} source={o.source} fetchedAt={fl.fetchedAt} suffix={tx.roundTripAll} />
                       {flightLink(o, fl) && (
                         <>
                           {" · "}
                           <a href={flightLink(o, fl)} target="_blank" rel="noreferrer" className={linkCls}>
-                            ver voo
+                            {tx.seeFlight}
                           </a>
                         </>
                       )}
                     </p>
                   </div>
                   {chosen ? (
-                    <span className={chosenCls}>escolhido</span>
+                    <span className={chosenCls}>{tx.chosen}</span>
                   ) : (
                     active && (
                       <button type="button" className={chooseCls} onClick={() => onSend(frameMessages.chooseFlight(o.label))}>
-                        Escolher
+                        {tx.choose}
                       </button>
                     )
                   )}
@@ -237,9 +241,9 @@ export function FrameCard({ frame, profile, active, onSend, onPeek }: Props) {
 
   const base: Base | undefined = frame.bases[baseIdx];
   const lodging = (
-    <Section title="Hospedagem">
+    <Section title={tx.lodging}>
       {frame.bases.length > 1 && (
-        <div role="tablist" aria-label="Bases" className="mb-3 flex flex-wrap gap-1.5">
+        <div role="tablist" aria-label={tx.bases} className="mb-3 flex flex-wrap gap-1.5">
           {frame.bases.map((b, i) => (
             <button
               key={b.id}
@@ -258,7 +262,7 @@ export function FrameCard({ frame, profile, active, onSend, onPeek }: Props) {
       )}
       {base && (
         <div role={frame.bases.length > 1 ? "tabpanel" : undefined} id={`${tabsId}-panel`} aria-labelledby={frame.bases.length > 1 ? `${tabsId}-tab-${baseIdx}` : undefined}>
-          {base.areas.length === 0 && <p className="text-sm text-muted">Sem bairros sugeridos para {base.name}.</p>}
+          {base.areas.length === 0 && <p className="text-sm text-muted">{tx.noAreas(base.name)}</p>}
           <ul className="flex flex-col gap-4">
             {base.areas.map((area, ai) => {
               const areaChosen = ai === base.chosenArea;
@@ -270,11 +274,11 @@ export function FrameCard({ frame, profile, active, onSend, onPeek }: Props) {
                       <p className="mt-0.5 text-sm text-ink-2">{area.why}</p>
                     </div>
                     {areaChosen ? (
-                      <span className={chosenCls}>bairro escolhido</span>
+                      <span className={chosenCls}>{tx.areaChosen}</span>
                     ) : (
                       active && (
                         <button type="button" className={chooseCls} onClick={() => onSend(frameMessages.chooseArea(base, area))}>
-                          Ficar aqui
+                          {tx.stayHere}
                         </button>
                       )
                     )}
@@ -312,28 +316,28 @@ export function FrameCard({ frame, profile, active, onSend, onPeek }: Props) {
                                 </p>
                                 {s.nightly && (
                                   <p>
-                                    <Price range={s.nightly} currency={cur} source={s.source} suffix="a diária" />
+                                    <Price range={s.nightly} currency={cur} source={s.source} suffix={tx.perNight} />
                                   </p>
                                 )}
                                 {s.total && (
                                   <p className="text-ink-2">
-                                    <Price range={s.total} currency={cur} source={s.source} suffix="no total" />
+                                    <Price range={s.total} currency={cur} source={s.source} suffix={tx.inTotal} />
                                   </p>
                                 )}
                                 {(s.breakfast || s.amenities.length > 0) && (
                                   <p className="mt-0.5 text-[13px] text-muted">
-                                    {[s.breakfast ? "café incluso" : "", ...s.amenities.slice(0, 4)].filter(Boolean).join(" · ")}
+                                    {[s.breakfast ? tx.breakfastIncluded : "", ...s.amenities.slice(0, 4)].filter(Boolean).join(" · ")}
                                   </p>
                                 )}
                                 {s.why && <p className="mt-1 text-[13px] leading-snug text-ink-2">{s.why}</p>}
                               </div>
                             </div>
                             {stayChosen ? (
-                              <span className={chosenCls}>escolhido</span>
+                              <span className={chosenCls}>{tx.chosen}</span>
                             ) : (
                               active && (
                                 <button type="button" className={chooseCls} onClick={() => onSend(frameMessages.chooseStay(base, area, s))}>
-                                  Escolher
+                                  {tx.choose}
                                 </button>
                               )
                             )}
@@ -352,13 +356,13 @@ export function FrameCard({ frame, profile, active, onSend, onPeek }: Props) {
   );
 
   const car = (
-    <Section title="Carro">
+    <Section title={tx.car}>
       <ul className="flex flex-col gap-1 text-sm">
         {frame.bases.map((b) => {
           const c = frame.car.perBase[b.id];
           return (
             <li key={b.id} className="text-ink-2">
-              <span className="text-ink">{b.name}:</span> {c?.use ? "com carro" : "sem carro"}
+              <span className="text-ink">{b.name}:</span> {c?.use ? tx.withCar : tx.noCar}
               {c?.why ? <span className="text-muted"> · {c.why}</span> : null}
             </li>
           );
@@ -369,35 +373,35 @@ export function FrameCard({ frame, profile, active, onSend, onPeek }: Props) {
 
   const vs = budget.vsBudget;
   const money = (
-    <Section title="Orçamento parcial">
+    <Section title={tx.partialBudget}>
       <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1.5 text-sm">
         {budget.lines.map((l) => (
           <div key={l.key} className="contents">
-            <dt className="text-ink-2">{l.label}</dt>
+            <dt className="text-ink-2">{tx.lines[l.key]}</dt>
             <dd className="text-right">
               <Price range={l.range} currency={cur} source={l.source} fetchedAt={l.key === "flights" ? fl.fetchedAt : undefined} />
             </dd>
           </div>
         ))}
         <div className="col-span-2 mt-1 flex items-baseline justify-between gap-4 border-t border-line pt-2">
-          <dt className="font-semibold">Total</dt>
-          <dd className="text-right font-serif text-[19px] tabular-nums">{formatRange(budget.total, cur)}</dd>
+          <dt className="font-semibold">{tx.total}</dt>
+          <dd className="text-right font-serif text-[19px] tabular-nums">{fmt(budget.total)}</dd>
         </div>
         {people > 1 && (
           <div className="col-span-2 flex items-baseline justify-between gap-4 text-xs text-muted">
-            <dt>Por pessoa (estimado)</dt>
-            <dd className="text-right tabular-nums">~{formatRange(perPersonRange(budget.total), cur)}</dd>
+            <dt>{tx.perPersonEstimated}</dt>
+            <dd className="text-right tabular-nums">~{fmt(perPersonRange(budget.total))}</dd>
           </div>
         )}
       </dl>
-      {budget.missing?.includes("flights") && <p className="mt-2 text-sm text-muted">O voo não entrou na soma: a busca não trouxe opção.</p>}
+      {budget.missing?.includes("flights") && <p className="mt-2 text-sm text-muted">{tx.flightMissing}</p>}
       {vs && (
         <p className={`mt-2 text-sm ${vs.status === "over" ? "text-ink" : "text-ink-2"}`}>
           {vs.status === "over"
-            ? `Acima do seu orçamento em ${formatRange(vs.diff, cur)}.`
+            ? tx.overBudget(fmt(vs.diff))
             : vs.status === "under"
-              ? `Abaixo do seu orçamento em ${formatRange(vs.diff, cur)}.`
-              : "Dentro do seu orçamento."}
+              ? tx.underBudget(fmt(vs.diff))
+              : tx.withinBudget}
         </p>
       )}
     </Section>
@@ -416,10 +420,10 @@ export function FrameCard({ frame, profile, active, onSend, onPeek }: Props) {
     <div className="flex flex-wrap items-center gap-2 border-t border-line pt-4 text-[15px]">
       {draft ? (
         <button type="button" onClick={() => onSend(frameMessages.approve)} className="btn-press btn-lift min-h-11 rounded-full bg-accent px-5 font-semibold text-bg">
-          Aprovar esqueleto
+          {tx.approve}
         </button>
       ) : (
-        <p className="mr-2 text-sm text-ink-2">Esqueleto aprovado.</p>
+        <p className="mr-2 text-sm text-ink-2">{tx.approvedNote}</p>
       )}
       <button type="button" onClick={() => onSend(frameMessages.cheaper)} className="btn-press min-h-11 rounded-full border border-line-strong px-4 hover:border-ink hover:bg-soft">
         {frameMessages.cheaper}
@@ -448,7 +452,7 @@ export function FrameCard({ frame, profile, active, onSend, onPeek }: Props) {
     return (
       <details className="rounded-2xl border border-line bg-surface px-5 py-3 text-sm">
         <summary className="min-h-9 cursor-pointer py-1.5 text-muted">
-          Esqueleto v{frame.version} · versão anterior
+          {tx.previous(frame.version)}
         </summary>
         <div className="pb-2 pt-3">{body}</div>
       </details>

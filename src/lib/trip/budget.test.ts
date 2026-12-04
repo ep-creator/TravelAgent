@@ -202,4 +202,11 @@ describe("estimateBudget com esqueleto", () => {
   it("com frame, os custos do modelo são ignorados", () => {
     expect(estimateBudget({ ...withFrame, costs: undefined })).toEqual(estimateBudget(withFrame));
   });
+
+  it("viagem em inglês sem moeda explícita usa USD (com e sem frame)", () => {
+    expect(estimateBudget({ ...trip, lang: "en" })?.currency).toBe("USD");
+    expect(estimateBudget(trip)?.currency).toBe("BRL");
+    const enFrame = { ...frame, currency: "USD" };
+    expect(estimateBudget({ ...withFrame, lang: "en", frame: enFrame })?.currency).toBe("USD");
+  });
 });

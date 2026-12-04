@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { haversineM, searchPlaces, type Place, type PlaceKind, type SearchOptions } from "../tools/places";
 import { SearchBudget, serpSearch, type Source } from "./serpapi";
+import type { Locale } from "@/lib/i18n/locale";
+import { localizeError } from "@/lib/i18n/api";
 
 type Ctx = Omit<Parameters<typeof serpSearch>[1], "budget"> & {
   budget: SearchBudget;
@@ -87,20 +89,43 @@ const isExcluded = (r: Local, baseName?: string) => {
   return false;
 };
 
-const WEEKDAY_KEY_MAP: [RegExp, string, string][] = [
-  [/^(?:mon|seg)/i, "mon", "seg"],
-  [/^(?:tue|ter)/i, "tue", "ter"],
-  [/^(?:wed|qua)/i, "wed", "qua"],
-  [/^(?:thu|qui)/i, "thu", "qui"],
-  [/^(?:fri|sex)/i, "fri", "sex"],
-  [/^(?:sat|s[aá]b)/i, "sat", "sáb"],
-  [/^(?:sun|dom)/i, "sun", "dom"],
+const WEEKDAY_KEY_MAP: [RegExp, string, string, string][] = [
+  [/^(?:mon|seg)/i, "mon", "seg", "Mon"],
+  [/^(?:tue|ter)/i, "tue", "ter", "Tue"],
+  [/^(?:wed|qua)/i, "wed", "qua", "Wed"],
+  [/^(?:thu|qui)/i, "thu", "qui", "Thu"],
+  [/^(?:fri|sex)/i, "fri", "sex", "Fri"],
+  [/^(?:sat|s[aá]b)/i, "sat", "sáb", "Sat"],
+  [/^(?:sun|dom)/i, "sun", "dom", "Sun"],
 ];
+
+/** Textos que vão para os lugares e as notas, por idioma (o português é o de sempre). */
+const TEXT = {
+  pt: {
+    term: "atrações turísticas",
+    everyDay: (h: string) => `seg–dom ${h}`,
+    closed: (range: string, days: string) => `${range} (fecha ${days})`,
+    notFoundBecause: (base: string, why: string) => `Não achei atrações para ${base}: ${why}`,
+    notFound: (base: string) => `Não achei atrações para ${base}.`,
+    osmNote: "Atrações do OpenStreetMap, sem nota nem avaliações do Google.",
+  },
+  en: {
+    term: "tourist attractions",
+    everyDay: (h: string) => `Mon–Sun ${h}`,
+    closed: (range: string, days: string) => `${range} (closed ${days})`,
+    notFoundBecause: (base: string, why: string) => `Couldn't find attractions for ${base}: ${why}`,
+    notFound: (base: string) => `Couldn't find attractions for ${base}.`,
+    osmNote: "Attractions from OpenStreetMap, with no Google rating or reviews.",
+  },
+} satisfies Record<Locale, unknown>;
 
 function parseOperatingHours(
   op?: Record<string, string>,
   fallbackHours?: string,
+  locale: Locale = "pt",
 ): { openingHours?: string; closedDays?: string[] } {
+  const T = TEXT[locale];
+  const label = (m: (typeof WEEKDAY_KEY_MAP)[number]) => (locale === "en" ? m[3] : m[2]);
   if (!op || !Object.keys(op).length) {
     const clean = fallbackHours?.trim();
     return clean ? { openingHours: clean } : {};
@@ -114,10 +139,10 @@ function parseOperatingHours(
     if (/closed|fechado/i.test(val)) {
       if (mapped && !closedDays.includes(mapped[1])) {
         closedDays.push(mapped[1]);
-        closedPt.push(mapped[2]);
+        closedPt.push(label(mapped));
       }
     } else if (val && mapped) {
-      openHours.push({ label: mapped[2], value: val });
+      openHours.push({ label: label(mapped), value: val });
     }
   }
   let openingHours: string | undefined;
@@ -125,9 +150,9 @@ function parseOperatingHours(
     const firstVal = openHours[0].value;
     const allSame = openHours.every((o) => o.value === firstVal);
     if (openHours.length === 7 && allSame) {
-      openingHours = `seg–dom ${firstVal}`;
+      openingHours = T.everyDay(firstVal);
     } else if (closedPt.length && openHours.length >= 2) {
-      openingHours = `${openHours[0].label}–${openHours[openHours.length - 1].label} (fecha ${closedPt.join(", ")})`;
+      openingHours = T.closed(`${openHours[0].label}–${openHours[openHours.length - 1].label}`, closedPt.join(", "));
     } else {
       openingHours = `${openHours[0].label}–${openHours[openHours.length - 1].label} ${firstVal}`;
     }
@@ -148,9 +173,9 @@ function attractionKind(r: Local): PlaceKind {
   return "sight";
 }
 
-function toPlace(r: Local, kind: PlaceKind, from: { latitude: number; longitude: number }): Place {
+function toPlace(r: Local, kind: PlaceKind, from: { latitude: number; longitude: number }, locale: Locale = "pt"): Place {
   const { latitude, longitude } = r.gps_coordinates;
-  const hrs = parseOperatingHours(r.operating_hours, r.hours);
+  const hrs = parseOperatingHours(r.operating_hours, r.hours, locale);
   return {
     id: `google:${r.place_id ?? `${latitude},${longitude}`}`,
     name: r.title,
@@ -227,7 +252,9 @@ export async function findAttractions(
   ctx: Ctx,
 ): Promise<{ places: Place[]; source: Source; note?: string }> {
   const limit = q.limit ?? DEFAULT_ATTRACTIONS;
-  const rawTerms = ["atrações turísticas", ...q.interests.filter(Boolean).slice(0, MAX_EXTRA_QUERIES)];
+  const locale = ctx.locale ?? "pt";
+  const T = TEXT[locale];
+  const rawTerms = [T.term, ...q.interests.filter(Boolean).slice(0, MAX_EXTRA_QUERIES)];
   const queries: string[] = [];
   const seenQ = new Set<string>();
   const pushQuery = (term: string) => {
@@ -262,7 +289,7 @@ export async function findAttractions(
     for (const r of parseLocal(res.data)) {
       if (isExcluded(r, q.base)) continue;
       if (haversineM(q, r.gps_coordinates) > MAX_ATTRACTION_DIST_M) continue;
-      found.push(toPlace(r, attractionKind(r), q));
+      found.push(toPlace(r, attractionKind(r), q, locale));
     }
   }
   const google = dedupe(
@@ -278,15 +305,15 @@ export async function findAttractions(
   );
   if (!osm.ok) {
     if (google.length) return { places: google, source: "google" };
-    return { places: [], source: "estimate", note: `Não achei atrações para ${q.base}: ${osm.error}` };
+    return { places: [], source: "estimate", note: T.notFoundBecause(q.base, localizeError(osm.error, locale)) };
   }
   const osmRanked = osm.places
     .map((p) => ({ ...p, source: "osm" as const }))
     .sort((a, b) => Number(!!b.wikidata) - Number(!!a.wikidata) || a.distanceM - b.distanceM);
   const places = dedupe([...google, ...osmRanked]).slice(0, limit);
   if (google.length) return { places, source: "google" };
-  if (!places.length) return { places: [], source: "estimate", note: `Não achei atrações para ${q.base}.` };
-  return { places, source: "osm", note: "Atrações do OpenStreetMap, sem nota nem avaliações do Google." };
+  if (!places.length) return { places: [], source: "estimate", note: T.notFound(q.base) };
+  return { places, source: "osm", note: T.osmNote };
 }
 
 function foodPlaceKind(r: Local, allowedKinds?: PlaceKind[]): PlaceKind {
@@ -300,14 +327,14 @@ function foodPlaceKind(r: Local, allowedKinds?: PlaceKind[]): PlaceKind {
 
 export async function findFood(q: FoodQuery, ctx: Ctx): Promise<{ places: Place[]; source: Source }> {
   const limit = q.limit ?? DEFAULT_FOOD;
-  const searchQuery = q.query?.trim() || "restaurantes";
+  const searchQuery = q.query?.trim() || (ctx.locale === "en" ? "restaurants" : "restaurantes");
   const osmKinds: PlaceKind[] = q.kinds?.length ? q.kinds : ["food", "cafe"];
   const maxDistM = Math.max(q.radiusM * 2, 5_000);
   const res = await googleQuery(searchQuery, 16, q, ctx);
   if (res.ok) {
     const places = parseLocal(res.data)
       .filter((r) => isFood(r) && haversineM(q, r.gps_coordinates) <= maxDistM)
-      .map((r) => toPlace(r, foodPlaceKind(r, q.kinds), q))
+      .map((r) => toPlace(r, foodPlaceKind(r, q.kinds), q, ctx.locale))
       .sort((a, b) => foodScore(b) - foodScore(a) || (b.reviews ?? 0) - (a.reviews ?? 0));
     const seen = new Set<string>();
     const unique = places.filter((p) => !seen.has(p.id) && !!seen.add(p.id)).slice(0, limit);
