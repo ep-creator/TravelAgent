@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { dataPath } from "../data-dir";
 import { TripSchema, type Trip } from "./schema";
 import { tripSubtitle } from "./view";
+import type { Locale } from "@/lib/i18n/locale";
 
 /**
  * Viagens salvas como arquivos JSON (uma por id). Simples e suficiente para rodar localmente;
@@ -53,7 +54,7 @@ export function createTripStore(dir: string) {
         return null;
       }
     },
-    async list(limit = 12, filter?: { ownerId?: string; includeUnowned?: boolean }): Promise<TripSummary[]> {
+    async list(limit = 12, filter?: { ownerId?: string; includeUnowned?: boolean; locale?: Locale }): Promise<TripSummary[]> {
       let entries;
       try {
         entries = await readdir(dir, { withFileTypes: true });
@@ -82,7 +83,7 @@ export function createTripStore(dir: string) {
           return {
             id: t.id,
             destination: t.title?.trim() || t.profile.destination?.name || t.frame?.bases[0]?.name || "Viagem",
-            subtitle: tripSubtitle(t),
+            subtitle: tripSubtitle(t, filter?.locale),
             daysCount: t.days.length,
             basesCount: t.frame?.bases.length ?? 1,
             placedStops,

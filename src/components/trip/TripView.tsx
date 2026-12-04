@@ -8,17 +8,19 @@ import { sourceMark } from "@/lib/frame/client";
 import { focusOf } from "@/lib/map/focus";
 import type { MapPoint } from "@/lib/map/points";
 import { useMapMode } from "@/lib/map/view";
-import { MONTH_NAMES } from "@/lib/chat/notes";
+import { monthName } from "@/lib/chat/notes";
 import { placeParts } from "@/lib/profile-rows";
 import type { Place } from "@/lib/tools/places";
 import { currencyOf, estimateBudget, formatRange, peopleOf } from "@/lib/trip/budget";
-import { dayHeader, dayMapPoints, dayMobilitySummary } from "@/lib/trip/dayview";
+import { badgeLabel, dayHeader, dayMapPoints, dayMobilitySummary } from "@/lib/trip/dayview";
 import type { TripEdit } from "@/lib/trip/edit";
 import { analyzeDay } from "@/lib/trip/insights";
 import { eventsSearchUrl, flightsSearchUrl, staysSearchUrl } from "@/lib/trip/links";
 import { isMealKind } from "@/lib/trip/meals";
 import type { Day, Item, Slot, Trip } from "@/lib/trip/schema";
-import { KIND_LABEL, tripSubtitle } from "@/lib/trip/view";
+import { kindLabel, tripSubtitle } from "@/lib/trip/view";
+import { localeOrDefault } from "@/lib/i18n/locale";
+import { getDict } from "@/lib/i18n/dict";
 import { nextZoom } from "@/lib/trip/zoom";
 import { PlacePhoto } from "../PlacePhoto";
 import { useLocale, useT } from "@/lib/i18n/client";
@@ -45,8 +47,11 @@ function basePoints(trip: Trip): MapPoint[] {
 
 export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip; readOnly?: boolean }) {
   const router = useRouter();
+  const locale = useLocale();
   const tx = useT().trip;
   const [trip, setTrip] = useState(initialTrip);
+  // o que se grava na viagem segue o idioma dela (sem lang = português), não o da tela
+  const contentT = getDict(localeOrDefault(trip.lang)).trip;
   const [renamingTrip, setRenamingTrip] = useState(false);
   const [tripTitleDraft, setTripTitleDraft] = useState("");
   const [confirmDeleteTrip, setConfirmDeleteTrip] = useState(false);
@@ -531,7 +536,7 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
                 )}
               </div>
             )}
-            <p className="mt-1.5 text-sm text-ink-2 sm:text-base">{tripSubtitle(trip)}</p>
+            <p className="mt-1.5 text-sm text-ink-2 sm:text-base">{tripSubtitle(trip, locale)}</p>
             <p className="mt-1 text-xs tabular-nums text-muted">
               {tx.days(trip.days.length)} · {tx.bases(basesCount)} · {tx.mapStops(placedStops)}
               {climateStat}
@@ -739,7 +744,7 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
                 kind: "updateItem",
                 day: target.day,
                 index: target.index,
-                patch: { title: "Tempo livre", note: "Período livre no ritmo de vocês.", tip: null, durationMin: null, placeId: null },
+                patch: { title: contentT.freeTitle, note: contentT.freeNote, tip: null, durationMin: null, placeId: null },
               },
               tx.madeFree,
             );
@@ -833,7 +838,9 @@ function DayTimeline({
   const tx = useT().trip;
   const currency = currencyOf(trip.profile);
   const head = dayHeader(trip, day);
-  const insights = printMode ? [] : analyzeDay(trip, day);
+  const insights = printMode ? [] : analyzeDay(trip, day, locale);
+  const contentLocale = localeOrDefault(trip.lang);
+  const contentT = getDict(contentLocale).trip;
   const sameBaseDays = trip.days.filter((d) => d.n !== day.n && (day.base === undefined || d.base === undefined || d.base === day.base));
   const dayChoices = trip.days.map((d) => ({ n: d.n, title: d.title }));
   const sources = new Set(trip.places.map((p) => p.source).filter(Boolean));
@@ -872,7 +879,7 @@ function DayTimeline({
       {(head.badge || head.base) && (
         <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[15px] text-ink-2">
           {head.badge && (
-            <span className="rounded-full border border-line-strong px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-ink">{head.badge}</span>
+            <span className="rounded-full border border-line-strong px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-ink">{day.type ? (badgeLabel(day.type, locale) ?? head.badge) : head.badge}</span>
           )}
           {head.base && (
             <span>
@@ -884,7 +891,7 @@ function DayTimeline({
       )}
       {day.summary && <p className="mt-2 max-w-[60ch] text-pretty text-ink-2">{day.summary}</p>}
       <p className="mt-2 text-sm tabular-nums text-muted">
-        {dayMobilitySummary(day)}
+        {dayMobilitySummary(day, locale)}
         {trip.climate ? tx.typicalHigh(Math.round(trip.climate.avgHighC)) : "."}
       </p>
 
@@ -963,7 +970,7 @@ function DayTimeline({
       )}
 
       {!printMode && addingStop && onAddStop && (
-        <AddStopForm tripId={trip.id} dayN={day.n} busy={busy} onAdd={onAddStop} onCancel={() => onToggleAddStop?.()} />
+        <AddStopForm tripId={trip.id} dayN={day.n} busy={busy} onAdd={onAddStop} onCancel={() => onToggleAddStop?.()} contentLocale={contentLocale} />
       )}
 
       {!printMode && onAddStop && baseAttractionsPool.length > 0 && (
@@ -1012,7 +1019,7 @@ function DayTimeline({
                       <div className="min-w-0">
                         <p className="truncate font-semibold text-[14px] text-ink">{p.name}</p>
                         <p className="text-[11px] tabular-nums text-muted">
-                          {KIND_LABEL[p.kind]}
+                          {kindLabel(p.kind, locale)}
                           {p.rating !== undefined ? ` · ${numberFmt(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(p.rating)}★` : ""}
                           {p.reviews ? ` (${numberFmt(locale).format(p.reviews)})` : ""}
                         </p>
@@ -1029,8 +1036,8 @@ function DayTimeline({
                           slot: "afternoon",
                           role: "anchor",
                           title: p.name,
-                          note: p.description ?? `${KIND_LABEL[p.kind]} em ${basePoolName}.`,
-                          ...(p.openingHours ? { tip: `Horário: ${p.openingHours}.` } : {}),
+                          note: p.description ?? contentT.poolNote(kindLabel(p.kind, contentLocale), basePoolName),
+                          ...(p.openingHours ? { tip: contentT.hoursTip(p.openingHours) } : {}),
                           place: p,
                         })
                       }
@@ -1128,7 +1135,7 @@ function Overview({ trip }: { trip: Trip }) {
   const city = dest ? placeParts(dest).slice(0, 2).join(", ") : "";
   // mesma contagem do orçamento (tamanho informado ou padrão do tipo)
   const adults = p.party ? peopleOf(p).people : undefined;
-  const month = trip.climate ? MONTH_NAMES[trip.climate.month - 1] : p.when?.month;
+  const month = trip.climate ? monthName(trip.climate.month, locale) : p.when?.month;
   const budget = estimateBudget(trip);
   const essentials = trip.overview.essentials;
 
@@ -1179,7 +1186,7 @@ function Overview({ trip }: { trip: Trip }) {
                 <p className="text-[15px] text-ink-2">{n.why}</p>
                 {dest && (
                   <a
-                    href={staysSearchUrl({ city: `${n.name}, ${dest.name}`, startDate: p.when?.startDate, endDate: p.when?.endDate, adults })}
+                    href={staysSearchUrl({ city: `${n.name}, ${dest.name}`, startDate: p.when?.startDate, endDate: p.when?.endDate, adults }, locale)}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="mt-1 inline-block text-sm underline underline-offset-4 print:hidden"
@@ -1201,7 +1208,7 @@ function Overview({ trip }: { trip: Trip }) {
           </p>
           {dest && (
             <a
-              href={flightsSearchUrl({ origin: p.origin, destination: city, startDate: p.when?.startDate, endDate: p.when?.endDate })}
+              href={flightsSearchUrl({ origin: p.origin, destination: city, startDate: p.when?.startDate, endDate: p.when?.endDate }, locale)}
               target="_blank"
               rel="noopener noreferrer"
               className="mt-3 inline-flex min-h-11 items-center rounded-full bg-ink px-5 text-sm font-semibold text-bg print:hidden"
@@ -1238,7 +1245,7 @@ function Overview({ trip }: { trip: Trip }) {
           </ul>
           {dest && (
             <a
-              href={eventsSearchUrl({ city: dest.name, month })}
+              href={eventsSearchUrl({ city: dest.name, month }, locale)}
               target="_blank"
               rel="noopener noreferrer"
               className="mt-4 inline-block text-sm underline underline-offset-4 print:hidden"
@@ -1257,7 +1264,7 @@ function Overview({ trip }: { trip: Trip }) {
             <dl className="mt-4 max-w-[560px] border-t border-line">
               {budget.lines.map((l) => (
                 <div key={l.key} className="flex items-baseline justify-between gap-4 border-b border-line py-2.5 text-[15px]">
-                  <dt className="text-ink-2">{l.label}</dt>
+                  <dt className="text-ink-2">{locale === "en" ? tx.budgetLines[l.key] : l.label}</dt>
                   <dd className="text-right tabular-nums">
                     {formatRange(l.range, budget.currency, locale)}
                     {l.source && <span className="ml-2 whitespace-nowrap text-[11px] uppercase tracking-wide text-muted">{sourceMark(l.source, undefined, locale)}</span>}

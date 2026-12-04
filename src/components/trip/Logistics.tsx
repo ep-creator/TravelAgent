@@ -134,12 +134,15 @@ export function Logistics({ trip }: { trip: Trip }) {
           <ul className="flex flex-col gap-4">
             {frame.bases.map((b) => {
               const { area, stay } = chosenOf(b);
-              const searchUrl = staysSearchUrl({
+              const searchUrl = staysSearchUrl(
+                {
                 city: area ? `${area.name}, ${b.name}` : b.name,
                 startDate: frame.dates.example ? undefined : frame.dates.start,
                 endDate: frame.dates.example ? undefined : frame.dates.end,
                 adults,
-              });
+                },
+                locale,
+              );
               return (
                 <li key={b.id} className="flex items-start gap-3.5 text-[15px]">
                   <PlacePhoto src={stay?.image} alt={stay?.name ?? b.name} className="h-20 w-24 flex-none rounded-xl bg-soft object-cover sm:h-24 sm:w-28" />

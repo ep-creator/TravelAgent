@@ -222,3 +222,18 @@ describe("trocas com papéis (roteiro com esqueleto)", () => {
     expect(withNew.days[0].items[0]).toMatchObject({ tip: "Chegue cedo", durationMin: 60 });
   });
 });
+
+describe("suggestSwaps e o idioma da viagem", () => {
+  it("viagem em inglês: prompt e motivo de reserva em inglês", async () => {
+    const m = modelReturning([]);
+    const r = await suggestSwaps({ trip: { ...trip, lang: "en" }, day: 1, index: 1, request: "", model: m, fetchImpl: emptyOverpass });
+    const p = JSON.stringify(m.doGenerateCalls[0].prompt);
+    expect(p).toContain("The traveler wants to swap");
+    expect(r.options[0]?.why ?? "").toMatch(/^Close to /);
+  });
+  it("viagem sem lang: prompt em português", async () => {
+    const m = modelReturning([]);
+    await suggestSwaps({ trip, day: 1, index: 1, request: "", model: m, fetchImpl: emptyOverpass });
+    expect(JSON.stringify(m.doGenerateCalls[0].prompt)).toContain("O viajante quer trocar");
+  });
+});

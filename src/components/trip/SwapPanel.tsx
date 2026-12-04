@@ -6,7 +6,9 @@ import { isMealKind } from "@/lib/trip/meals";
 import type { Trip } from "@/lib/trip/schema";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { numberFmt } from "@/lib/i18n/format";
-import { KIND_LABEL } from "@/lib/trip/view";
+import { kindLabel } from "@/lib/trip/view";
+import { getDict } from "@/lib/i18n/dict";
+import { localeOrDefault } from "@/lib/i18n/locale";
 import { PlacePhoto } from "../PlacePhoto";
 import { RouteDots } from "../RouteDots";
 
@@ -236,7 +238,7 @@ export function SwapPanel({
                     <div className="min-w-0">
                       <p className="truncate font-semibold text-[15px] text-ink">{p.name}</p>
                       <p className="text-xs tabular-nums text-muted">
-                        {KIND_LABEL[p.kind]}
+                        {kindLabel(p.kind, locale)}
                         {p.rating !== undefined ? ` · ${numberFmt(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(p.rating)}★` : ""}
                         {p.reviews ? ` (${numberFmt(locale).format(p.reviews)})` : ""}
                       </p>
@@ -251,8 +253,8 @@ export function SwapPanel({
                     onClick={() =>
                       apply({
                         place: p,
-                        why: p.description ?? `${KIND_LABEL[p.kind]} em ${baseName} selecionado da lista do destino.`,
-                        ...(p.openingHours ? { tip: `Horário: ${p.openingHours}.` } : {}),
+                        why: p.description ?? getDict(localeOrDefault(trip.lang)).trip.catalogWhy(kindLabel(p.kind, localeOrDefault(trip.lang)), baseName),
+                        ...(p.openingHours ? { tip: getDict(localeOrDefault(trip.lang)).trip.hoursTip(p.openingHours) } : {}),
                       })
                     }
                     className="btn-press min-h-9 flex-none rounded-full border border-line-strong px-3.5 text-xs font-semibold text-ink hover:border-ink hover:bg-soft disabled:opacity-50"
@@ -285,7 +287,7 @@ export function SwapPanel({
                         <p className="mt-1 text-[15px] text-ink-2">{o.why}</p>
                         {o.tip && <p className="mt-1 text-[13px] text-ink">{t.item.tipPrefix} {o.tip}</p>}
                         <p className="mt-1 text-[13px] text-muted">
-                          {KIND_LABEL[o.place.kind]}
+                          {kindLabel(o.place.kind, locale)}
                           {o.place.cuisine ? `, ${o.place.cuisine}` : ""}
                           {o.durationMin ? ` · ~${o.durationMin} min` : ""}
                         </p>

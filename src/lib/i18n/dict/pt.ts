@@ -231,6 +231,12 @@ export const pt = {
   },
   trip: {
     pageTitle: "Viagem · TravelAgent",
+    freeTitle: "Tempo livre",
+    freeNote: "Período livre no ritmo de vocês.",
+    poolNote: (kind: string, base: string) => `${kind} em ${base}.`,
+    catalogWhy: (kind: string, base: string) => `${kind} em ${base} selecionado da lista do destino.`,
+    hoursTip: (h: string) => `Horário: ${h}.`,
+    budgetLines: { flights: "Voos ida e volta", legs: "Trechos", lodging: "Hospedagem", car: "Carro", food: "Comida", transport: "Transporte local", activities: "Atrações e passeios" },
     saveFailed: "Não consegui salvar a alteração.",
     undone: "Alteração desfeita.",
     wholeDay: "Ver o dia inteiro",

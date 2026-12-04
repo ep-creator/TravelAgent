@@ -18,7 +18,7 @@ export async function GET(req?: Request) {
   if (!auth.ok) return auth.response;
   const trips = await defaultTripStore().list(
     50,
-    auth.user ? { ownerId: auth.user.id, includeUnowned: auth.user.role === "admin" } : undefined,
+    { ...(auth.user ? { ownerId: auth.user.id, includeUnowned: auth.user.role === "admin" } : {}), ...(req ? { locale: localeFromRequest(req) } : {}) },
   );
   return Response.json({ trips }, { headers: { "cache-control": "no-store" } });
 }

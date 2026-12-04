@@ -187,3 +187,30 @@ describe("refineTrip", () => {
     expect(res.trip.days[1].items.map((x) => x.placeId)).toEqual([miradouro.id]);
   });
 });
+
+describe("refineTrip e o idioma da viagem", () => {
+  const promptOf = (m: ReturnType<typeof modelReturning>) => JSON.stringify(m.doGenerateCalls[0].prompt);
+  const out = { summary: "ok", days: [{ n: 2, type: "normal", title: "X", summary: "", items: [] }] };
+  it("viagem sem lang (antiga ou em português): prompt em português", async () => {
+    const m = modelReturning(out);
+    await refineTrip({ trip: baseTrip(), request: { scope: "day", day: 2, instruction: "more relaxed" }, model: m, fetchImpl: overpassReturning([]) });
+    expect(promptOf(m)).toContain("Você está ajustando o roteiro");
+  });
+  it("viagem em inglês: prompt em inglês", async () => {
+    const m = modelReturning(out);
+    await refineTrip({ trip: { ...baseTrip(), lang: "en" }, request: { scope: "day", day: 2, instruction: "mais calmo" }, model: m, fetchImpl: overpassReturning([]) });
+    const p = promptOf(m);
+    expect(p).toContain("You are adjusting the itinerary");
+    expect(p).not.toContain("Você está ajustando");
+  });
+});
+
+describe("descrições dos esquemas de ajuste e troca", () => {
+  it("todas têm tradução", async () => {
+    const { asSchema } = await import("ai");
+    const { untranslated } = await import("@/lib/i18n/schema");
+    const { RefineOutputSchema } = await import("./refine");
+    const { OptionsSchema } = await import("./swap");
+    expect([...(await untranslated(asSchema(RefineOutputSchema))), ...(await untranslated(asSchema(OptionsSchema)))]).toEqual([]);
+  });
+});

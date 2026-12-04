@@ -57,6 +57,11 @@ export const DESCRIPTIONS_EN: Record<string, string> = {
   "Diária de hospedagem para o grupo todo, no estilo do perfil": "Nightly lodging for the whole group, in the profile's style",
   "Comida por dia por pessoa": "Food per day per person",
   "Transporte local por dia por pessoa": "Local transport per day per person",
+  // ajuste e troca do roteiro
+  "1 a 2 frases em português explicando o que mudou": "1 to 2 sentences in English explaining what changed",
+  "1 frase: por que atende ao pedido": "1 sentence: why it meets the request",
+  "Dica prática curta para este lugar, ou null": "Short practical tip for this place, or null",
+  "Duração sugerida em minutos, ou null": "Suggested duration in minutes, or null",
   // planejadora do esqueleto
   "Nome real do bairro, como os moradores chamam": "Real neighborhood name, as locals call it",
   "Latitude aproximada do coração do bairro": "Approximate latitude of the heart of the neighborhood",

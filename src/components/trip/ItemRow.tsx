@@ -7,7 +7,7 @@ import { formatDuration, legGuidance, mealNote } from "@/lib/trip/dayview";
 import { SLOTS, type Day, type Slot } from "@/lib/trip/schema";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { numberFmt, ratingFmt as ratingFmtOf } from "@/lib/i18n/format";
-import { KIND_LABEL } from "@/lib/trip/view";
+import { kindLabel } from "@/lib/trip/view";
 import { PlacePhoto } from "../PlacePhoto";
 
 
@@ -86,7 +86,7 @@ export function ItemRow({
   const pickable = !!place && !!onPick && !printMode && !editing;
   const anchor = it.role === "anchor";
   const meal = it.role === "meal";
-  const nearNote = mealNote(day, i);
+  const nearNote = mealNote(day, i, locale);
   const total = totalItems ?? day.items.length;
 
   if (editing) {
@@ -318,7 +318,7 @@ export function ItemRow({
             )}
             {place && (
               <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-muted">
-                <span>{KIND_LABEL[place.kind]}</span>
+                <span>{kindLabel(place.kind, locale)}</span>
                 {place.rating !== undefined && (
                   <span className="inline-flex items-center gap-0.5 tabular-nums">
                     {ratingFmt.format(place.rating)}
@@ -331,7 +331,7 @@ export function ItemRow({
                 {place.cuisine && <span>{place.cuisine}</span>}
                 {it.walkMinFromPrev != null &&
                   (() => {
-                    const g = legGuidance(it.walkMinFromPrev);
+                    const g = legGuidance(it.walkMinFromPrev, locale);
                     return (
                       <span className={`tabular-nums ${g.mode === "transit" ? "font-medium text-ink-2" : ""}`}>
                         {g.label}

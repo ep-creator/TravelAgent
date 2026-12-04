@@ -1,5 +1,6 @@
 import type { Place } from "@/lib/tools/places";
 import type { Day, Trip } from "./schema";
+import type { Locale } from "@/lib/i18n/locale";
 
 export type DayInsight = {
   id: string;
@@ -16,7 +17,72 @@ const OUTDOOR_KINDS = new Set<Place["kind"]>(["park", "viewpoint", "sight"]);
  * Audita um dia do roteiro em busca de oportunidades práticas (deslocamento longo, carga horária alta,
  * risco de chuva em dia ao ar livre, ou jantar ausente). Devolve no máximo 2 sugestões por dia.
  */
-export function analyzeDay(trip: Trip, day: Day): DayInsight[] {
+export function analyzeDay(trip: Trip, day: Day, locale: Locale = "pt"): DayInsight[] {
+  const found = analyzeDayPt(trip, day);
+  return locale === "en" ? found.map((i) => toEnglish(i, trip, day)) : found;
+}
+
+/** As mesmas sugestões em inglês (o português é o texto de origem). */
+function toEnglish(i: DayInsight, trip: Trip, day: Day): DayInsight {
+  const walk = /Entre (.+) e (.+) dá ~(\d+) min/.exec(i.detail);
+  switch (i.id) {
+    case "long-hop":
+      return {
+        ...i,
+        title: "Long hop in the day",
+        detail: walk ? `Between ${walk[1]} and ${walk[2]} it's ~${walk[3]} min on foot; worth regrouping by neighborhood.` : i.detail,
+        actionLabel: "Reorganize route",
+        refinePrompt: walk
+          ? `Reorganize this day's stops to cut the long hop between ${walk[1]} and ${walk[2]}, keeping everything in the same neighborhood or area.`
+          : "Reorganize this day's stops to cut the long hops, keeping everything in the same neighborhood or area.",
+      };
+    case "thin-day":
+      return {
+        ...i,
+        title: "Day light on details",
+        detail: day.items.some((it) => it.role !== "meal" && it.placeId)
+          ? "This day has only 1 stop on the map and no practical tip on timing or tickets."
+          : "This day has no stops on the map or practical tips yet.",
+        actionLabel: "Fill in with AI",
+        refinePrompt: `Enrich Day ${day.n} with 2 to 3 real stops in the same area (using real places at the destination), practical tips on timing/tickets and nearby lunch and dinner suggestions.`,
+      };
+    case "heavy-day": {
+      const hours = /Mais de (\d+) h/.exec(i.detail);
+      const count = /^(\d+) passeios/.exec(i.detail);
+      return {
+        ...i,
+        title: "Day too packed",
+        detail: hours
+          ? `Over ${hours[1]} h of visits planned; leaving some breathing room makes the day better.`
+          : `${count?.[1] ?? "Many"} outings in one day can be tiring at a slow pace.`,
+        actionLabel: "Make it lighter",
+        refinePrompt: "Give this day a lighter pace, keeping only the 2 main stops and some breathing room.",
+      };
+    }
+    case "rain-risk": {
+      const pct = trip.climate ? Math.round(trip.climate.rainyDayShare * 10) * 10 : 0;
+      return {
+        ...i,
+        title: "All-outdoor day",
+        detail: `It usually rains on ~${pct}% of days this time of year; worth having an indoor option.`,
+        actionLabel: "Rainy-day plan",
+        refinePrompt: "Add at least one indoor alternative (museum, market or gallery) in case of rain on this day.",
+      };
+    }
+    case "no-dinner":
+      return {
+        ...i,
+        title: "Evening with no dinner suggestion",
+        detail: "There's no place to have dinner near the day's last stops yet.",
+        actionLabel: "Suggest dinner",
+        refinePrompt: "Add a good real dinner suggestion in the same area as the day's last stop.",
+      };
+    default:
+      return i;
+  }
+}
+
+function analyzeDayPt(trip: Trip, day: Day): DayInsight[] {
   const out: DayInsight[] = [];
   const byId = new Map(trip.places.map((p) => [p.id, p]));
 

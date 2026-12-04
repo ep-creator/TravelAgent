@@ -7,7 +7,7 @@ import { SLOTS, type Item, type Slot } from "@/lib/trip/schema";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { numberFmt, ratingFmt as ratingFmtOf } from "@/lib/i18n/format";
 import type { Locale } from "@/lib/i18n/locale";
-import { KIND_LABEL } from "@/lib/trip/view";
+import { kindLabel } from "@/lib/trip/view";
 import type { PlaceSearchKind } from "@/lib/trip/search-places";
 import { PlacePhoto } from "../PlacePhoto";
 import { RouteDots } from "../RouteDots";
@@ -221,7 +221,7 @@ export function AddStopForm({
                       <div className="min-w-0">
                         <p className="truncate font-semibold text-ink">{p.name}</p>
                         <p className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-muted">
-                          <span>{KIND_LABEL[p.kind]}</span>
+                          <span>{kindLabel(p.kind, locale)}</span>
                           {p.cuisine && <span>{p.cuisine}</span>}
                           {p.rating !== undefined && (
                             <span className="inline-flex items-center gap-0.5 tabular-nums">

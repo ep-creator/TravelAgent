@@ -3,11 +3,19 @@ import type { MapPoint } from "@/lib/map/points";
 import type { Stay } from "@/lib/sources/stays";
 import type { Day, DayType, Trip } from "./schema";
 import { dayPoints } from "./view";
+import type { Locale } from "@/lib/i18n/locale";
 
 export type DayBadge = "Bate-volta" | "Deslocamento" | "Livre";
 
 /** Dia normal não tem selo. */
 const BADGE: Partial<Record<DayType, DayBadge>> = { daytrip: "Bate-volta", travel: "Deslocamento", free: "Livre" };
+const BADGE_EN: Record<DayBadge, string> = { "Bate-volta": "Day trip", Deslocamento: "Travel day", Livre: "Free day" };
+
+/** O selo do dia no idioma da tela. */
+export function badgeLabel(type: DayType, locale: Locale = "pt"): string | undefined {
+  const b = BADGE[type];
+  return b && (locale === "en" ? BADGE_EN[b] : b);
+}
 
 /** O bairro e o hotel escolhidos numa base (o hotel pode não existir: base sem estadia escolhida). */
 export function chosenOf(base: Base): { area?: Base["areas"][number]; stay?: Stay } {
@@ -39,7 +47,7 @@ export function dayMapPoints(trip: Trip, day: Day): MapPoint[] {
 }
 
 /** Tempo sugerido no lugar: "~45 min", "~2 h", "~1 h 30". */
-export function formatDuration(min: number): string {
+export function formatDuration(min: number, _locale: Locale = "pt"): string {
   const total = Math.round(min);
   const h = Math.floor(total / 60);
   const m = total % 60;
@@ -51,11 +59,11 @@ export function formatDuration(min: number): string {
  * Refeição que não vem logo depois da sua âncora (`near`): "perto de <âncora>", para a pessoa saber onde ela fica.
  * A ordem dos itens não muda (o Trocar usa os índices). Nos outros casos, null.
  */
-export function mealNote(day: Day, index: number): string | null {
+export function mealNote(day: Day, index: number, locale: Locale = "pt"): string | null {
   const it = day.items[index];
   if (it?.role !== "meal" || it.near == null || it.near === index - 1) return null;
   const anchor = day.items[it.near];
-  return anchor ? `perto de ${anchor.title}` : null;
+  return anchor ? (locale === "en" ? `near ${anchor.title}` : `perto de ${anchor.title}`) : null;
 }
 
 export const WALK_COMFORT_MAX_MIN = 22;
@@ -68,17 +76,29 @@ export type LegGuidance = {
 };
 
 /** Converte minutos a pé em orientação realista: até 22 min vai a pé; acima disso recomenda transporte. */
-export function legGuidance(walkMin: number): LegGuidance {
+export function legGuidance(walkMin: number, locale: Locale = "pt"): LegGuidance {
+  const en = locale === "en";
   if (walkMin <= WALK_COMFORT_MAX_MIN) {
-    return { mode: "walk", walkMin, label: `${walkMin} min a pé da parada anterior` };
+    return { mode: "walk", walkMin, label: en ? `${walkMin} min walk from the previous stop` : `${walkMin} min a pé da parada anterior` };
   }
   const transitMin = Math.max(8, Math.round(walkMin / 3.2));
-  return { mode: "transit", walkMin, transitMin, label: `~${transitMin} min de transporte (${walkMin} min a pé)` };
+  const label = en ? `~${transitMin} min by transit (${walkMin} min walk)` : `~${transitMin} min de transporte (${walkMin} min a pé)`;
+  return { mode: "transit", walkMin, transitMin, label };
 }
 
 /** Resumo de mobilidade do dia no cabeçalho da linha do tempo. */
-export function dayMobilitySummary(day: Day): string {
+export function dayMobilitySummary(day: Day, locale: Locale = "pt"): string {
   const legs = day.items.map((it) => it.walkMinFromPrev).filter((m): m is number => m != null && m > 0);
+  if (locale === "en") {
+    if (!legs.length) return "Stops close together";
+    const walk = legs.filter((m) => m <= WALK_COMFORT_MAX_MIN);
+    const transit = legs.length - walk.length;
+    const sum = walk.reduce((s, m) => s + m, 0);
+    const legsLabel = `${transit} ${transit === 1 ? "transit leg" : "transit legs"}`;
+    if (!transit) return `About ${sum} min walking between stops`;
+    if (!walk.length) return `${legsLabel} between stops`;
+    return `About ${sum} min walking · ${legsLabel}`;
+  }
   if (!legs.length) return "Paradas próximas";
   const walkLegs = legs.filter((m) => m <= WALK_COMFORT_MAX_MIN);
   const transitLegs = legs.length - walkLegs.length;

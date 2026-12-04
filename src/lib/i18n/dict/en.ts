@@ -233,6 +233,12 @@ export const en: Dict = {
   },
   trip: {
     pageTitle: "Trip · TravelAgent",
+    freeTitle: "Free time",
+    freeNote: "Free time at your own pace.",
+    poolNote: (kind: string, base: string) => `${kind} in ${base}.`,
+    catalogWhy: (kind: string, base: string) => `${kind} in ${base}, picked from the destination's list.`,
+    hoursTip: (h: string) => `Hours: ${h}.`,
+    budgetLines: { flights: "Round-trip flights", legs: "Legs", lodging: "Lodging", car: "Car", food: "Food", transport: "Local transport", activities: "Attractions and outings" },
     saveFailed: "Couldn't save the change.",
     undone: "Change undone.",
     wholeDay: "See the whole day",
