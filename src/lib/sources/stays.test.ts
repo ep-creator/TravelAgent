@@ -255,3 +255,22 @@ describe("findStays (reserva OpenStreetMap)", () => {
     expect(r.stays[0].why).toContain("Centro");
   });
 });
+
+describe("findStays em inglês", () => {
+  it("pede resultados em inglês (hl=en), mantém o mercado (gl=br) e escreve o motivo em inglês", async () => {
+    const f = jsonFetch(fixture);
+    const r = await findStays({ ...q, type: "guesthouse" }, { ...ctx(f as unknown as typeof fetch), locale: "en" });
+    const u = new URL(urls(f)[0]);
+    expect(u.searchParams.get("hl")).toBe("en");
+    expect(u.searchParams.get("gl")).toBe("br");
+    expect(u.searchParams.get("q")).toMatch(/^guesthouse, /);
+    expect(r.stays.every((s) => !/[ãõçáéíóúâêôà]/i.test(s.why ?? ""))).toBe(true);
+  });
+  it("em português tudo continua como antes", async () => {
+    const f = jsonFetch(fixture);
+    await findStays({ ...q, type: "guesthouse" }, ctx(f as unknown as typeof fetch));
+    const u = new URL(urls(f)[0]);
+    expect(u.searchParams.get("hl")).toBe("pt-BR");
+    expect(u.searchParams.get("q")).toMatch(/^pousada, /);
+  });
+});

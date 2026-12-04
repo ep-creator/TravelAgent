@@ -9,7 +9,8 @@ import { buildBrief } from "@/lib/trip/brief";
 import { currencyOf, orderRange } from "@/lib/trip/budget";
 import { MAX_DAYS, monthFromProfile } from "@/lib/trip/build";
 import { frameBudget } from "./budget";
-import { addDays, baseIds, brDate, buildFlights, checkInDates, framePeople, LIMIT_NOTE, QUOTA_NOTE, runPlanner, searchStaysFor, toBase, toLeg } from "./build";
+import { addDays, baseIds, buildFlights, checkInDates, dateLabel, FRAME_NOTES, framePeople, runPlanner, searchStaysFor, toBase, toLeg } from "./build";
+import type { Locale } from "@/lib/i18n/locale";
 import { carAllowed, FrameError, maxBases } from "./rules";
 import type { Leg, TripFrame } from "./schema";
 
@@ -39,7 +40,10 @@ export function framePrompt(o: {
   people: number;
   youngestChild?: number;
   currency: string;
+  /** Idioma do esqueleto (padrão português). */
+  locale?: Locale;
 }) {
+  if (o.locale === "en") return framePromptEn(o);
   const dest = o.profile.destination!;
   const where = [dest.name, dest.admin1, dest.country].filter(Boolean).join(", ");
   const kind = destinationKind(dest);
@@ -72,6 +76,40 @@ Estimativas na moeda ${o.currency}, em faixa: voo de ida e volta por pessoa (fli
 Textos em português do Brasil, curtos, explicando por que encaixa NESTE viajante. Nada de notas nem horários.`;
 }
 
+/** The planner prompt in English: mirrors `framePrompt` rule by rule (change both together). */
+function framePromptEn(o: Parameters<typeof framePrompt>[0]) {
+  const dest = o.profile.destination!;
+  const where = [dest.name, dest.admin1, dest.country].filter(Boolean).join(", ");
+  const kind = destinationKind(dest);
+  const nights = Math.max(1, o.days - 1);
+  const origin = o.profile.origin ?? "the origin city";
+  const car = carAllowed(o.profile.driving)
+    ? `- Car: the traveler is fine with driving (${o.profile.driving}). Decide PER BASE whether renting is worth it, with the reason in "car" (one entry per base).`
+    : `- Car: nobody will drive. In "car", use: false for every base; no car legs.`;
+  const child =
+    o.youngestChild !== undefined && o.youngestChild < 6
+      ? `- There's a child under 6: each base gets at least 3 nights, except for a justified 1-night stop (e.g. Hakone); give the reason in "why".`
+      : "";
+  return `Build the trip outline for a ${o.days}-day trip (${nights} ${nights === 1 ? "night" : "nights"}) to ${where} (center at ${dest.latitude}, ${dest.longitude}), leaving from ${origin}.
+
+Traveler dossier:
+${o.brief || "(no details beyond the destination)"}
+
+Rules for bases (cities where the traveler sleeps):
+- The nights across all bases add up to exactly ${nights} nights (days − 1).
+- Relaxed pace (slow): each base gets at least 2 nights. Traveler's pace: ${o.profile.pacing ?? "balanced"}.
+${child ? `${child}\n` : ""}- A day trip leaves from a base and goes in "dayTrips"; it doesn't create a new base.
+- At most ${maxBases(o.days)} ${maxBases(o.days) === 1 ? "base" : "bases"}.
+- Bases within ${AREA_MAX_KM[kind]} km of the destination center, with the city's real coordinates.
+- anchors: 2 to 4 anchor attractions for each base. areas: 2 or 3 REAL neighborhoods to stay in for each base, best first, with coordinates and the reason.
+${car}
+- Legs ("legs") in order: origin → base 1 → … → last base → origin. Give the mode (flight, train, bus, car, ferry) and the reason.
+- iata: IATA airport codes (3 capital letters; several separated by commas, e.g. NRT,HND) for ${origin} and for the destination.
+
+Estimates in ${o.currency}, as ranges: round-trip flight per person (flightPerPerson), nightly lodging rate for the whole group (${o.people} ${o.people === 1 ? "person" : "people"}) in the profile's style (nightly), food per day per person, local transport per day per person, car per day, and the per-person cost of each leg (0–0 for the round-trip flights).
+Texts in English, short, explaining why it fits THIS traveler. No ratings or opening hours.`;
+}
+
 /** O esqueleto da viagem: a planejadora propõe, o código confere e busca voo, trechos e hospedagem. */
 export async function proposeFrame(opts: {
   profile: TravelerProfile;
@@ -87,25 +125,29 @@ export async function proposeFrame(opts: {
   usageFile?: string;
   /** Parar: a planejadora e as buscas param. */
   signal?: AbortSignal;
+  /** Idioma do esqueleto: prompt, notas, moeda padrão e buscas (padrão português). */
+  locale?: Locale;
 }): Promise<TripFrame> {
+  const locale = opts.locale ?? "pt";
+  const N = FRAME_NOTES[locale];
   const { profile, model, fetchImpl, now = new Date(), cacheDir, usageFile, signal } = opts;
   const budget = opts.budget ?? new SearchBudget(FRAME_SEARCH_LIMIT);
   const deadline = Date.now() + (opts.deadlineMs ?? FRAME_DEADLINE_MS);
 
   const dest = profile.destination;
   // o funil (missingForFrame) fica com a ferramenta; aqui só o indispensável
-  if (!dest) throw new FrameError("Falta no perfil: o destino.");
+  if (!dest) throw new FrameError(locale === "en" ? "Missing from the profile: the destination." : "Falta no perfil: o destino.");
 
   const asked = requestedDays(profile);
   const days = Math.min(asked, MAX_DAYS);
   const people = framePeople(profile);
   const youngestChild = people.childrenAges.length ? Math.min(...people.childrenAges) : undefined;
-  const currency = currencyOf(profile);
+  const currency = currencyOf(profile, locale);
   const kind = destinationKind(dest);
 
   // 1. planejadora; a conferência recusa → 1 nova tentativa com o erro no prompt
-  const prompt = framePrompt({ brief: buildBrief(profile, opts.userTexts), profile, days, people: people.adults + people.children, youngestChild, currency });
-  const fixCtx = { days, destination: dest, kind, pacing: profile.pacing, youngestChild, driving: profile.driving, origin: profile.origin };
+  const prompt = framePrompt({ brief: buildBrief(profile, opts.userTexts, locale), profile, days, people: people.adults + people.children, youngestChild, currency, locale });
+  const fixCtx = { days, destination: dest, kind, pacing: profile.pacing, youngestChild, driving: profile.driving, origin: profile.origin, locale };
   const { plan, warnings } = await runPlanner({ model, prompt, fixCtx, deadline, signal });
   const estimates = {
     flightPerPerson: orderRange(plan.estimates.flightPerPerson),
@@ -127,7 +169,7 @@ export async function proposeFrame(opts: {
     ({ start, end } = exampleDates(month, days, now));
   }
 
-  const serpCtx = { budget, fetchImpl, cacheDir, usageFile, signal };
+  const serpCtx = { budget, fetchImpl, cacheDir, usageFile, signal, locale };
   const byName = new Map(plan.bases.map((b) => [b.name, b]));
 
   // 3. em paralelo: o voo e os trechos terrestres entre bases (até 3, sem tomar as buscas do voo e do bairro 0 de cada base)
@@ -165,11 +207,11 @@ export async function proposeFrame(opts: {
 
   // 5. notas: avisos da conferência, datas de exemplo, cota (uma vez), teto de dias
   const notes = [...warnings];
-  if (example) notes.push(`Datas de exemplo (${brDate(start)} a ${brDate(end)}): os preços mudam quando você fixar as datas.`);
-  if (quotaHit) notes.push(QUOTA_NOTE);
-  else if (found.limitHit) notes.push(LIMIT_NOTE);
-  if (found.skipped.length) notes.push(`Faltou tempo para buscar hospedagem em: ${found.skipped.join(", ")}.`);
-  if (asked > MAX_DAYS) notes.push(`A viagem tem ${asked} dias; planejo até 14 dias.`);
+  if (example) notes.push(N.exampleDates(dateLabel(start, locale), dateLabel(end, locale)));
+  if (quotaHit) notes.push(N.quota);
+  else if (found.limitHit) notes.push(N.limit);
+  if (found.skipped.length) notes.push(N.skipped(found.skipped.join(", ")));
+  if (asked > MAX_DAYS) notes.push(N.maxDays(asked));
 
   const frame: TripFrame = {
     version: 1,
@@ -190,6 +232,8 @@ export async function proposeFrame(opts: {
     },
     budget: { lines: [], total: { low: 0, high: 0 } },
     notes,
+    // português não grava o campo: o esqueleto fica igual ao de antes
+    ...(locale === "en" ? { lang: "en" as const } : {}),
   };
   frame.budget = frameBudget(frame, profile);
   return frame;

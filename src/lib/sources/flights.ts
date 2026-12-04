@@ -1,5 +1,6 @@
 import type { Range } from "../trip/schema";
 import { serpSearch, type SearchBudget, type Source } from "./serpapi";
+import type { Locale } from "@/lib/i18n/locale";
 
 export type FlightOption = {
   label: "cheapest" | "best";
@@ -31,6 +32,8 @@ type Ctx = {
   usageFile?: string;
   /** Parar: a busca é abortada. */
   signal?: AbortSignal;
+  /** Idioma dos resultados e das notas. */
+  locale?: Locale;
 };
 
 export const IATA_LIST = /^[A-Z]{3}(,[A-Z]{3})*$/;
@@ -75,6 +78,7 @@ const LARGE_GROUP_MIN = 4;
 const scaleRange = (r: Range, k: number): Range => ({ low: r.low * k, high: r.high * k });
 
 export async function findFlights(q: FlightQuery, ctx: Ctx): Promise<FlightsResult> {
+  const en = ctx.locale === "en";
   if (!IATA_LIST.test(q.from) || !IATA_LIST.test(q.to)) return fallbackResult(q, ctx);
 
   const totalPeople = Math.max(1, q.adults + q.children);
@@ -94,9 +98,9 @@ export async function findFlights(q: FlightQuery, ctx: Ctx): Promise<FlightsResu
       hl: "pt-BR",
       gl: "br",
     },
-    { budget: ctx.budget, fetchImpl: ctx.fetchImpl, cacheDir: ctx.cacheDir, usageFile: ctx.usageFile, signal: ctx.signal },
+    { budget: ctx.budget, fetchImpl: ctx.fetchImpl, cacheDir: ctx.cacheDir, usageFile: ctx.usageFile, signal: ctx.signal, locale: ctx.locale },
   );
-  if (!res.ok) return fallbackResult(q, ctx, res.reason === "quota" ? "Voos estimados: a cota de buscas esgotou." : undefined);
+  if (!res.ok) return fallbackResult(q, ctx, res.reason === "quota" ? (en ? "Estimated flights: the search quota ran out." : "Voos estimados: a cota de buscas esgotou.") : undefined);
 
   const data = res.data as { best_flights?: unknown; other_flights?: unknown; price_insights?: Record<string, unknown> };
   const best = list(data.best_flights);
@@ -124,7 +128,9 @@ export async function findFlights(q: FlightQuery, ctx: Ctx): Promise<FlightsResu
     fetchedAt: res.fetchedAt,
     ...(splitGroup
       ? {
-          note: `Tarifa calculada por pessoa × ${totalPeople} (em grupos de ${LARGE_GROUP_MIN}+, comprar separado ou em duplas evita tarifas infladas de bloco).`,
+          note: en
+            ? `Fare calculated per person × ${totalPeople} (in groups of ${LARGE_GROUP_MIN}+, buying separately or in pairs avoids inflated block fares).`
+            : `Tarifa calculada por pessoa × ${totalPeople} (em grupos de ${LARGE_GROUP_MIN}+, comprar separado ou em duplas evita tarifas infladas de bloco).`,
         }
       : {}),
   };

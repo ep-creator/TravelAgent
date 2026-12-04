@@ -26,10 +26,10 @@ export type Budget = {
   total: Range;
 };
 
-/** Moeda do perfil se for um código de 3 letras (em caixa alta); qualquer outra coisa ("US$", "real") vira BRL. */
-export function currencyOf(profile: TravelerProfile): string {
+/** Moeda do perfil se for um código de 3 letras (em caixa alta); qualquer outra coisa ("US$", "real") vira BRL (USD em inglês). */
+export function currencyOf(profile: TravelerProfile, locale: Locale = "pt"): string {
   const c = profile.budget?.currency;
-  return c && /^[A-Za-z]{3}$/.test(c) ? c.toUpperCase() : "BRL";
+  return c && /^[A-Za-z]{3}$/.test(c) ? c.toUpperCase() : locale === "en" ? "USD" : "BRL";
 }
 
 /** Pessoas do grupo: o tamanho informado ou o padrão do tipo (assumed). Sem grupo, 1. */

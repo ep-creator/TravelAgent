@@ -131,6 +131,8 @@ export const TripFrameSchema = z.object({
   }),
   budget: FrameBudgetSchema,
   notes: z.array(z.string()),
+  /** Idioma em que o esqueleto foi escrito; ausente (esqueletos antigos e os em português) = português. */
+  lang: z.enum(["pt", "en"]).optional(),
 });
 
 export type TripFrame = z.infer<typeof TripFrameSchema>;

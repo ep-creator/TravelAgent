@@ -426,3 +426,34 @@ describe("PlaceSchema", () => {
     expect(PlaceSchema.safeParse({ ...old, source: "bing" }).success).toBe(false);
   });
 });
+
+describe("findAttractions em inglês", () => {
+  const hours = {
+    local_results: [
+      {
+        title: "Pinacoteca di Brera",
+        place_id: "brera",
+        gps_coordinates: { latitude: 45.472, longitude: 9.188 },
+        rating: 4.8,
+        reviews: 32000,
+        type: "Museum",
+        operating_hours: { monday: "Closed", tuesday: "9–5", wednesday: "9–5", thursday: "9–5", friday: "9–5", saturday: "9–5", sunday: "9–5" },
+      },
+    ],
+  };
+  it("busca 'tourist attractions' com hl=en e escreve os horários em inglês", async () => {
+    const f = jsonFetch(hours);
+    const r = await findAttractions({ base: "Milan", latitude: 45.464, longitude: 9.19, interests: [], avoid: [] }, { ...ctx(f as unknown as typeof fetch), locale: "en" });
+    const u = new URL(serpUrls(f)[0]);
+    expect(u.searchParams.get("hl")).toBe("en");
+    expect(u.searchParams.get("q")).toMatch(/^tourist attractions/);
+    expect(r.places[0].openingHours).toBe("Tue–Sun (closed Mon)");
+  });
+  it("sem nada encontrado, a nota sai em inglês", async () => {
+    const r = await findAttractions(
+      { base: "Nowhere", latitude: 0, longitude: 0, interests: [], avoid: [] },
+      { ...ctx(overpassFetch([]) as unknown as typeof fetch, 0), locale: "en" },
+    );
+    expect(r.note).toBe("Couldn't find attractions for Nowhere.");
+  });
+});

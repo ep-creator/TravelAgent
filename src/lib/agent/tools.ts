@@ -299,7 +299,7 @@ export function buildTools(
           if (!deps.planner) return { ok: false, error: FRAME_FAILED };
           try {
             const budget = new SearchBudget(FRAME_SEARCH_LIMIT, turnBudget);
-            const proposed = await proposeFrame({ profile, userTexts, model: deps.planner, budget, ...frameDeps });
+            const proposed = await proposeFrame({ profile, userTexts, model: deps.planner, budget, ...frameDeps, locale });
             frame = discarded === undefined ? proposed : { ...proposed, version: discarded + 1 };
             return { ok: true, frame };
           } catch (e) {

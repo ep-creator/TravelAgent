@@ -8,6 +8,8 @@ import { orderRange, peopleOf } from "@/lib/trip/budget";
 import type { Range } from "@/lib/trip/schema";
 import { FrameError, FramePlanSchema, fixFramePlan, type FixContext, type FixedPlan, type FramePlan } from "./rules";
 import type { Base, Leg, TripFrame } from "./schema";
+import type { Locale } from "@/lib/i18n/locale";
+import { describedIn } from "@/lib/i18n/schema";
 
 /** Etapas comuns a `proposeFrame` e `adjustFrame`: planejadora, voo, hospedagem e montagem das bases. */
 
@@ -17,6 +19,41 @@ const DAY_MS = 86_400_000;
 
 export const QUOTA_NOTE = "A cota de buscas do Google acabou; o que faltou usa estimativas.";
 export const LIMIT_NOTE = "Parte da hospedagem usa estimativas (limite de buscas por esqueleto).";
+
+/** As notas que o código escreve no esqueleto, por idioma (o português é o de sempre). */
+export const FRAME_NOTES = {
+  pt: {
+    quota: QUOTA_NOTE,
+    limit: LIMIT_NOTE,
+    exampleDates: (a: string, b: string) => `Datas de exemplo (${a} a ${b}): os preços mudam quando você fixar as datas.`,
+    skipped: (list: string) => `Faltou tempo para buscar hospedagem em: ${list}.`,
+    maxDays: (asked: number) => `A viagem tem ${asked} dias; planejo até 14 dias.`,
+  },
+  en: {
+    quota: "The Google search quota ran out; what was missing uses estimates.",
+    limit: "Some lodging uses estimates (search limit per trip outline).",
+    exampleDates: (a: string, b: string) => `Example dates (${a} to ${b}): prices change once you set the dates.`,
+    skipped: (list: string) => `Ran out of time to search for lodging in: ${list}.`,
+    maxDays: (asked: number) => `The trip is ${asked} days; I plan up to 14 days.`,
+  },
+} satisfies Record<Locale, unknown>;
+
+/** A nota das datas de exemplo, em qualquer idioma (para trocá-la quando as datas são fixadas). */
+export const isExampleNote = (n: string) => n.startsWith("Datas de exemplo") || n.startsWith("Example dates");
+
+/** O que a planejadora ouve quando a resposta é recusada, por idioma. */
+const PLANNER_TEXT = {
+  pt: {
+    retry: (prompt: string, err: string) => `${prompt}\n\nSua resposta anterior foi recusada: ${err} Corrija e responda de novo.`,
+    badFormat: "a resposta não seguiu o formato pedido.",
+    invalid: (err: string) => `A planejadora não propôs um esqueleto válido: ${err}`,
+  },
+  en: {
+    retry: (prompt: string, err: string) => `${prompt}\n\nYour previous answer was rejected: ${err} Fix it and answer again.`,
+    badFormat: "the answer didn't follow the requested format.",
+    invalid: (err: string) => `The planner didn't propose a valid trip outline: ${err}`,
+  },
+} satisfies Record<Locale, unknown>;
 /** Tempo das buscas depois da planejadora: o modelo não pode passar de `prazo − 15 s`. */
 const SEARCH_RESERVE_MS = 15_000;
 /** Mínimo de tempo dado à planejadora, mesmo com o prazo apertado. */
@@ -40,6 +77,8 @@ function isBadOutput(e: unknown) {
 const iso = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 export const addDays = (date: string, n: number) => iso(Date.parse(`${date}T00:00:00Z`) + n * DAY_MS);
 export const brDate = (date: string) => `${date.slice(8, 10)}/${date.slice(5, 7)}`;
+/** "10/11" em português, "11/10" em inglês. */
+export const dateLabel = (date: string, locale: Locale = "pt") => (locale === "en" ? `${date.slice(5, 7)}/${date.slice(8, 10)}` : brDate(date));
 /** Dias de `start` a `end`, contando os dois. */
 export const daysBetween = (start: string, end: string) => Math.round((Date.parse(end) - Date.parse(start)) / DAY_MS) + 1;
 
@@ -102,6 +141,8 @@ export async function runPlanner(o: {
 }): Promise<{ plan: FixedPlan; warnings: string[] }> {
   const plannerLeft = () => o.deadline - SEARCH_RESERVE_MS - Date.now();
   let fixed: { plan: FixedPlan; warnings: string[] } | null = null;
+  const locale = o.fixCtx.locale ?? "pt";
+  const T = PLANNER_TEXT[locale];
   let lastError = "";
   for (let attempt = 0; attempt < 2 && !fixed; attempt++) {
     // a nova tentativa só acontece se ainda sobrar tempo
@@ -110,8 +151,8 @@ export async function runPlanner(o: {
     try {
       const { output } = await generateText({
         model: o.model,
-        output: Output.object({ schema: FramePlanSchema }),
-        prompt: attempt === 0 ? o.prompt : `${o.prompt}\n\nSua resposta anterior foi recusada: ${lastError} Corrija e responda de novo.`,
+        output: Output.object({ schema: describedIn(FramePlanSchema, locale) }),
+        prompt: attempt === 0 ? o.prompt : T.retry(o.prompt, lastError),
         maxRetries: 1,
         providerOptions: { google: { thinkingConfig: { thinkingLevel: "medium" } } },
         abortSignal: o.signal ? AbortSignal.any([timeout.signal, o.signal]) : timeout.signal,
@@ -123,16 +164,16 @@ export async function runPlanner(o: {
       if (!(e instanceof FrameError) && !isBadOutput(e)) throw e;
       // o erro cru do AI SDK (em inglês) fica só no terminal
       if (!(e instanceof FrameError)) console.warn("[frame] planejadora:", e instanceof Error ? e.message : e);
-      lastError = e instanceof FrameError ? e.message : "a resposta não seguiu o formato pedido.";
+      lastError = e instanceof FrameError ? e.message : T.badFormat;
     } finally {
       timeout.clear();
     }
   }
-  if (!fixed) throw new FrameError(`A planejadora não propôs um esqueleto válido: ${lastError}`);
+  if (!fixed) throw new FrameError(T.invalid(lastError));
   return fixed;
 }
 
-export type SerpCtx = { budget: SearchBudget; fetchImpl?: typeof fetch; cacheDir?: string; usageFile?: string; signal?: AbortSignal };
+export type SerpCtx = { budget: SearchBudget; fetchImpl?: typeof fetch; cacheDir?: string; usageFile?: string; signal?: AbortSignal; locale?: Locale };
 
 /** Voo de ida e volta; a opção escolhida é a de `prefer` (padrão "best"), se existir. */
 export async function buildFlights(

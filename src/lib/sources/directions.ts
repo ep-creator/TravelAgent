@@ -1,5 +1,6 @@
 import { haversineM, type LatLng } from "../tools/places";
 import { serpSearch, type SearchBudget, type Source } from "./serpapi";
+import type { Locale } from "@/lib/i18n/locale";
 
 export type TravelTime = { durationMin: number; mode: "car" | "transit"; source: Source };
 
@@ -12,6 +13,7 @@ type Ctx = {
   usageFile?: string;
   /** Parar: a busca é abortada. */
   signal?: AbortSignal;
+  locale?: Locale;
 };
 
 const estimate = (a: LatLng, b: LatLng, mode: "car" | "transit", kmh?: number): TravelTime => {
@@ -30,7 +32,7 @@ export async function travelTime(a: LatLng, b: LatLng, mode: "car" | "transit", 
       hl: "pt-BR",
       gl: "br",
     },
-    { budget: ctx.budget, fetchImpl: ctx.fetchImpl, cacheDir: ctx.cacheDir, usageFile: ctx.usageFile, signal: ctx.signal },
+    { budget: ctx.budget, fetchImpl: ctx.fetchImpl, cacheDir: ctx.cacheDir, usageFile: ctx.usageFile, signal: ctx.signal, locale: ctx.locale },
   );
   if (res.ok) {
     const seconds = (res.data as { directions?: { duration?: unknown }[] }).directions?.[0]?.duration;
