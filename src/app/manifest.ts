@@ -1,13 +1,17 @@
 import type { MetadataRoute } from "next";
+import { getDict } from "@/lib/i18n/dict";
+import { intlTag } from "@/lib/i18n/locale";
+import { getLocale } from "@/lib/i18n/server";
 
 /** Manifesto do app instalável (Chrome/Android "Instalar app", iOS usa apple-icon + appleWebApp do layout). */
-export default function manifest(): MetadataRoute.Manifest {
+export default async function manifest(): Promise<MetadataRoute.Manifest> {
+  const locale = await getLocale();
   return {
     id: "/",
     name: "TravelAgent",
     short_name: "TravelAgent",
-    description: "Uma agente de viagem que pergunta antes de sugerir.",
-    lang: "pt-BR",
+    description: getDict(locale).app.description,
+    lang: intlTag(locale),
     start_url: "/",
     scope: "/",
     display: "standalone",
