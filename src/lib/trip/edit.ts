@@ -2,12 +2,12 @@ import { z } from "zod";
 import { PlaceSchema, type Place } from "@/lib/tools/places";
 import { newRuleId, RuleInputSchema } from "./traveler-rules";
 import { withWalkTimes } from "./build";
-import { DaySchema, SLOTS, type Day, type Item, type Slot, type Trip } from "./schema";
+import { SLOTS, type Day, type Item, type Slot, type Trip } from "./schema";
 
 export class TripEditError extends Error {}
 
-const DayNum = z.number().int().min(1).max(14);
-const ItemIdx = z.number().int().min(0).max(30);
+export const DayNum = z.number().int().min(1).max(14);
+export const ItemIdx = z.number().int().min(0).max(30);
 
 export const TripEditSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("moveItem"), day: DayNum, index: ItemIdx, toIndex: ItemIdx }),
@@ -49,11 +49,6 @@ export const TripEditSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("renameTrip"), title: z.string().trim().min(1).max(80) }),
   z.object({ kind: z.literal("addRule"), rule: RuleInputSchema }),
   z.object({ kind: z.literal("removeRule"), id: z.string().min(1).max(60) }),
-  z.object({
-    kind: z.literal("restore"),
-    days: z.array(DaySchema).min(1),
-    places: z.array(PlaceSchema),
-  }),
 ]);
 
 export type TripEdit = z.infer<typeof TripEditSchema>;
@@ -116,10 +111,6 @@ function mergePlaces(existing: Place[], added?: Place): Place[] {
 }
 
 export function applyTripEdit(trip: Trip, edit: TripEdit): Trip {
-  if (edit.kind === "restore") {
-    return { ...trip, days: edit.days, places: edit.places };
-  }
-
   // regras: só mexem no perfil; dias e frame ficam como estão (a checagem aponta a divergência)
   if (edit.kind === "addRule") {
     const rules = trip.profile.rules ?? [];

@@ -113,8 +113,10 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
   const handleUndo = useCallback(() => {
     const prev = undoTripRef.current;
     if (!prev || patching) return;
-    void patchTrip({ kind: "restore", days: prev.days, places: prev.places }, tx.undone, false);
-  }, [patching, patchTrip, tx.undone]);
+    // TODO(task 7): desfazer passa a ser do servidor (motor); por ora só limpa o estado local.
+    undoTripRef.current = null;
+    showToast(tx.undone, { ms: 3500 });
+  }, [patching, showToast, tx.undone]);
 
   const byId = useMemo(() => new Map(trip.places.map((p) => [p.id, p])), [trip.places]);
   // achados por dia, para o selo da linha do tempo (a lista completa fica na Logística)

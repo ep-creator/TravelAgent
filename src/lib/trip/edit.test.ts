@@ -126,14 +126,6 @@ describe("applyTripEdit", () => {
     expect(() => applyTripEdit(t, { kind: "swapDays", dayA: 1, dayB: 3 })).toThrow(TripEditError);
   });
 
-  it("restore restaura dias e lugares anteriores", () => {
-    const t = baseTrip();
-    const edited = applyTripEdit(t, { kind: "removeItem", day: 1, index: 0 });
-    const restored = applyTripEdit(edited, { kind: "restore", days: t.days, places: t.places });
-    expect(restored.days).toEqual(t.days);
-    expect(restored.places).toEqual(t.places);
-  });
-
   it("renameTrip define um título customizado para a viagem", () => {
     const t = baseTrip();
     const renamed = applyTripEdit(t, { kind: "renameTrip", title: "Réveillon nos Alpes" });
