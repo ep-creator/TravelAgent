@@ -1,12 +1,16 @@
 "use client";
 
+import { useId, useMemo, useState } from "react";
 import { flightFacts, sourceMark } from "@/lib/frame/client";
 import { useLocale, useT } from "@/lib/i18n/client";
 import type { Source } from "@/lib/sources/serpapi";
 import { formatRange } from "@/lib/trip/budget";
+import { checkTrip, type Finding } from "@/lib/trip/checks";
 import { chosenOf, formatDuration } from "@/lib/trip/dayview";
+import type { TripEdit } from "@/lib/trip/edit";
 import { staysSearchUrl } from "@/lib/trip/links";
 import type { Range, Trip } from "@/lib/trip/schema";
+import { effectiveRules, ruleText } from "@/lib/trip/traveler-rules";
 import { PlacePhoto } from "../PlacePhoto";
 
 const linkCls = "underline underline-offset-4 hover:text-ink print:hidden";
@@ -32,14 +36,54 @@ function Block({ title, children }: { title: string; children: React.ReactNode }
   );
 }
 
-/** Voo, trechos, hospedagem e carro do esqueleto aprovado. Viagens sem esqueleto não têm esta seção. */
-export function Logistics({ trip }: { trip: Trip }) {
+/** Ponto discreto da severidade: só a alta usa a cor de aviso; o texto vai para leitor de tela. */
+const SEVERITY_DOT: Record<Finding["severity"], string> = { high: "bg-warn", medium: "bg-ink-2", low: "bg-line-strong" };
+
+/**
+ * Voo, trechos, hospedagem e carro do esqueleto aprovado. Viagens sem esqueleto não têm esta seção.
+ * `onEdit` liga os controles de "Suas regras"; sem ele (ou em `readOnly`) a lista é só leitura.
+ * `onEdit` pode devolver se salvou: com `false` o texto digitado fica no campo.
+ */
+export function Logistics({
+  trip,
+  onEdit,
+  readOnly = false,
+}: {
+  trip: Trip;
+  onEdit?: (edit: TripEdit) => void | Promise<boolean>;
+  readOnly?: boolean;
+}) {
   const locale = useLocale();
   const t = useT();
   const tx = t.logistics;
   const tf = t.frame;
+  const tr = t.rules;
+  const tc = t.checks;
   const frame = trip.frame;
+  // puro e sem rede: roda a cada mudança da viagem, no idioma da tela
+  const findings = useMemo(() => checkTrip(trip, locale), [trip, locale]);
+  const rules = useMemo(() => effectiveRules(trip.profile, frame), [trip.profile, frame]);
+  const [draft, setDraft] = useState("");
+  const [saving, setSaving] = useState(false);
+  const inputId = useId();
   if (!frame) return null;
+  const editable = !readOnly && !!onEdit;
+  const unmetBases = new Set(findings.filter((f) => (f.check === "parking" || f.check === "breakfast") && f.baseId).map((f) => f.baseId));
+
+  const run = async (edit: TripEdit) => {
+    if (!onEdit || saving) return false;
+    setSaving(true);
+    try {
+      return (await onEdit(edit)) !== false;
+    } finally {
+      setSaving(false);
+    }
+  };
+  const addRule = async () => {
+    const text = draft.trim();
+    if (!text) return;
+    if (await run({ kind: "addRule", rule: { kind: "free", text } })) setDraft("");
+  };
   const cur = frame.currency;
   const fl = frame.flights;
   const flight = fl.options[fl.chosen] ?? fl.options[0];
@@ -56,6 +100,85 @@ export function Logistics({ trip }: { trip: Trip }) {
       </p>
 
       <div className="mt-6 flex flex-col gap-7">
+        {findings.length > 0 && (
+          <Block title={tc.title}>
+            <ul className="flex flex-col gap-2 text-[15px]">
+              {findings.map((f) => {
+                // a base já vem na mensagem; o dia, não sempre
+                const where = f.day !== undefined ? tc.day(f.day) : undefined;
+                return (
+                  <li key={f.id} className="flex items-baseline gap-2.5 leading-snug">
+                    <span aria-hidden="true" className={`h-1.5 w-1.5 flex-none translate-y-[-2px] rounded-full ${SEVERITY_DOT[f.severity]}`} />
+                    <span className="min-w-0 text-ink-2">
+                      <span className="sr-only">{tc.severity[f.severity]}: </span>
+                      {where && <span className="mr-1.5 text-sm font-medium text-ink">{where}</span>}
+                      {f.message}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </Block>
+        )}
+
+        {(rules.length > 0 || editable) && (
+          <Block title={tr.title}>
+            {rules.length > 0 ? (
+              <ul className="flex flex-col text-[15px]">
+                {rules.map((r) => (
+                  <li key={r.id} className="flex min-h-10 items-center justify-between gap-3 border-b border-line py-1.5 last:border-b-0">
+                    <span className="min-w-0 leading-snug">
+                      <span className="text-ink">{ruleText(r, locale)}</span>
+                      {r.auto && <em className="ml-1.5 text-xs text-muted">{tr.auto}</em>}
+                    </span>
+                    {editable && (
+                      <button
+                        type="button"
+                        disabled={saving}
+                        onClick={() => void run({ kind: "removeRule", id: r.id })}
+                        aria-label={`${tr.remove}: ${ruleText(r, locale)}`}
+                        className="btn-press min-h-9 flex-none rounded-full px-3 text-xs text-muted hover:bg-soft hover:text-ink disabled:opacity-50 print:hidden"
+                      >
+                        {tr.remove}
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-[15px] text-muted">{tr.empty}</p>
+            )}
+            {editable && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void addRule();
+                }}
+                className="mt-3 flex flex-wrap items-center gap-2 print:hidden"
+              >
+                <label htmlFor={inputId} className="sr-only">
+                  {tr.label}
+                </label>
+                <input
+                  id={inputId}
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                  maxLength={200}
+                  placeholder={tr.placeholder}
+                  className="min-h-10 min-w-0 flex-1 rounded-full border border-line-strong bg-surface px-4 text-sm text-ink placeholder:text-muted focus:border-ink focus:outline-none focus:ring-2 focus:ring-accent/30"
+                />
+                <button
+                  type="submit"
+                  disabled={saving || !draft.trim()}
+                  className="btn-press min-h-10 flex-none rounded-full bg-ink px-4 text-sm font-semibold text-bg disabled:opacity-50"
+                >
+                  {tr.add}
+                </button>
+              </form>
+            )}
+          </Block>
+        )}
+
         <Block title={tf.flight}>
           {flight && facts ? (
             <div className="flex flex-col gap-1 text-[15px]">
@@ -151,7 +274,12 @@ export function Logistics({ trip }: { trip: Trip }) {
                       {b.name} <span className="font-sans text-sm text-muted">({tf.nights(b.nights)})</span>
                     </p>
                     {area && <p className="text-ink-2">{tx.neighborhood(area.name)}</p>}
-                    <p>{stay ? stay.name : <span className="text-ink-2">{tx.noHotel}</span>}</p>
+                    <p>
+                      {stay ? stay.name : <span className="text-ink-2">{tx.noHotel}</span>}
+                      {unmetBases.has(b.id) && (
+                        <span className="ml-2 inline-block rounded-full border border-warn/40 px-2 py-px align-[1px] text-[11px] font-medium text-warn">{tr.unmet}</span>
+                      )}
+                    </p>
                     {stay?.why && <p className="mt-0.5 text-sm leading-snug text-ink-2">{stay.why}</p>}
                     <p className="mt-0.5 text-sm">
                       {stay?.nightly ? (

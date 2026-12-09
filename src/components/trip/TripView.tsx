@@ -12,6 +12,7 @@ import { monthName } from "@/lib/chat/notes";
 import { placeParts } from "@/lib/profile-rows";
 import type { Place } from "@/lib/tools/places";
 import { currencyOf, estimateBudget, formatRange, peopleOf } from "@/lib/trip/budget";
+import { checkTrip } from "@/lib/trip/checks";
 import { badgeLabel, dayHeader, dayMapPoints, dayMobilitySummary } from "@/lib/trip/dayview";
 import type { TripEdit } from "@/lib/trip/edit";
 import { analyzeDay } from "@/lib/trip/insights";
@@ -48,7 +49,8 @@ function basePoints(trip: Trip): MapPoint[] {
 export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip; readOnly?: boolean }) {
   const router = useRouter();
   const locale = useLocale();
-  const tx = useT().trip;
+  const t = useT();
+  const tx = t.trip;
   const [trip, setTrip] = useState(initialTrip);
   // o que se grava na viagem segue o idioma dela (sem lang = português), não o da tela
   const contentT = getDict(localeOrDefault(trip.lang)).trip;
@@ -115,6 +117,12 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
   }, [patching, patchTrip, tx.undone]);
 
   const byId = useMemo(() => new Map(trip.places.map((p) => [p.id, p])), [trip.places]);
+  // achados por dia, para o selo da linha do tempo (a lista completa fica na Logística)
+  const findingsByDay = useMemo(() => {
+    const m = new Map<number, number>();
+    for (const f of checkTrip(trip, locale)) if (f.day !== undefined) m.set(f.day, (m.get(f.day) ?? 0) + 1);
+    return m;
+  }, [trip, locale]);
   const showLogistics = !!trip.frame && dayN === LOGISTICS;
   const day = trip.days.find((d) => d.n === dayN) ?? trip.days[0];
   const [hoveredPoolPlace, setHoveredPoolPlace] = useState<Place | null>(null);
@@ -663,7 +671,12 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
 
             <section key={showLogistics ? "logistica" : day.n} className="day-in pointer-events-auto min-w-0 flex-1 overflow-y-auto bg-bg px-4 py-6 sm:px-6 lg:px-10 lg:py-7 print:hidden">
               {showLogistics ? (
-                <Logistics trip={trip} />
+                <Logistics
+                  trip={trip}
+                  readOnly={readOnly}
+                  // o desfazer restaura só dias e lugares, não as regras: sem botão de desfazer aqui
+                  onEdit={readOnly ? undefined : (edit) => patchTrip(edit, edit.kind === "addRule" ? t.rules.added : t.rules.removed, false)}
+                />
               ) : (
                 <DayTimeline
                   trip={trip}
@@ -676,6 +689,8 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
                   onHover={(id) => scheduleHover(id, id ? null : undefined)}
                   onHoverPool={(pl) => scheduleHover(pl?.id, pl ?? null)}
                   onPick={pickStop}
+                  findingCount={trip.frame ? findingsByDay.get(day.n) : undefined}
+                  onOpenFindings={() => pickDay(LOGISTICS)}
                   {...(!readOnly && {
                     onToggleAddStop: () => setAddingStop((v) => !v),
                     onOpenRefine: (initialInstruction) =>
@@ -714,7 +729,7 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
       <div className="hidden print:block">
         {trip.frame && (
           <section className="break-inside-avoid-page px-2 py-4">
-            <Logistics trip={trip} />
+            <Logistics trip={trip} readOnly />
           </section>
         )}
         {trip.days.map((d) => (
@@ -811,6 +826,8 @@ function DayTimeline({
   onRemove,
   onAddStop,
   onSwapDay,
+  findingCount,
+  onOpenFindings,
   printMode = false,
 }: {
   trip: Trip;
@@ -832,10 +849,14 @@ function DayTimeline({
   onRemove?: (index: number) => void;
   onAddStop?: (stop: { slot: Slot; title: string; note: string; tip?: string; role?: Item["role"]; place?: Place }) => void;
   onSwapDay?: (toDay: number) => void;
+  /** Quantos achados da checagem caem neste dia; o selo abre a Logística. */
+  findingCount?: number;
+  onOpenFindings?: () => void;
   printMode?: boolean;
 }) {
   const locale = useLocale();
-  const tx = useT().trip;
+  const t = useT();
+  const tx = t.trip;
   const currency = trip.frame?.currency || currencyOf(trip.profile, localeOrDefault(trip.lang));
   const head = dayHeader(trip, day);
   const insights = printMode ? [] : analyzeDay(trip, day, locale);
@@ -876,7 +897,7 @@ function DayTimeline({
       <h2 className="font-serif text-[26px] leading-tight sm:text-[34px]">
         <span className="tabular-nums text-muted">{tx.dayN(day.n)}</span> {day.title}
       </h2>
-      {(head.badge || head.base) && (
+      {(head.badge || head.base || (!printMode && !!findingCount && onOpenFindings)) && (
         <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[15px] text-ink-2">
           {head.badge && (
             <span className="rounded-full border border-line-strong px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-ink">{day.type ? (badgeLabel(day.type, locale) ?? head.badge) : head.badge}</span>
@@ -886,6 +907,16 @@ function DayTimeline({
               {tx.baseIn(head.base)}
               {head.stay && <span className="text-muted"> · {head.stay}</span>}
             </span>
+          )}
+          {!printMode && !!findingCount && onOpenFindings && (
+            <button
+              type="button"
+              onClick={onOpenFindings}
+              className="btn-press inline-flex min-h-8 items-center gap-1.5 rounded-full border border-line-strong px-2.5 text-xs text-ink-2 hover:border-ink hover:bg-soft hover:text-ink"
+            >
+              <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-warn" />
+              {t.checks.count(findingCount)}
+            </button>
           )}
         </p>
       )}
