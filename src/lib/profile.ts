@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Locale } from "@/lib/i18n/locale";
+import { newRuleId, RuleInputSchema, TravelerRuleSchema } from "@/lib/trip/traveler-rules";
 
 /**
  * Traveler DNA — o que a agente sabe sobre a viagem.
@@ -112,6 +113,10 @@ export const ProfileFields = {
 export const TravelerProfileSchema = z.object({
   ...ProfileFields,
   inferred: z.array(z.string()).default([]),
+  /** Regras explícitas do viajante; fora de `ProfileFields` para não cair no merge genérico de listas. */
+  rules: z.array(TravelerRuleSchema).max(30).optional(),
+  /** Ids das regras automáticas (`auto-*`) que o viajante desligou. */
+  rulesOff: z.array(z.string()).max(30).optional(),
 });
 
 export type TravelerProfile = z.infer<typeof TravelerProfileSchema>;
@@ -134,6 +139,11 @@ export const ProfilePatchSchema = z.object({
     .array(z.enum(PROFILE_KEYS as [ProfileKey, ...ProfileKey[]]))
     .optional()
     .describe("Campos que o usuário corrigiu e devem ser apagados"),
+  addRules: z.array(RuleInputSchema).max(10).optional().describe("Regras novas que o viajante exige"),
+  removeRules: z
+    .array(z.string())
+    .optional()
+    .describe("Ids de regras a remover; id 'auto-*' desliga a regra automática"),
 });
 
 export type ProfilePatch = z.infer<typeof ProfilePatchSchema>;
@@ -153,7 +163,7 @@ const uniq = (xs: string[]) => Array.from(new Set(xs.map((x) => x.trim()).filter
  */
 export function mergeProfile(prev: TravelerProfile, patch: ProfilePatch): TravelerProfile {
   const next: TravelerProfile = { ...prev, inferred: [...prev.inferred] };
-  const { inferredKeys = [], remove = [], ...fields } = patch;
+  const { inferredKeys = [], remove = [], addRules, removeRules, ...fields } = patch;
 
   for (const key of PROFILE_KEYS) {
     const value = fields[key];
@@ -203,6 +213,24 @@ export function mergeProfile(prev: TravelerProfile, patch: ProfilePatch): Travel
   for (const key of remove) {
     delete next[key];
     next.inferred = next.inferred.filter((k) => k !== key);
+  }
+
+  // regras: tratadas à parte do laço genérico (têm id e não acumulam por igualdade de texto)
+  if (addRules?.length || removeRules?.length) {
+    let rules = [...(prev.rules ?? [])];
+    let rulesOff = [...(prev.rulesOff ?? [])];
+    for (const id of removeRules ?? []) {
+      if (id.startsWith("auto-")) {
+        if (!rulesOff.includes(id)) rulesOff.push(id);
+      } else {
+        rules = rules.filter((r) => r.id !== id);
+      }
+    }
+    for (const input of addRules ?? []) {
+      rules.push({ ...input, id: newRuleId(rules.map((r) => r.id)), source: "chat" });
+    }
+    next.rules = rules;
+    if (rulesOff.length) next.rulesOff = rulesOff;
   }
 
   return TravelerProfileSchema.parse(next);

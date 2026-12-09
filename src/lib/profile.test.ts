@@ -232,3 +232,27 @@ describe("obrigatórios do esqueleto da viagem", () => {
     expect(mergeProfile(emptyProfile(), { party: { type: "family", size: 3, childrenAges: [5] } }).party).toEqual({ type: "family", size: 3, childrenAges: [5] });
   });
 });
+
+describe("regras do viajante no perfil", () => {
+  const input = { text: "só hotel com garagem", kind: "lodgingParking" as const, parking: "onsite" as const };
+
+  it("addRules cria ids sequenciais com source chat", () => {
+    const a = mergeProfile(emptyProfile(), { addRules: [input] });
+    expect(a.rules?.[0]).toMatchObject({ id: "r1", source: "chat" });
+    const b = mergeProfile(a, { addRules: [{ ...input, text: "outra" }] });
+    expect(b.rules?.map((r) => r.id)).toEqual(["r1", "r2"]);
+  });
+
+  it("removeRules tira a explícita e desliga a automática", () => {
+    const a = mergeProfile(mergeProfile(emptyProfile(), { addRules: [input] }), { addRules: [{ ...input, text: "outra" }] });
+    const b = mergeProfile(a, { removeRules: ["r1"] });
+    expect(b.rules?.map((r) => r.id)).toEqual(["r2"]);
+    const c = mergeProfile(b, { removeRules: ["auto-breakfast", "auto-breakfast", "r99"] });
+    expect(c.rulesOff).toEqual(["auto-breakfast"]);
+    expect(c.rules?.map((r) => r.id)).toEqual(["r2"]);
+  });
+
+  it("perfil sem regras continua válido", () => {
+    expect(TravelerProfileSchema.parse({ inferred: [] }).rules).toBeUndefined();
+  });
+});

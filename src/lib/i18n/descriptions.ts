@@ -27,6 +27,12 @@ export const DESCRIPTIONS_EN: Record<string, string> = {
     "Short notes (one sentence each) on anything important that doesn't fit the other fields",
   "Campos deste patch que você DEDUZIU, em vez de o usuário ter dito": "Fields in this patch that you INFERRED instead of the user saying them",
   "Campos que o usuário corrigiu e devem ser apagados": "Fields the user corrected that must be cleared",
+  "Regras novas que o viajante exige": "New rules the traveler demands",
+  "A regra nas palavras do viajante": "The rule in the traveler's own words",
+  "Só em lodgingParking": "Only for lodgingParking",
+  "minNightsPerBase (noites) / maxTransferHours (horas)": "minNightsPerBase (nights) / maxTransferHours (hours)",
+  "Ausente = viagem inteira": "Absent = the whole trip",
+  "Ids de regras a remover; id 'auto-*' desliga a regra automática": "Ids of rules to remove; an 'auto-*' id turns the automatic rule off",
   // sugestões de destino
   "Nome do lugar (cidade ou região)": "Place name (city or region)",
   "Uma frase com o motivo, ligada ao que a pessoa quer": "One sentence with the reason, tied to what the person wants",
