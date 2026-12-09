@@ -6,6 +6,7 @@ import { haversineM, type LatLng, type Place, type PlaceKind } from "@/lib/tools
 import { buildBrief } from "./brief";
 import { withWalkTimes } from "./build";
 import { currencyOf, orderRange } from "./budget";
+import { isCheckInTitle } from "./meals";
 import { DAY_TYPES, RangeSchema, SLOTS, type Day, type Item, type Trip } from "./schema";
 import { localeOrDefault, type Locale } from "@/lib/i18n/locale";
 import { describedIn } from "@/lib/i18n/schema";
@@ -78,7 +79,8 @@ function baseTargetsFor(trip: Trip, targetDays: Day[]): BaseTarget[] {
         : area
           ? { latitude: area.latitude, longitude: area.longitude }
           : { latitude: b.latitude, longitude: b.longitude };
-    const stayLabel = stay ? `${stay.name}${area ? ` (${area.name})` : ""}` : area ? T.area(area.name) : b.name;
+    // sem o nome do hotel: o modelo o repetiria como parada (as distâncias já partem da hospedagem)
+    const stayLabel = area ? T.area(area.name) : b.name;
     targets.push({ id: b.id, name: b.name, latitude: b.latitude, longitude: b.longitude, stayLabel, origin });
   }
   if (!targets.length && trip.profile.destination) {
@@ -277,7 +279,8 @@ export async function refineTrip(opts: {
     base: d.base,
     title: d.title,
     summary: d.summary,
-    items: d.items.map((it) => ({
+    // check-in é do código: o modelo não o vê (nem o devolve como parada comum)
+    items: d.items.filter((it) => it.role !== "lodging").map((it) => ({
       slot: it.slot,
       placeId: it.placeId,
       title: it.title,
@@ -324,6 +327,7 @@ export async function refineTrip(opts: {
 
     const items: Item[] = [];
     for (const it of md.items) {
+      if (isCheckInTitle(it.title)) continue; // eco do check-in: o código o refaz com o hotel atual
       if (it.placeId === null) {
         items.push({
           slot: it.slot,

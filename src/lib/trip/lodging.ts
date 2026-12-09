@@ -2,13 +2,13 @@ import { localeOrDefault, type Locale } from "@/lib/i18n/locale";
 import { chosenOf } from "./dayview";
 import { withWalkTimes } from "./build";
 import { remapMeals } from "./edit";
-import { breakfastItem, isBreakfastTitle } from "./meals";
+import { breakfastItem, CHECKIN_PREFIX, isBreakfastTitle } from "./meals";
 import { SLOTS, type Item, type Trip } from "./schema";
 
 /** O que o item de check-in diz, por idioma. */
 const LODGING_TEXT = {
-  pt: { title: (stay: string) => `Check-in: ${stay}`, note: (area: string) => `Hospedagem em ${area}.` },
-  en: { title: (stay: string) => `Check-in: ${stay}`, note: (area: string) => `Staying in ${area}.` },
+  pt: { title: (stay: string) => `${CHECKIN_PREFIX} ${stay}`, note: (area: string) => `Hospedagem em ${area}.` },
+  en: { title: (stay: string) => `${CHECKIN_PREFIX} ${stay}`, note: (area: string) => `Staying in ${area}.` },
 } satisfies Record<Locale, unknown>;
 
 const AFTERNOON_RANK = SLOTS.indexOf("afternoon");

@@ -16,6 +16,10 @@ export const BREAKFAST_TITLE = "Café da manhã no hotel";
 export const BREAKFAST_TITLES: Record<Locale, string> = { pt: BREAKFAST_TITLE, en: "Breakfast at the hotel" };
 /** O item é o café no hotel, em qualquer idioma? */
 export const isBreakfastTitle = (title: string) => Object.values(BREAKFAST_TITLES).includes(title);
+/** Início do título do check-in gerado pelo código (igual em pt e en). */
+export const CHECKIN_PREFIX = "Check-in:";
+/** O título parece um check-in (o gerado ou um eco dele pelo modelo)? */
+export const isCheckInTitle = (title: string) => title.trim().toLowerCase().startsWith(CHECKIN_PREFIX.toLowerCase());
 
 /** O que as refeições dizem, por idioma (o português é o de sempre). */
 const MEAL_TEXT = {

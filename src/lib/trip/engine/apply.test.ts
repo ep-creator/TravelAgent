@@ -194,6 +194,34 @@ describe("applyOps", () => {
     expect(res.trip.days[2].items[0].title).toBe("Café da manhã no hotel");
   });
 
+  it("refineDays: o modelo que ecoa um check-in antigo não duplica; fica só o gerado, com o hotel atual (I2)", async () => {
+    const t = lodgingTrip();
+    const model = modelReturning({
+      summary: "Refeito.",
+      days: [
+        {
+          n: 1,
+          type: "normal",
+          title: "Chegada",
+          summary: "",
+          items: [
+            { slot: "afternoon", placeId: null, title: "Check-in: Hotel Velho", note: "Hospedagem.", role: "secondary", durationMin: null, tip: null, price: null },
+            { slot: "afternoon", placeId: null, title: "check-in:  hotel velho de novo", note: "", role: "secondary", durationMin: null, tip: null, price: null },
+            { slot: "evening", placeId: null, title: "Passeio na Alfama", note: "Fado.", role: "anchor", durationMin: null, tip: null, price: null },
+          ],
+        },
+      ],
+    });
+    const res = await applyOps(t, [{ kind: "refineDays", day: 1, instruction: "mais fado" }], { model, fetchImpl: noNet });
+    const checkIns = res.trip.days[0].items.filter((i) => /^check-in:/i.test(i.title));
+    expect(checkIns).toHaveLength(1);
+    expect(checkIns[0]).toMatchObject({ role: "lodging", title: "Check-in: Hotel Baixa Sol" });
+    // o prompt não mostra o item de hospedagem nem o nome do hotel
+    const prompt = JSON.stringify(model.doGenerateCalls[0].prompt);
+    expect(prompt).not.toContain("Hotel Baixa Sol");
+    expect(prompt).not.toContain("Check-in");
+  });
+
   it("swapDays com o 1º dia da base: o check-in fica no dia 1 e o café nas manhãs certas (I4)", async () => {
     const t = lodgingTrip();
     expect(t.days[0].items.some((i) => i.role === "lodging")).toBe(true);
