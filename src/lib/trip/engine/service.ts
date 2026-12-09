@@ -1,7 +1,7 @@
 import type { Place } from "@/lib/tools/places";
 import { localeOrDefault, type Locale } from "@/lib/i18n/locale";
 import { checkTrip, type Finding } from "../checks";
-import { tripVersion, type Trip } from "../schema";
+import { TripSchema, tripVersion, type Trip } from "../schema";
 import { withTripLock, type TripStore } from "../store";
 import { applyOps, type OpContext } from "./apply";
 import { TripOpError, type OpChange, type TripOp } from "./ops";
@@ -47,8 +47,16 @@ export function runOps(o: {
     const before = await loadChecked(o.store, o.tripId, o.baseVersion);
     const applied = await applyOps(before, o.ops, o.ctx);
     const next: Trip = { ...applied.trip, version: o.baseVersion + 1 };
+    // valida antes de empilhar: o lote não pode gerar uma viagem que o `save` recusaria
+    TripSchema.parse(next);
     await o.store.pushVersion(before, { source: o.source, label: applied.changes.map((c) => c.label).join(" ") });
-    await o.store.save(next);
+    try {
+      await o.store.save(next);
+    } catch (e) {
+      // sem `save`, a entrada recém-empilhada seria um fantasma igual ao estado atual
+      await o.store.popVersion(o.tripId);
+      throw e;
+    }
     return {
       trip: next,
       changes: applied.changes,
@@ -70,8 +78,9 @@ export function undoTrip(o: { store: TripStore; tripId: string; baseVersion: num
     if (!popped) throw new NoHistoryError(TEXT[localeOrDefault(current.lang)].nothingToUndo);
     const restored: Trip = {
       ...popped.trip,
+      id: o.tripId,
       shareToken: current.shareToken,
-      ...(current.ownerId ? { ownerId: current.ownerId } : {}),
+      ownerId: current.ownerId,
       version: tripVersion(current) + 1,
     };
     await o.store.save(restored);

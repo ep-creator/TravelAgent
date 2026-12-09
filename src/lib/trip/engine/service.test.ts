@@ -1,7 +1,7 @@
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Place } from "@/lib/tools/places";
 import type { Trip } from "../schema";
 import { createTripStore } from "../store";
@@ -179,5 +179,99 @@ describe("rememberPlaces e updateTripMeta", () => {
     await updateTripMeta({ store, tripId: ID, patch: { shareToken: token } });
     const u = await undoTrip({ store, tripId: ID, baseVersion: 1 });
     expect(u.trip.shareToken).toBe(token);
+  });
+});
+
+describe("falhas e integridade do histórico", () => {
+  it("save que falha depois do push: histórico e viagem salva ficam como antes", async () => {
+    const store = await setup(baseTrip({ version: 2 }));
+    const before = await store.get(ID);
+    const spy = vi.spyOn(store, "save").mockRejectedValueOnce(new Error("disco cheio"));
+    await expect(run(store, 2, [rename("Novo")])).rejects.toThrow("disco cheio");
+    spy.mockRestore();
+    expect(await store.versionCount(ID)).toBe(0);
+    expect(await store.get(ID)).toEqual(before);
+    // e o desfazer não vê entrada fantasma
+    await expect(undoTrip({ store, tripId: ID, baseVersion: 2 })).rejects.toBeInstanceOf(NoHistoryError);
+  });
+
+  it("lote que gera viagem inválida no schema: rejeita antes de empilhar", async () => {
+    const store = await setup(baseTrip({ version: 1 }));
+    const before = await store.get(ID);
+    // applyOps não valida o schema: o título longo demais só é recusado pelo TripSchema
+    await expect(run(store, 1, [rename("x".repeat(200))])).rejects.toThrow();
+    expect(await store.versionCount(ID)).toBe(0);
+    expect(await store.get(ID)).toEqual(before);
+  });
+
+  it("undo usa o id pedido (não o do arquivo do histórico) e não grava outra viagem", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "service-"));
+    const store = createTripStore(dir);
+    await store.save(baseTrip());
+    await run(store, 0, [rename("A")]);
+    const file = join(dir, "versions", ID, "0.json");
+    const raw = JSON.parse(readFileSync(file, "utf8"));
+    raw.trip.id = "zzzzzzzzzz";
+    writeFileSync(file, JSON.stringify(raw));
+    const u = await undoTrip({ store, tripId: ID, baseVersion: 1 });
+    expect(u.trip.id).toBe(ID);
+    expect(u.trip.title).toBe("Título antigo");
+    expect((await store.get(ID))?.title).toBe("Título antigo");
+    expect(await store.get("zzzzzzzzzz")).toBeNull();
+    expect(readdirSync(dir).filter((n) => n.endsWith(".json"))).toEqual([`${ID}.json`]);
+  });
+
+  it("undo não herda ownerId do histórico: a atual não tem dono, o resultado também não", async () => {
+    const store = await setup(baseTrip({ ownerId: "dono-antigo" }));
+    await run(store, 0, [rename("A")]);
+    // a viagem atual perde o dono (ex.: metadado de acesso mudou depois)
+    const cur = (await store.get(ID))!;
+    const { ownerId: _o, ...semDono } = cur;
+    void _o;
+    await store.save(semDono as Trip);
+    const u = await undoTrip({ store, tripId: ID, baseVersion: 1 });
+    expect(u.trip.ownerId).toBeUndefined();
+    expect((await store.get(ID))?.ownerId).toBeUndefined();
+  });
+
+  it("undo restaura frame, dias, lugares e perfil inteiros", async () => {
+    const range = { low: 0, high: 0 };
+    const frame = {
+      version: 1,
+      status: "approved" as const,
+      currency: "BRL",
+      people: { adults: 2, children: 0, childrenAges: [] },
+      dates: { start: "2026-06-07", end: "2026-06-14", example: false },
+      iata: { from: "GRU", to: "LUG" },
+      bases: [{ id: "lugano", name: "Lugano", latitude: 46, longitude: 8.9, nights: 3, why: "", anchors: [], dayTrips: [], areas: [{ name: "Centro", latitude: 46, longitude: 8.9, why: "", stays: [] }], chosenArea: 0, chosenStay: null }],
+      legs: [],
+      flights: { options: [], source: "estimate" as const, chosen: 0 },
+      car: { perBase: { lugano: { use: false, why: "" } } },
+      estimates: { foodPerDayPerPerson: range, localTransportPerDayPerPerson: range, carPerDay: range, nightly: range },
+      budget: { lines: [], total: range },
+      notes: [],
+    };
+    const original = baseTrip({ frame, places: [mkPlace("P1", "Museu")], version: 5 });
+    const store = await setup(original);
+    const ops: TripOp[] = [
+      { kind: "setCar", base: "lugano", use: true },
+      { kind: "updateDay", day: 1, title: "Outro título" },
+      { kind: "addItem", day: 1, slot: "morning", title: "Café novo", note: "", place: mkPlace("P9", "Café Novo", { kind: "cafe" }) },
+      { kind: "addRule", rule: { text: "Sem pressa", kind: "free" } },
+    ];
+    const r = await run(store, 5, ops);
+    expect(r.trip.frame?.car.perBase.lugano.use).toBe(true);
+    expect(r.trip.days[0].title).toBe("Outro título");
+    expect(r.trip.places.map((p) => p.id)).toContain("P9");
+    expect(r.trip.profile.rules).toHaveLength(1);
+
+    const u = await undoTrip({ store, tripId: ID, baseVersion: 6 });
+    const saved = (await store.get(ID))!;
+    for (const t of [u.trip, saved]) {
+      expect(t.frame).toEqual(original.frame);
+      expect(t.days).toEqual(original.days);
+      expect(t.places).toEqual(original.places);
+      expect(t.profile).toEqual(original.profile);
+    }
   });
 });
