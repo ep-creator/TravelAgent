@@ -202,6 +202,8 @@ export type StayTarget = {
   area: { name: string; latitude: number; longitude: number };
   checkIn: string;
   nights: number;
+  /** Estacionamento que a base exige (ver `parkingNeed`); a busca filtra ou ordena por ele. */
+  parking?: "onsite" | "nearby";
 };
 
 export type StaySearch = {
@@ -256,6 +258,7 @@ export async function searchStaysFor(
             breakfast: s.breakfast,
             currency: s.currency,
             targetNightly: s.targetNightly,
+            parking: t.parking,
           },
           { ...s.serp, ...(s.deadline !== undefined && { overpassOpts: { deadline: s.deadline } }) },
         );

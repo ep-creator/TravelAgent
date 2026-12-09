@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { MockLanguageModelV4 } from "ai/test";
 import flightsFixture from "@/lib/sources/__fixtures__/google_flights.json";
 import hotelsFixture from "@/lib/sources/__fixtures__/google_hotels.json";
+import parkingFixture from "@/lib/sources/__fixtures__/google_hotels_parking.json";
 import directionsFixture from "@/lib/sources/__fixtures__/google_maps_directions.json";
 import { resetServerHealth } from "@/lib/tools/places";
 import type { TravelerProfile } from "@/lib/profile";
@@ -100,14 +101,14 @@ function japanFrame(): TripFrame {
 
 const osm = { elements: [{ type: "node", id: 1, lat: 35.68, lon: 139.76, tags: { name: "Hotel Sakura", tourism: "hotel" } }] };
 
-function fakeFetch() {
+function fakeFetch(hotels: unknown = hotelsFixture) {
   const calls: string[] = [];
   const f = vi.fn(async (input: string | URL | Request) => {
     const url = String(input);
     calls.push(url);
     if (url.includes("serpapi.com")) {
       const engine = new URL(url).searchParams.get("engine");
-      const body = engine === "google_flights" ? flightsFixture : engine === "google_hotels" ? hotelsFixture : directionsFixture;
+      const body = engine === "google_flights" ? flightsFixture : engine === "google_hotels" ? hotels : directionsFixture;
       return new Response(JSON.stringify(body), { status: 200 });
     }
     return new Response(JSON.stringify(osm), { status: 200 });
@@ -261,6 +262,23 @@ describe("adjustFrame: só contas", () => {
 });
 
 describe("adjustFrame: com busca", () => {
+  it("chooseArea numa base com carro: os hotéis novos respeitam o estacionamento", async () => {
+    const frame0 = japanFrame();
+    frame0.car = { perBase: { ...frame0.car.perBase, toquio: { use: true, why: "serra" } } };
+    const withRule: TravelerProfile = {
+      ...profile,
+      rules: [{ id: "r1", text: "garagem", kind: "lodgingParking", parking: "onsite", baseName: "Tóquio", source: "chat" }],
+    };
+    const frame = await run({ kind: "chooseArea", base: "Tóquio", area: 1 }, { frame: frame0, profile: withRule, fetchImpl: fakeFetch(parkingFixture) });
+    expect(frame.bases[0].areas[1].stays[0].name).toBe("Hotel Com Vaga");
+    expect(frame.bases[0].areas[1].stays[0].parking).toBe("onsite");
+  });
+
+  it("chooseArea numa base sem carro nem regra: continua o de melhor nota", async () => {
+    const frame = await run({ kind: "chooseArea", base: "Tóquio", area: 1 }, { fetchImpl: fakeFetch(parkingFixture) });
+    expect(frame.bases[0].areas[1].stays[0].name).toBe("Hotel Sem Vaga");
+  });
+
   it("chooseArea num bairro sem estadias: busca só esse bairro", async () => {
     const fetchImpl = fakeFetch();
     const frame = await run({ kind: "chooseArea", base: "Tóquio", area: 1 }, { fetchImpl });

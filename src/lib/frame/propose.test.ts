@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { MockLanguageModelV4 } from "ai/test";
 import flightsFixture from "@/lib/sources/__fixtures__/google_flights.json";
 import hotelsFixture from "@/lib/sources/__fixtures__/google_hotels.json";
+import parkingFixture from "@/lib/sources/__fixtures__/google_hotels_parking.json";
 import directionsFixture from "@/lib/sources/__fixtures__/google_maps_directions.json";
 import { SearchBudget } from "@/lib/sources/serpapi";
 import { resetServerHealth } from "@/lib/tools/places";
@@ -80,14 +81,14 @@ const osm = {
 };
 
 /** fetch simulado: SerpApi pelos fixtures (por engine) e Overpass com 2 hotéis. */
-function fakeFetch() {
+function fakeFetch(hotels: unknown = hotelsFixture) {
   const calls: string[] = [];
   const f = vi.fn(async (input: string | URL | Request) => {
     const url = String(input);
     calls.push(url);
     if (url.includes("serpapi.com")) {
       const engine = new URL(url).searchParams.get("engine");
-      const body = engine === "google_flights" ? flightsFixture : engine === "google_hotels" ? hotelsFixture : directionsFixture;
+      const body = engine === "google_flights" ? flightsFixture : engine === "google_hotels" ? hotels : directionsFixture;
       return new Response(JSON.stringify(body), { status: 200 });
     }
     return new Response(JSON.stringify(osm), { status: 200 });
@@ -132,6 +133,28 @@ const run = (opts: { model?: MockLanguageModelV4; profile?: TravelerProfile; bud
 const nightsSum = (f: TripFrame) => f.bases.reduce((n, b) => n + b.nights, 0);
 
 describe("proposeFrame", () => {
+  it("carro na base: a busca exige estacionamento e o hotel escolhido o tem (o de melhor nota, sem vaga, fica de fora)", async () => {
+    const withCar = { ...plan, car: [{ base: "Tóquio", use: true, why: "serra" }, { base: "Kyoto", use: false, why: "ônibus" }] };
+    const frame = await run({ model: new MockLanguageModelV4({ doGenerate: [result(withCar)] }), fetchImpl: fakeFetch(parkingFixture) });
+    expect(frame.bases[0].areas[0].stays[0].parking).toBe("onsite");
+    expect(frame.bases[0].areas[0].stays[0].name).toBe("Hotel Com Vaga");
+  });
+
+  it("regra de estacionamento no hotel (onsite) vale mesmo sem carro, só na base citada", async () => {
+    const withRule: TravelerProfile = {
+      ...profile,
+      rules: [{ id: "r1", text: "garagem em Tóquio", kind: "lodgingParking", parking: "onsite", baseName: "Tóquio", source: "chat" }],
+    };
+    const frame = await run({ profile: withRule, fetchImpl: fakeFetch(parkingFixture) });
+    expect(frame.bases[0].areas[0].stays[0].name).toBe("Hotel Com Vaga");
+    expect(frame.bases[1].areas[0].stays[0].name).toBe("Hotel Sem Vaga");
+  });
+
+  it("sem carro e sem regras: continua o de melhor nota", async () => {
+    const frame = await run({ fetchImpl: fakeFetch(parkingFixture) });
+    expect(frame.bases[0].areas[0].stays[0].name).toBe("Hotel Sem Vaga");
+  });
+
   it("devolve um frame válido em rascunho, com as noites somando dias − 1", async () => {
     const model = new MockLanguageModelV4({ doGenerate: [result(plan)] });
     const frame = await run({ model });

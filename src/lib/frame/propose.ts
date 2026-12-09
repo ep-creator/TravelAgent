@@ -11,7 +11,8 @@ import { MAX_DAYS, monthFromProfile } from "@/lib/trip/build";
 import { frameBudget } from "./budget";
 import { addDays, baseIds, buildFlights, checkInDates, dateLabel, daysBetween, FRAME_NOTES, framePeople, parseIsoDate, runPlanner, searchStaysFor, toBase, toLeg } from "./build";
 import type { Locale } from "@/lib/i18n/locale";
-import { carAllowed, FrameError, maxBases } from "./rules";
+import { carAllowed, FrameError, maxBases, same } from "./rules";
+import { parkingNeed } from "@/lib/trip/traveler-rules";
 import type { Leg, TripFrame } from "./schema";
 
 /** Prazo de `proposeFrame`: 150 s (2,5 min) para a planejadora + 15 s reservados para as buscas, dentro de maxDuration 240 s do /api/chat. */
@@ -197,7 +198,13 @@ export async function proposeFrame(opts: {
     ...plan.bases.flatMap((b, bi) => b.areas.slice(1).map((_, k) => [bi, k + 1] as const)),
   ];
   const found = await searchStaysFor(
-    order.map(([bi, ai]) => ({ city: plan.bases[bi].name, area: plan.bases[bi].areas[ai], checkIn: checkIns[bi], nights: plan.bases[bi].nights })),
+    order.map(([bi, ai]) => ({
+      city: plan.bases[bi].name,
+      area: plan.bases[bi].areas[ai],
+      checkIn: checkIns[bi],
+      nights: plan.bases[bi].nights,
+      parking: parkingNeed(profile, { id: ids[bi], name: plan.bases[bi].name }, plan.car.find((c) => same(c.base, plan.bases[bi].name))?.use ?? false),
+    })),
     { people, type: profile.lodging?.type ?? "hotel", breakfast: profile.lodging?.breakfast, currency, targetNightly: estimates.nightly, deadline, serp: serpCtx },
   );
   const stays: Stay[][][] = plan.bases.map((b) => b.areas.map(() => []));

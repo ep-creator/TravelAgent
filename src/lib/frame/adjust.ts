@@ -26,6 +26,7 @@ import {
   type StaySearch,
   type StayTarget,
 } from "./build";
+import { parkingNeed } from "@/lib/trip/traveler-rules";
 import { FRAME_DEADLINE_MS, framePrompt } from "./propose";
 import { FrameError, fixFramePlan, same, type FixContext, type FixedPlan, type FramePlan } from "./rules";
 import type { Base, Leg, TripFrame } from "./schema";
@@ -287,6 +288,11 @@ type Ctx = {
   deadline: number;
 };
 
+/** O estacionamento que a base exige, com o carro que o esqueleto prevê para ela. */
+function parkingFor(frame: TripFrame, base: { id: string; name: string }, c: Ctx, carUse = frame.car.perBase[base.id]?.use ?? false) {
+  return parkingNeed(c.profile, base, carUse);
+}
+
 function staySearch(frame: TripFrame, c: Ctx, type = c.profile.lodging?.type ?? "hotel"): StaySearch {
   return {
     people: frame.people,
@@ -316,7 +322,7 @@ async function researchChosenAreas(frame: TripFrame, c: Ctx, type?: StaySearch["
   const searched = frame.bases.map((b, i) => i).filter((i) => frame.bases[i].areas[frame.bases[i].chosenArea]);
   const targets: StayTarget[] = searched.map((i) => {
     const b = frame.bases[i];
-    return { city: b.name, area: b.areas[b.chosenArea], checkIn: checkIns[i], nights: b.nights };
+    return { city: b.name, area: b.areas[b.chosenArea], checkIn: checkIns[i], nights: b.nights, parking: parkingFor(frame, b, c) };
   });
   const found = await searchStaysFor(targets, staySearch(frame, c, type));
   const bases = frame.bases.map((b, i) => {
@@ -337,7 +343,7 @@ async function chooseArea(frame: TripFrame, i: number, ref: number | string, c: 
     return withBase(frame, i, { chosenArea: area, chosenStay: 0 });
   }
   const checkIn = checkInDates(frame.dates.start, frame.bases.map((b) => b.nights))[i];
-  const found = await searchStaysFor([{ city: base.name, area: base.areas[area], checkIn, nights: base.nights }], staySearch(frame, c));
+  const found = await searchStaysFor([{ city: base.name, area: base.areas[area], checkIn, nights: base.nights, parking: parkingFor(frame, base, c) }], staySearch(frame, c));
   const stays = found.stays[0] ?? [];
   const next = withBase(frame, i, {
     areas: base.areas.map((a, ai) => (ai === area ? { ...a, stays } : a)),
@@ -487,13 +493,19 @@ ${L.replan(frameSummary(frame, profile), request)}`;
     if (afterAt < 0 || j !== afterAt + 1) notesOut.push(L.otherPosition(add.name, frame.bases[add.afterIndex].name));
   }
 
+  const said0 = (p: { name: string }) => plan.car.find((x) => same(x.base, p.name));
   const taken = new Set(frame.bases.map((b) => b.id));
   const checkIns = checkInDates(frame.dates.start, planBases.map((b) => b.nights));
   const fresh: { k: number; areaName?: string; target: StayTarget }[] = [];
+  // ids das bases novas, definidos já na busca (a necessidade de estacionamento depende do id)
+  const freshIds = new Map<number, string>();
   const bases: (Base | null)[] = planBases.map((p, k) => {
     const old = match[k] === undefined ? undefined : frame.bases[match[k]];
     if (!old) {
-      fresh.push({ k, target: { city: p.name, area: p.areas[0], checkIn: checkIns[k], nights: p.nights } });
+      const id = freshId(p.name, taken);
+      freshIds.set(k, id);
+      const use = plan.car.find((x) => same(x.base, p.name))?.use ?? false;
+      fresh.push({ k, target: { city: p.name, area: p.areas[0], checkIn: checkIns[k], nights: p.nights, parking: parkingNeed(c.profile, { id, name: p.name }, use) } });
       return null;
     }
     // a base que já existia mantém nome, id, bairros, estadias e escolhas (mesmo que a planejadora a tenha renomeado)
@@ -512,13 +524,13 @@ ${L.replan(frameSummary(frame, profile), request)}`;
             if (base.areas[existingIdx].stays.length) {
               base = { ...base, chosenArea: existingIdx, chosenStay: 0 };
             } else {
-              fresh.push({ k, areaName: wantedArea.name, target: { city: base.name, area: base.areas[existingIdx], checkIn: checkIns[k], nights: p.nights } });
+              fresh.push({ k, areaName: wantedArea.name, target: { city: base.name, area: base.areas[existingIdx], checkIn: checkIns[k], nights: p.nights, parking: parkingFor(frame, base, c, custom && said0(p) ? said0(p)!.use : undefined) } });
               base = { ...base, chosenArea: existingIdx, chosenStay: null };
             }
           }
         } else {
           // novo bairro pedido em ajuste livre: entra na frente e recebe busca de hospedagem
-          fresh.push({ k, areaName: wantedArea.name, target: { city: base.name, area: wantedArea, checkIn: checkIns[k], nights: p.nights } });
+          fresh.push({ k, areaName: wantedArea.name, target: { city: base.name, area: wantedArea, checkIn: checkIns[k], nights: p.nights, parking: parkingFor(frame, base, c, custom && said0(p) ? said0(p)!.use : undefined) } });
           base = {
             ...base,
             areas: [{ ...wantedArea, stays: [] }, ...base.areas],
@@ -562,7 +574,7 @@ ${L.replan(frameSummary(frame, profile), request)}`;
       }
       return b;
     }
-    const id = freshId(p.name, taken);
+    const id = freshIds.get(k) ?? freshId(p.name, taken);
     perBase[id] = { use: said?.use ?? false, why: said?.why ?? "" };
     return toBase(p, id, [found.stays[f] ?? []]);
   });
