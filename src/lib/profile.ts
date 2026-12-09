@@ -110,11 +110,14 @@ export const ProfileFields = {
     .optional(),
 };
 
+/** Teto de regras explícitas por viagem. */
+export const MAX_RULES = 30;
+
 export const TravelerProfileSchema = z.object({
   ...ProfileFields,
   inferred: z.array(z.string()).default([]),
   /** Regras explícitas do viajante; fora de `ProfileFields` para não cair no merge genérico de listas. */
-  rules: z.array(TravelerRuleSchema).max(30).optional(),
+  rules: z.array(TravelerRuleSchema).max(MAX_RULES).optional(),
   /** Ids das regras automáticas (`auto-*`) que o viajante desligou. */
   rulesOff: z.array(z.string()).max(30).optional(),
 });
@@ -227,7 +230,7 @@ export function mergeProfile(prev: TravelerProfile, patch: ProfilePatch): Travel
       }
     }
     for (const input of addRules ?? []) {
-      if (rules.length >= 30) break; // teto do schema: o que passar disso é descartado
+      if (rules.length >= MAX_RULES) break; // teto do schema: o que passar disso é descartado (ver droppedRules)
       rules.push({ ...input, id: newRuleId(rules.map((r) => r.id)), source: "chat" });
     }
     next.rules = rules;
@@ -235,6 +238,13 @@ export function mergeProfile(prev: TravelerProfile, patch: ProfilePatch): Travel
   }
 
   return TravelerProfileSchema.parse(next);
+}
+
+/** Quantas regras de `addRules` o merge descarta por causa do teto (as remoções do mesmo patch abrem espaço antes). */
+export function droppedRules(prev: TravelerProfile, patch: ProfilePatch): number {
+  const removed = new Set((patch.removeRules ?? []).filter((id) => !id.startsWith("auto-")));
+  const kept = (prev.rules ?? []).filter((r) => !removed.has(r.id)).length;
+  return Math.max(0, (patch.addRules?.length ?? 0) - Math.max(0, MAX_RULES - kept));
 }
 
 /** Campos mínimos para propor o esqueleto da viagem e montar o roteiro. */

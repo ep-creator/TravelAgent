@@ -455,4 +455,35 @@ describe("updateTravelerProfile: regras do viajante", () => {
     const rem = (await tools.updateTravelerProfile.execute!({ removeRules: [rule!.id] }, ctx)) as { profile: TravelerProfile };
     expect(rem.profile.rules ?? []).toEqual([]);
   });
+
+  type RulesOut = { profile: TravelerProfile; rulesDropped?: number; rulesNote?: string };
+  const free = (n: number) => Array.from({ length: n }, (_, i) => ({ text: `regra ${i + 1}`, kind: "free" as const }));
+  const full = (): TravelerProfile => ({
+    ...emptyProfile(),
+    rules: Array.from({ length: 28 }, (_, i) => ({ id: `r${i + 1}`, text: "x", kind: "free" as const, source: "chat" as const })),
+  });
+
+  it("passou do teto de 30: diz quantas regras ficaram de fora e pede para avisar a pessoa", async () => {
+    const tools = buildTools(full(), (async () => new Response("{}")) as unknown as typeof fetch);
+    const out = (await tools.updateTravelerProfile.execute!({ addRules: free(5) }, ctx)) as RulesOut;
+    expect(out.profile.rules).toHaveLength(30);
+    expect(out.rulesDropped).toBe(3);
+    expect(out.rulesNote).toMatch(/30/);
+    expect(out.rulesNote).toMatch(/3 regras/);
+  });
+
+  it("removendo no mesmo patch abre espaço; dentro do teto não há aviso", async () => {
+    const tools = buildTools(full(), (async () => new Response("{}")) as unknown as typeof fetch);
+    const out = (await tools.updateTravelerProfile.execute!({ removeRules: ["r1"], addRules: free(3) }, ctx)) as RulesOut;
+    expect(out.profile.rules).toHaveLength(30);
+    expect(out.rulesDropped).toBeUndefined();
+    expect(out.rulesNote).toBeUndefined();
+  });
+
+  it("aviso em inglês", async () => {
+    const tools = buildTools(full(), (async () => new Response("{}")) as unknown as typeof fetch, undefined, { locale: "en" });
+    const out = (await tools.updateTravelerProfile.execute!({ addRules: free(3) }, ctx)) as RulesOut;
+    expect(out.rulesDropped).toBe(1);
+    expect(out.rulesNote).toMatch(/1 rule\b/);
+  });
 });

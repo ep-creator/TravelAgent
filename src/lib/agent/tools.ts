@@ -5,6 +5,8 @@ import { ClimateInputSchema, getClimate } from "@/lib/tools/climate";
 import { CHAT_PLACES_DEADLINE_MS } from "@/lib/chat/sanitize";
 import { PlacesInputSchema, searchPlaces } from "@/lib/tools/places";
 import {
+  droppedRules,
+  MAX_RULES,
   mergeProfile,
   missingForFrame,
   missingForItinerary,
@@ -46,6 +48,8 @@ const TEXT = {
     FRAME_STALE: "O esqueleto ficou desatualizado; chame proposeFrame de novo.",
     replaced: (v: number) => `Esqueleto v${v} (substituído).`,
     discarded: (v: number) => `Esqueleto v${v} (descartado: o perfil mudou).`,
+    rulesDropped: (n: number, max: number) =>
+      `A viagem já tem o máximo de ${max} regras: ${n === 1 ? "1 regra ficou" : `${n} regras ficaram`} de fora. Não diga "Anotei a regra" para ${n === 1 ? "ela" : "elas"}; avise a pessoa do limite e ofereça tirar alguma regra para abrir espaço.`,
     lodgingNeedsType: "Não registrei a hospedagem: registre também o tipo de hospedagem (hotel, apartment, guesthouse ou hostel) junto com o café da manhã.",
     proposeFailedTurn: "Já houve falha ao montar o esqueleto neste turno; responda à pessoa agora sem chamar proposeFrame de novo.",
     stillMissing: (m: string) => `Ainda falta saber ${m}.`,
@@ -86,6 +90,8 @@ O que a pessoa quer: ${wish}`,
     FRAME_STALE: "The trip outline is out of date; call proposeFrame again.",
     replaced: (v: number) => `Trip outline v${v} (replaced).`,
     discarded: (v: number) => `Trip outline v${v} (discarded: the profile changed).`,
+    rulesDropped: (n: number, max: number) =>
+      `The trip already has the maximum of ${max} rules: ${n === 1 ? "1 rule was" : `${n} rules were`} left out. Don't say "Noted the rule" for ${n === 1 ? "it" : "them"}; tell the person about the limit and offer to drop a rule to make room.`,
     lodgingNeedsType: "I didn't record the lodging: also record the type of lodging (hotel, apartment, guesthouse or hostel) together with breakfast.",
     proposeFailedTurn: "Building the trip outline already failed this turn; reply to the person now without calling proposeFrame again.",
     stillMissing: (m: string) => `Still need to know ${m}.`,
@@ -265,6 +271,9 @@ export function buildTools(
           if (match && (!d.kind || match.kind !== "city")) patch = { ...patch, destination: { ...d, kind: match.kind } };
         }
         const before = frameInputs(profile);
+        // teto de regras: o merge descarta o excesso em silêncio; a agente precisa saber para não dizer "Anotei"
+        const dropped = droppedRules(profile, patch);
+        const rulesOut = dropped > 0 ? { rulesDropped: dropped, rulesNote: T.rulesDropped(dropped, MAX_RULES) } : {};
         try {
           profile = mergeProfile(profile, patch);
         } catch (e) {
@@ -283,11 +292,11 @@ export function buildTools(
         if (frame && frameInputs(profile) !== before) {
           discarded = Math.max(discarded ?? 0, frame.version);
           frame = undefined;
-          return { profile, missing, frameReset: true as const, next: FRAME_STALE };
+          return { profile, missing, ...rulesOut, frameReset: true as const, next: FRAME_STALE };
         }
         // funil completo e ainda sem esqueleto: o próximo passo é propor
-        if (!frame && missingForFrame(profile).length === 0) return { profile, missing, next: CALL_PROPOSE };
-        return { profile, missing };
+        if (!frame && missingForFrame(profile).length === 0) return { profile, missing, ...rulesOut, next: CALL_PROPOSE };
+        return { profile, missing, ...rulesOut };
       },
     }),
 
