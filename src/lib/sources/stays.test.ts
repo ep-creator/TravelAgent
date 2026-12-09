@@ -283,6 +283,9 @@ describe("parkingOf / satisfiesParking", () => {
     expect(parkingOf(["No parking"])).toBeUndefined();
     expect(parkingOf(["Sem estacionamento"])).toBeUndefined();
     expect(parkingOf([])).toBeUndefined();
+    expect(parkingOf(["Não há estacionamento"])).toBeUndefined();
+    expect(parkingOf(["Parking not available"])).toBeUndefined();
+    expect(parkingOf(["Estacionamento não disponível"])).toBeUndefined();
   });
   it("onsite só com onsite; nearby com onsite ou nearby; ausente nunca cumpre", () => {
     expect(satisfiesParking({ parking: "onsite" }, "onsite")).toBe(true);
@@ -331,6 +334,15 @@ describe("findStays com estacionamento", () => {
     const r = await findStays({ ...q, parking: "nearby" }, ctx(f as unknown as typeof fetch));
     expect(r.stays.length).toBeGreaterThan(0);
     expect(r.stays.every((s) => s.parking !== "nearby")).toBe(true);
+  });
+  it("nearby: Overpass rejeitando (sinal abortado) não lança", async () => {
+    const ac = new AbortController();
+    const f = vi.fn(async (url: string | URL | Request) => {
+      if (String(url).includes("serpapi.com")) return new Response(JSON.stringify(fx), { status: 200 });
+      throw new DOMException("abort", "AbortError");
+    });
+    const r = await findStays({ ...q, parking: "nearby" }, { ...ctx(f as unknown as typeof fetch), signal: ac.signal });
+    expect(r.stays.length).toBeGreaterThan(0);
   });
   it("nearby no fallback OSM: hotel perto de estacionamento vem primeiro e marcado", async () => {
     delete process.env.SERP_API_API_KEY;

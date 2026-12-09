@@ -96,11 +96,14 @@ const firstImage = (images?: { thumbnail?: string; original_image?: string }[]):
   return undefined;
 };
 const hasBreakfast = (amenities: string[]) => amenities.some((a) => /breakfast|café da manhã/i.test(a));
+/** Negação antes ("No parking", "Sem estacionamento", "Não há estacionamento") ou depois ("Parking not available", "Estacionamento não disponível"); com `u` o `\b` não serve para letras acentuadas, então se usa lookaround. */
+const PARKING_RE = /parking|estacionamento|garage|garagem|valet/i;
+const NO_PARKING_BEFORE = /(?<![\p{L}\p{N}])(no|sem|não há|não tem|não possui|nao ha|nao tem)(?![\p{L}\p{N}])[^,;]*(parking|estacionamento|garage|garagem|valet)/iu;
+const NO_PARKING_AFTER = /(parking|estacionamento|garage|garagem|valet)[^,;]*(?<![\p{L}\p{N}])(not (available|offered|included)|unavailable|não (está )?(disponível|incluso|incluído|oferecido)|indisponível)/iu;
+
 /** Estacionamento no local pelas comodidades; frases como "No parking" ou "Sem estacionamento" não contam. */
 export function parkingOf(amenities: string[]): "onsite" | undefined {
-  const ok = amenities.some(
-    (a) => /parking|estacionamento|garage|garagem|valet/i.test(a) && !/\b(no|sem|não há)\b[^,;]*\b(parking|estacionamento)/i.test(a),
-  );
+  const ok = amenities.some((a) => PARKING_RE.test(a) && !NO_PARKING_BEFORE.test(a) && !NO_PARKING_AFTER.test(a));
   return ok ? "onsite" : undefined;
 }
 
@@ -117,11 +120,16 @@ async function markNearbyParking<T extends Pick<Stay, "latitude" | "longitude" |
   opts?: SearchOptions,
 ): Promise<T[]> {
   if (!stays.length) return stays;
-  const r = await searchOverpass(
-    { latitude: q.latitude, longitude: q.longitude, radiusM: PARKING_SEARCH_RADIUS_M, filters: [PARKING_FILTER], limit: 60 },
-    fetchImpl,
-    opts,
-  );
+  let r: Awaited<ReturnType<typeof searchOverpass>>;
+  try {
+    r = await searchOverpass(
+      { latitude: q.latitude, longitude: q.longitude, radiusM: PARKING_SEARCH_RADIUS_M, filters: [PARKING_FILTER], limit: 60 },
+      fetchImpl,
+      opts,
+    );
+  } catch {
+    return stays; // nunca derruba a busca de hospedagem
+  }
   if (!r.ok) return stays;
   const lots = r.elements.flatMap((el) => {
     const latitude = el.lat ?? el.center?.lat;
