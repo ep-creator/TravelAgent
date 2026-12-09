@@ -123,6 +123,7 @@ export function applyTripEdit(trip: Trip, edit: TripEdit): Trip {
   // regras: só mexem no perfil; dias e frame ficam como estão (a checagem aponta a divergência)
   if (edit.kind === "addRule") {
     const rules = trip.profile.rules ?? [];
+    if (rules.length >= 30) throw new TripEditError("Limite de 30 regras por viagem.");
     const rule = { ...edit.rule, id: newRuleId(rules.map((r) => r.id)), source: "ui" as const };
     return { ...trip, profile: { ...trip.profile, rules: [...rules, rule] } };
   }
@@ -132,6 +133,7 @@ export function applyTripEdit(trip: Trip, edit: TripEdit): Trip {
     if (edit.id.startsWith("auto-")) {
       const off = trip.profile.rulesOff ?? [];
       if (off.includes(edit.id)) return trip;
+      if (off.length >= 30) throw new TripEditError("Limite de 30 regras por viagem.");
       return { ...trip, profile: { ...trip.profile, rulesOff: [...off, edit.id] } };
     }
     const rules = trip.profile.rules ?? [];

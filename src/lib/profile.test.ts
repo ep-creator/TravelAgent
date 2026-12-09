@@ -4,6 +4,15 @@ import { destinationKind, emptyProfile, mergeProfile, missingForFrame, missingFo
 const recife = { name: "Recife", country: "Brasil", latitude: -8.05, longitude: -34.88 };
 
 describe("mergeProfile", () => {
+  it("não estoura o teto de 30 regras nem de rulesOff", () => {
+    const rules = Array.from({ length: 30 }, (_, i) => ({ id: `r${i + 1}`, text: "x", kind: "free" as const, source: "chat" as const }));
+    const rulesOff = Array.from({ length: 30 }, (_, i) => `auto-parking-b${i}`);
+    const base = { ...emptyProfile(), rules, rulesOff };
+    const p = mergeProfile(base, { addRules: [{ text: "y", kind: "free" }], removeRules: ["auto-breakfast"] });
+    expect(p.rules).toHaveLength(30);
+    expect(p.rulesOff).toHaveLength(30);
+  });
+
   it("preenche campos a partir de um perfil vazio", () => {
     const p = mergeProfile(emptyProfile(), { party: { type: "couple", size: 2 }, when: { month: "novembro", days: 5 } });
     expect(p.party).toEqual({ type: "couple", size: 2 });

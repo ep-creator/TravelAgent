@@ -139,6 +139,16 @@ describe("applyTripEdit", () => {
     const renamed = applyTripEdit(t, { kind: "renameTrip", title: "Réveillon nos Alpes" });
     expect(renamed.title).toBe("Réveillon nos Alpes");
   });
+  it("addRule com 30 regras lança; desligar auto-* com rulesOff cheio lança", () => {
+    const rules = Array.from({ length: 30 }, (_, i) => ({ id: `r${i + 1}`, text: "x", kind: "free" as const, source: "ui" as const }));
+    const t = { ...baseTrip(), profile: { ...baseTrip().profile, rules } };
+    expect(() => applyTripEdit(t, { kind: "addRule", rule: { text: "mais uma", kind: "free" } })).toThrow(TripEditError);
+    const rulesOff = Array.from({ length: 30 }, (_, i) => `auto-parking-b${i}`);
+    const t2 = { ...baseTrip(), profile: { ...baseTrip().profile, rulesOff } };
+    expect(() => applyTripEdit(t2, { kind: "removeRule", id: "auto-breakfast" })).toThrow(TripEditError);
+    expect(applyTripEdit(t2, { kind: "removeRule", id: "auto-parking-b3" })).toBe(t2);
+  });
+
   it("addRule acrescenta a regra com source ui e id novo, sem mexer nos dias", () => {
     const t = baseTrip();
     const next = applyTripEdit(t, { kind: "addRule", rule: { text: "mínimo 2 noites", kind: "minNightsPerBase", value: 2 } });

@@ -221,12 +221,13 @@ export function mergeProfile(prev: TravelerProfile, patch: ProfilePatch): Travel
     const rulesOff = [...(prev.rulesOff ?? [])];
     for (const id of removeRules ?? []) {
       if (id.startsWith("auto-")) {
-        if (!rulesOff.includes(id)) rulesOff.push(id);
+        if (!rulesOff.includes(id) && rulesOff.length < 30) rulesOff.push(id);
       } else {
         rules = rules.filter((r) => r.id !== id);
       }
     }
     for (const input of addRules ?? []) {
+      if (rules.length >= 30) break; // teto do schema: o que passar disso é descartado
       rules.push({ ...input, id: newRuleId(rules.map((r) => r.id)), source: "chat" });
     }
     next.rules = rules;

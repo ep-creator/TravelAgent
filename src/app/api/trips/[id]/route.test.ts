@@ -68,6 +68,16 @@ describe("/api/trips/[id]", () => {
     expect(bad.status).toBe(400);
   });
 
+  it("PATCH da 31a regra devolve 400", async () => {
+    const rules = Array.from({ length: 30 }, (_, i) => ({ id: `r${i + 1}`, text: "x", kind: "free" as const, source: "ui" as const }));
+    await defaultTripStore().save({ ...tripFixture, profile: { ...tripFixture.profile, rules } });
+    const res = await PATCH(
+      new Request("http://localhost/api/trips/AbCdEf1234", { method: "PATCH", headers: { "x-forwarded-for": "10.0.0.4" }, body: JSON.stringify({ kind: "addRule", rule: { text: "y", kind: "free" } }) }),
+      ctx("AbCdEf1234"),
+    );
+    expect(res.status).toBe(400);
+  });
+
   it("POST duplicate cria uma nova viagem com 201 e DELETE exclui", async () => {
     const postRes = await POST(
       new Request("http://localhost/api/trips/AbCdEf1234", {
