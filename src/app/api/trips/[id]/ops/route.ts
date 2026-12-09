@@ -1,0 +1,87 @@
+import { z } from "zod";
+import { plannerModel } from "@/lib/agent/model";
+import { friendlyModelError } from "@/lib/agent/fallback";
+import { requireApiUser } from "@/lib/auth/session";
+import { clientKey, swapLimiter, tooManyRequests } from "@/lib/ratelimit";
+import { canEditTrip } from "@/lib/trip/access";
+import { isUserError } from "@/lib/trip/engine/http";
+import { TripOpSchema } from "@/lib/trip/engine/ops";
+import { runOps, TripConflictError } from "@/lib/trip/engine/service";
+import { ndjsonStream } from "@/lib/trip/ndjson";
+import { tripVersion } from "@/lib/trip/schema";
+import { defaultTripStore } from "@/lib/trip/store";
+import { localizeError, msg } from "@/lib/i18n/api";
+import { localeFromRequest } from "@/lib/i18n/request";
+
+export const maxDuration = 240;
+
+const BodySchema = z.object({ baseVersion: z.number().int().min(0), ops: z.array(TripOpSchema).min(1).max(10) });
+
+/** Aplica um lote de operações como uma única versão. Responde em NDJSON: progresso e, no fim, done ou error. */
+export async function POST(req: Request, ctx: RouteContext<"/api/trips/[id]/ops">) {
+  const auth = await requireApiUser(req);
+  if (!auth.ok) return auth.response;
+
+  const limit = swapLimiter.check(clientKey(req, auth.user?.id));
+  if (!limit.ok) return tooManyRequests(limit.retryAfterS, localeFromRequest(req));
+
+  const { id } = await ctx.params;
+  const store = defaultTripStore();
+  const trip = await store.get(id);
+  if (!trip || !canEditTrip(trip, auth.user)) return Response.json({ error: msg(req).tripNotFound }, { status: 404 });
+
+  const body = BodySchema.safeParse(await req.json().catch(() => null));
+  if (!body.success) return Response.json({ error: msg(req).invalidOps }, { status: 400 });
+  const { baseVersion, ops } = body.data;
+
+  // só o refino usa IA; o resto do lote funciona sem a chave
+  const needsModel = ops.some((op) => op.kind === "refineDays");
+  if (needsModel && !process.env.GOOGLE_GENERATIVE_AI_API_KEY) {
+    return Response.json({ error: msg(req).noApiKey }, { status: 500 });
+  }
+
+  // checagem barata antes de abrir o fluxo; o `runOps` confere de novo sob a trava
+  const current = tripVersion(trip);
+  if (current !== baseVersion) return Response.json({ error: msg(req).tripConflict, version: current }, { status: 409 });
+
+  const locale = localeFromRequest(req);
+  const stream = ndjsonStream(
+    async (send) => {
+      try {
+        const result = await runOps({
+          store,
+          tripId: id,
+          baseVersion,
+          ops,
+          source: "ui",
+          ctx: {
+            ...(needsModel ? { model: plannerModel(auth.user?.id) } : {}),
+            signal: req.signal,
+            onProgress: (e) => send({ type: "progress", ...e }),
+          },
+        });
+        send({ type: "done", ...result });
+      } catch (error) {
+        if (error instanceof TripConflictError) {
+          send({ type: "error", error: msg(req).tripConflict, conflict: true });
+        } else if (isUserError(error)) {
+          send({ type: "error", error: localizeError(error.message, locale) });
+        } else {
+          console.error("[api/ops]", error);
+          send({ type: "error", error: friendlyModelError(error, locale) });
+        }
+      }
+    },
+    (error) => {
+      console.error("[api/ops]", error);
+      return friendlyModelError(error, locale);
+    },
+  );
+  return new Response(stream, {
+    headers: {
+      "content-type": "application/x-ndjson; charset=utf-8",
+      "cache-control": "private, no-cache, no-store, no-transform",
+      "x-accel-buffering": "no",
+    },
+  });
+}

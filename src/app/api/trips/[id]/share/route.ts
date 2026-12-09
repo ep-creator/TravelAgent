@@ -3,6 +3,7 @@ import { randomToken } from "@/lib/auth/password";
 import { requireApiUser, verifySameOrigin } from "@/lib/auth/session";
 import { swapLimiter, clientKey, tooManyRequests } from "@/lib/ratelimit";
 import { canEditTrip } from "@/lib/trip/access";
+import { updateTripMeta } from "@/lib/trip/engine/service";
 import { defaultTripStore } from "@/lib/trip/store";
 import { msg } from "@/lib/i18n/api";
 import { localeFromRequest } from "@/lib/i18n/request";
@@ -28,6 +29,6 @@ export async function POST(req: Request, ctx: RouteContext<"/api/trips/[id]/shar
   if (!body.success) return Response.json({ error: msg(req).invalidRequest }, { status: 400 });
 
   const shareToken = body.data.enabled ? (trip.shareToken ?? randomToken(18)) : null;
-  await store.save({ ...trip, shareToken });
+  await updateTripMeta({ store, tripId: id, patch: { shareToken } });
   return Response.json({ shareToken });
 }

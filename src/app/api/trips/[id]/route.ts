@@ -1,9 +1,13 @@
+import { z } from "zod";
 import { getCurrentUser, isAuthEnabled, requireApiUser } from "@/lib/auth/session";
 import { clientKey, swapLimiter, tooManyRequests } from "@/lib/ratelimit";
 import { canEditTrip, canReadTrip } from "@/lib/trip/access";
-import { applyTripEdit, TripEditError, TripEditSchema } from "@/lib/trip/edit";
+import { TripEditSchema } from "@/lib/trip/edit";
+import { opErrorResponse } from "@/lib/trip/engine/http";
+import { runOps } from "@/lib/trip/engine/service";
+import { tripVersion } from "@/lib/trip/schema";
 import { defaultTripStore } from "@/lib/trip/store";
-import { localizeError, msg } from "@/lib/i18n/api";
+import { msg } from "@/lib/i18n/api";
 import { localeFromRequest } from "@/lib/i18n/request";
 
 export async function GET(req: Request, ctx: RouteContext<"/api/trips/[id]">) {
@@ -38,16 +42,25 @@ export async function PATCH(req: Request, ctx: RouteContext<"/api/trips/[id]">) 
   const trip = await store.get(id);
   if (!trip || !canEditTrip(trip, auth.user)) return Response.json({ error: msg(req).tripNotFound }, { status: 404 });
 
-  const body = TripEditSchema.safeParse(await req.json().catch(() => null));
-  if (!body.success) return Response.json({ error: msg(req).invalidEdit }, { status: 400 });
+  // `baseVersion` é opcional: ausente, vale a versão atual (sem checagem de outra aba)
+  const raw: unknown = await req.json().catch(() => null);
+  const { baseVersion, ...edit } = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : ({} as Record<string, unknown>);
+  const base = z.number().int().min(0).optional().safeParse(baseVersion);
+  const body = TripEditSchema.safeParse(edit);
+  if (!base.success || !body.success) return Response.json({ error: msg(req).invalidEdit }, { status: 400 });
 
   try {
-    const next = applyTripEdit(trip, body.data);
-    await store.save(next);
-    return Response.json(next);
+    const result = await runOps({
+      store,
+      tripId: id,
+      baseVersion: base.data ?? tripVersion(trip),
+      ops: [body.data],
+      source: "ui",
+      ctx: { signal: req.signal },
+    });
+    return Response.json(result.trip);
   } catch (error) {
-    if (error instanceof TripEditError) return Response.json({ error: localizeError(error.message, localeFromRequest(req)) }, { status: 400 });
-    throw error;
+    return opErrorResponse(req, error, "trips/patch");
   }
 }
 

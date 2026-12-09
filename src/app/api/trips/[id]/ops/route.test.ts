@@ -1,0 +1,108 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { defaultTripStore } from "@/lib/trip/store";
+import type { Trip } from "@/lib/trip/schema";
+import { readNdjson } from "@/lib/trip/ndjson";
+import { POST } from "./route";
+
+const ID = "AbCdEf1234";
+const tripFixture: Trip = {
+  id: ID,
+  createdAt: "2026-10-05T12:00:00.000Z",
+  title: "Título antigo",
+  profile: { destination: { name: "Suíça", latitude: 47.37, longitude: 8.54, kind: "country" }, inferred: [] },
+  climate: null,
+  places: [],
+  days: [{ n: 1, type: "travel", title: "Chegada", summary: "", items: [] }],
+  overview: { why: "", neighborhoods: [], checklist: [] },
+};
+
+let cwd: string;
+let ip = 0;
+beforeEach(async () => {
+  cwd = await mkdtemp(join(tmpdir(), "trip-ops-route-"));
+  vi.spyOn(process, "cwd").mockReturnValue(cwd);
+  await defaultTripStore().save(tripFixture);
+});
+afterEach(async () => {
+  vi.restoreAllMocks();
+  await rm(cwd, { recursive: true, force: true });
+});
+
+const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
+const post = (body: unknown, id = ID, headers: Record<string, string> = {}) =>
+  POST(
+    new Request(`http://localhost/api/trips/${id}/ops`, { method: "POST", headers: { "x-forwarded-for": `10.1.0.${++ip}`, ...headers }, body: JSON.stringify(body) }),
+    ctx(id),
+  );
+const events = async (res: Response) => {
+  const out: Record<string, unknown>[] = [];
+  await readNdjson(res.body!, (e) => out.push(e as Record<string, unknown>));
+  return out;
+};
+
+describe("POST /api/trips/[id]/ops", () => {
+  it("renameTrip com baseVersion certo termina em done com version 1", async () => {
+    const res = await post({ baseVersion: 0, ops: [{ kind: "renameTrip", title: "Novo" }] });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("application/x-ndjson");
+    const evs = await events(res);
+    const done = evs.find((e) => e.type === "done") as { trip: Trip; changes: unknown[]; findings: unknown[] };
+    expect(done.trip.version).toBe(1);
+    expect(done.trip.title).toBe("Novo");
+    expect(done.changes).toHaveLength(1);
+    expect((await defaultTripStore().get(ID))?.version).toBe(1);
+  });
+
+  it("baseVersion velha: 409 com a versão atual e nada muda", async () => {
+    await post({ baseVersion: 0, ops: [{ kind: "renameTrip", title: "A" }] }).then(events);
+    const res = await post({ baseVersion: 0, ops: [{ kind: "renameTrip", title: "B" }] });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: "A viagem mudou em outra aba. Recarregue para continuar.", version: 1 });
+    expect((await defaultTripStore().get(ID))?.title).toBe("A");
+    expect(await defaultTripStore().versionCount(ID)).toBe(1);
+  });
+
+  it("409 no idioma do cookie", async () => {
+    const res = await post({ baseVersion: 5, ops: [{ kind: "renameTrip", title: "B" }] }, ID, { cookie: "ta_lang=en" });
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toBe("The trip changed in another tab. Reload to continue.");
+  });
+
+  it("corpo inválido: 400 (sem operações, operação desconhecida, mais de 10)", async () => {
+    expect((await post({ baseVersion: 0, ops: [] })).status).toBe(400);
+    expect((await post({ baseVersion: 0, ops: [{ kind: "nope" }] })).status).toBe(400);
+    expect((await post({ ops: [{ kind: "renameTrip", title: "x" }] })).status).toBe(400);
+    const many = Array.from({ length: 11 }, () => ({ kind: "renameTrip", title: "x" }));
+    expect((await post({ baseVersion: 0, ops: many })).status).toBe(400);
+  });
+
+  it("viagem inexistente: 404", async () => {
+    const res = await post({ baseVersion: 0, ops: [{ kind: "renameTrip", title: "x" }] }, "ZzZzZz9999");
+    expect(res.status).toBe(404);
+  });
+
+  it("erro de operação vira evento error e não salva", async () => {
+    const res = await post({ baseVersion: 0, ops: [{ kind: "removeItem", day: 9, index: 0 }] });
+    expect(res.status).toBe(200);
+    const evs = await events(res);
+    expect(evs.at(-1)).toEqual({ type: "error", error: "Dia 9 não existe no roteiro." });
+    expect((await defaultTripStore().get(ID))?.version).toBeUndefined();
+  });
+
+  it("refineDays sem GOOGLE_GENERATIVE_AI_API_KEY: 500 antes do fluxo; renameTrip não exige a chave", async () => {
+    const saved = process.env.GOOGLE_GENERATIVE_AI_API_KEY;
+    delete process.env.GOOGLE_GENERATIVE_AI_API_KEY;
+    try {
+      const res = await post({ baseVersion: 0, ops: [{ kind: "refineDays", instruction: "mais calmo" }] });
+      expect(res.status).toBe(500);
+      const ok = await post({ baseVersion: 0, ops: [{ kind: "renameTrip", title: "x" }] });
+      expect(ok.status).toBe(200);
+      await events(ok);
+    } finally {
+      if (saved !== undefined) process.env.GOOGLE_GENERATIVE_AI_API_KEY = saved;
+    }
+  });
+});

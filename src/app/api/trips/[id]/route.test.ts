@@ -52,6 +52,24 @@ describe("/api/trips/[id]", () => {
     expect(((await getRes.json()) as Trip).title).toBe("Suíça de Inverno");
   });
 
+  it("PATCH sem baseVersion incrementa version e cria histórico; baseVersion velha dá 409", async () => {
+    const patch = (body: unknown) =>
+      PATCH(
+        new Request("http://localhost/api/trips/AbCdEf1234", { method: "PATCH", headers: { "x-forwarded-for": "10.0.0.5" }, body: JSON.stringify(body) }),
+        ctx("AbCdEf1234"),
+      );
+    const res = await patch({ kind: "renameTrip", title: "A" });
+    expect(((await res.json()) as Trip).version).toBe(1);
+    expect(await defaultTripStore().versionCount("AbCdEf1234")).toBe(1);
+
+    const stale = await patch({ kind: "renameTrip", title: "B", baseVersion: 0 });
+    expect(stale.status).toBe(409);
+    expect((await stale.json()).version).toBe(1);
+    const ok = await patch({ kind: "renameTrip", title: "C", baseVersion: 1 });
+    expect(((await ok.json()) as Trip).version).toBe(2);
+    expect((await defaultTripStore().get("AbCdEf1234"))?.title).toBe("C");
+  });
+
   it("PATCH addRule salva a regra; lodgingParking sem text dá 400", async () => {
     const patch = (body: unknown) =>
       PATCH(

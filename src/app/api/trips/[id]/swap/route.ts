@@ -4,7 +4,10 @@ import { requireApiUser } from "@/lib/auth/session";
 import { clientKey, swapLimiter, tooManyRequests } from "@/lib/ratelimit";
 import { canEditTrip } from "@/lib/trip/access";
 import { defaultTripStore } from "@/lib/trip/store";
-import { applySwap, suggestSwaps, SwapError } from "@/lib/trip/swap";
+import { opErrorResponse } from "@/lib/trip/engine/http";
+import { rememberPlaces, runOps } from "@/lib/trip/engine/service";
+import { tripVersion } from "@/lib/trip/schema";
+import { suggestSwaps, SwapError } from "@/lib/trip/swap";
 import { localizeError, msg } from "@/lib/i18n/api";
 import { localeFromRequest } from "@/lib/i18n/request";
 
@@ -34,9 +37,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/trips/[id]/swap
   try {
     const { options } = await suggestSwaps({ trip, ...body.data, model: plannerModel(auth.user?.id) });
     // guarda as opções no catálogo da viagem: aplicar depois só aceita lugares conhecidos
-    const known = new Set(trip.places.map((p) => p.id));
-    const added = options.map((o) => o.place).filter((p) => !known.has(p.id));
-    if (added.length) await store.save({ ...trip, places: [...trip.places, ...added] });
+    await rememberPlaces({ store, tripId: id, places: options.map((o) => o.place) });
     return Response.json({ options });
   } catch (error) {
     if (error instanceof SwapError) return Response.json({ error: localizeError(error.message, localeFromRequest(req)) }, { status: 400 });
@@ -58,17 +59,17 @@ export async function PUT(req: Request, ctx: RouteContext<"/api/trips/[id]/swap"
   if (!trip || !canEditTrip(trip, auth.user)) return Response.json({ error: msg(req).tripNotFound }, { status: 404 });
   const body = ApplyBody.safeParse(await req.json().catch(() => null));
   if (!body.success) return Response.json({ error: msg(req).invalidRequest }, { status: 400 });
-  const place = trip.places.find((p) => p.id === body.data.placeId);
-  if (!place) return Response.json({ error: msg(req).notAnOption }, { status: 400 });
   try {
-    const next = applySwap(trip, body.data.day, body.data.index, place, body.data.why, {
-      ...(body.data.tip ? { tip: body.data.tip } : {}),
-      ...(body.data.durationMin !== undefined ? { durationMin: body.data.durationMin } : {}),
+    const result = await runOps({
+      store,
+      tripId: id,
+      baseVersion: tripVersion(trip),
+      ops: [{ kind: "swapStop", ...body.data }],
+      source: "ui",
+      ctx: { signal: req.signal },
     });
-    await store.save(next);
-    return Response.json(next);
+    return Response.json(result.trip);
   } catch (error) {
-    if (error instanceof SwapError) return Response.json({ error: localizeError(error.message, localeFromRequest(req)) }, { status: 400 });
-    throw error;
+    return opErrorResponse(req, error, "swap");
   }
 }
