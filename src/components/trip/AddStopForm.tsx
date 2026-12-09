@@ -17,7 +17,7 @@ type StopInput = {
   title: string;
   note: string;
   tip?: string;
-  role?: Item["role"];
+  role?: Exclude<Item["role"], "lodging">;
   place?: Place;
 };
 

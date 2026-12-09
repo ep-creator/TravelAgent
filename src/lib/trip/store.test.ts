@@ -2,8 +2,8 @@ import { mkdtempSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { createTripStore, isTripId, newTripId } from "./store";
-import type { Trip } from "./schema";
+import { MAX_VERSIONS, createTripStore, isTripId, newTripId, withTripLock } from "./store";
+import { TripSchema, tripVersion, type Trip } from "./schema";
 
 const trip = (id: string): Trip => ({
   id,
@@ -107,5 +107,63 @@ describe("createTripStore", () => {
     expect(copy?.title).toBe("Trip (copy)");
     const listedEn = await store.list(12, { locale: "en" });
     expect(listedEn.map((x) => x.destination)).toContain("Trip (copy)");
+  });
+});
+
+describe("versão, histórico e trava", () => {
+  const meta = { source: "ui" as const, label: "x" };
+
+  it("guarda só as MAX_VERSIONS mais recentes e desfaz da mais nova", async () => {
+    const store = createTripStore(mkdtempSync(join(tmpdir(), "trips-")));
+    for (let v = 0; v <= 21; v++) await store.pushVersion({ ...trip("abcdefghij"), version: v }, { ...meta, label: `v${v}` });
+    expect(MAX_VERSIONS).toBe(20);
+    expect(await store.versionCount("abcdefghij")).toBe(20);
+    const a = await store.popVersion("abcdefghij");
+    expect(a?.trip.version).toBe(21);
+    expect(a?.label).toBe("v21");
+    expect((await store.popVersion("abcdefghij"))?.trip.version).toBe(20);
+    expect(await store.versionCount("abcdefghij")).toBe(18);
+  });
+
+  it("popVersion sem histórico devolve null", async () => {
+    const store = createTripStore(mkdtempSync(join(tmpdir(), "trips-")));
+    expect(await store.popVersion("abcdefghij")).toBeNull();
+    expect(await store.versionCount("abcdefghij")).toBe(0);
+  });
+
+  it("versões não aparecem em list e remove apaga o histórico", async () => {
+    const store = createTripStore(mkdtempSync(join(tmpdir(), "trips-")));
+    await store.save(trip("abcdefghij"));
+    await store.pushVersion({ ...trip("abcdefghij"), version: 0 }, meta);
+    expect((await store.list()).map((t) => t.id)).toEqual(["abcdefghij"]);
+    expect(await store.remove("abcdefghij")).toBe(true);
+    expect(await store.versionCount("abcdefghij")).toBe(0);
+  });
+
+  it("withTripLock serializa o mesmo id, deixa ids diferentes sobrepor e sobrevive a falha", async () => {
+    const order: string[] = [];
+    const task = (name: string, ms: number, fail = false) => async () => {
+      order.push(`${name}:start`);
+      await new Promise((r) => setTimeout(r, ms));
+      order.push(`${name}:end`);
+      if (fail) throw new Error("boom");
+      return name;
+    };
+    const first = withTripLock("aaaaaaaaaa", task("a1", 30, true));
+    const second = withTripLock("aaaaaaaaaa", task("a2", 0));
+    const other = withTripLock("bbbbbbbbbb", task("b1", 0));
+    await expect(first).rejects.toThrow("boom");
+    expect(await second).toBe("a2");
+    await other;
+    expect(order.indexOf("a2:start")).toBeGreaterThan(order.indexOf("a1:end"));
+    expect(order.indexOf("b1:start")).toBeLessThan(order.indexOf("a1:end"));
+  });
+
+  it("schema aceita viagem sem version e item lodging; tripVersion padrão 0", () => {
+    const t = trip("abcdefghij");
+    t.days[0].items.push({ slot: "morning", placeId: null, title: "Hotel", note: "", walkMinFromPrev: null, role: "lodging" });
+    const parsed = TripSchema.parse(t);
+    expect(tripVersion(parsed)).toBe(0);
+    expect(tripVersion({ ...parsed, version: 3 })).toBe(3);
   });
 });

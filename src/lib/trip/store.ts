@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { mkdir, readdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, rm, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { dataPath } from "../data-dir";
 import { TripSchema, type Trip } from "./schema";
@@ -32,7 +32,43 @@ export type TripSummary = {
   createdAt: string;
 };
 
+/** Quantas versões anteriores ficam guardadas por viagem. */
+export const MAX_VERSIONS = 20;
+
+const locks = new Map<string, Promise<unknown>>();
+
+/** Fila em memória por id de viagem (o app roda num processo só): uma falha não trava a fila. */
+export function withTripLock<T>(id: string, fn: () => Promise<T>): Promise<T> {
+  const prev = locks.get(id) ?? Promise.resolve();
+  const run = prev.then(fn, fn);
+  const tail = run.catch(() => undefined);
+  locks.set(id, tail);
+  void tail.then(() => {
+    if (locks.get(id) === tail) locks.delete(id);
+  });
+  return run;
+}
+
+export type VersionMeta = { source: "ui" | "chat" | "auto"; label: string };
+
+const VERSION_FILE_RE = /^(\d+)\.json$/;
+
 export function createTripStore(dir: string) {
+  const versionsDir = (id: string) => join(dir, "versions", id);
+  /** Números das versões guardadas, da mais antiga para a mais nova. */
+  const versionNumbers = async (id: string): Promise<number[]> => {
+    if (!isTripId(id)) return [];
+    try {
+      const names = await readdir(versionsDir(id));
+      return names
+        .map((n) => VERSION_FILE_RE.exec(n)?.[1])
+        .filter((n): n is string => !!n)
+        .map(Number)
+        .sort((a, b) => a - b);
+    } catch {
+      return [];
+    }
+  };
   return {
     async save(trip: Trip) {
       if (!isTripId(trip.id)) throw new Error("id de viagem inválido");
@@ -92,8 +128,42 @@ export function createTripStore(dir: string) {
           };
         });
     },
+    async pushVersion(trip: Trip, meta: VersionMeta): Promise<void> {
+      if (!isTripId(trip.id)) throw new Error("id de viagem inválido");
+      const valid = TripSchema.parse(trip);
+      const folder = versionsDir(trip.id);
+      await mkdir(folder, { recursive: true });
+      const file = join(folder, `${valid.version ?? 0}.json`);
+      const tmp = `${file}.${process.pid}.tmp`;
+      await writeFile(tmp, JSON.stringify({ trip: valid, source: meta.source, label: meta.label, at: new Date().toISOString() }), "utf8");
+      await rename(tmp, file);
+      const nums = await versionNumbers(trip.id);
+      for (const n of nums.slice(0, Math.max(0, nums.length - MAX_VERSIONS))) {
+        await unlink(join(folder, `${n}.json`)).catch(() => undefined);
+      }
+    },
+    async popVersion(id: string): Promise<{ trip: Trip; label: string } | null> {
+      const nums = await versionNumbers(id);
+      // percorre da mais nova para a mais antiga, pulando arquivos ilegíveis
+      for (const n of nums.reverse()) {
+        const file = join(versionsDir(id), `${n}.json`);
+        try {
+          const raw = JSON.parse(await readFile(file, "utf8")) as { trip?: unknown; label?: unknown };
+          const parsed = TripSchema.safeParse(raw.trip);
+          await unlink(file);
+          if (parsed.success) return { trip: parsed.data, label: typeof raw.label === "string" ? raw.label : "" };
+        } catch {
+          // arquivo corrompido: ignora e tenta a anterior
+        }
+      }
+      return null;
+    },
+    async versionCount(id: string): Promise<number> {
+      return (await versionNumbers(id)).length;
+    },
     async remove(id: string): Promise<boolean> {
       if (!isTripId(id)) return false;
+      await rm(versionsDir(id), { recursive: true, force: true }).catch(() => undefined);
       try {
         await unlink(join(dir, `${id}.json`));
         return true;

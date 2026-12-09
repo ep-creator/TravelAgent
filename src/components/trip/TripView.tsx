@@ -847,7 +847,7 @@ function DayTimeline({
   onEdit?: (index: number, patch: { title: string; note: string; tip: string | null; slot: Slot; time?: string | null; durationMin: number | null }) => void;
   onMoveDay?: (index: number, toDay: number, slot: Slot) => void;
   onRemove?: (index: number) => void;
-  onAddStop?: (stop: { slot: Slot; title: string; note: string; tip?: string; role?: Item["role"]; place?: Place }) => void;
+  onAddStop?: (stop: { slot: Slot; title: string; note: string; tip?: string; role?: Exclude<Item["role"], "lodging">; place?: Place }) => void;
   onSwapDay?: (toDay: number) => void;
   /** Quantos achados da checagem caem neste dia; o selo abre a Logística. */
   findingCount?: number;

@@ -48,7 +48,7 @@ export const ItemSchema = z.object({
   /** Faixa estimada por pessoa; só em item com lugar real. Viagens antigas não têm. */
   price: RangeSchema.nullable().optional(),
   /** Papel no dia (viagens antigas não têm): âncora, secundária ou refeição (encaixada pelo código). */
-  role: z.enum(["anchor", "secondary", "meal"]).optional(),
+  role: z.enum(["anchor", "secondary", "meal", "lodging"]).optional(),
   durationMin: z.number().optional(),
   tip: z.string().optional(),
   /** Refeição: índice, no mesmo dia, do item âncora perto do qual ela fica. */
@@ -106,8 +106,12 @@ export const TripSchema = z.object({
   frame: TripFrameSchema.optional(),
   /** Idioma em que a viagem foi escrita; ausente (viagens antigas e as em português) = português. */
   lang: z.enum(["pt", "en"]).optional(),
+  /** Versão do conteúdo, incrementada a cada edição pelo motor; ausente (viagens antigas) = 0. */
+  version: z.number().int().min(0).optional(),
 });
 export type Trip = z.infer<typeof TripSchema>;
+
+export const tripVersion = (trip: Trip): number => trip.version ?? 0;
 
 /** Períodos que o modelo preenche; o almoço (e as outras refeições) é encaixado pelo código. */
 export const PLAN_SLOTS = ["morning", "afternoon", "sunset", "evening"] as const satisfies readonly Slot[];
