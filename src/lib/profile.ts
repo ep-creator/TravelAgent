@@ -218,7 +218,7 @@ export function mergeProfile(prev: TravelerProfile, patch: ProfilePatch): Travel
   // regras: tratadas à parte do laço genérico (têm id e não acumulam por igualdade de texto)
   if (addRules?.length || removeRules?.length) {
     let rules = [...(prev.rules ?? [])];
-    let rulesOff = [...(prev.rulesOff ?? [])];
+    const rulesOff = [...(prev.rulesOff ?? [])];
     for (const id of removeRules ?? []) {
       if (id.startsWith("auto-")) {
         if (!rulesOff.includes(id)) rulesOff.push(id);

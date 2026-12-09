@@ -139,4 +139,22 @@ describe("applyTripEdit", () => {
     const renamed = applyTripEdit(t, { kind: "renameTrip", title: "Réveillon nos Alpes" });
     expect(renamed.title).toBe("Réveillon nos Alpes");
   });
+  it("addRule acrescenta a regra com source ui e id novo, sem mexer nos dias", () => {
+    const t = baseTrip();
+    const next = applyTripEdit(t, { kind: "addRule", rule: { text: "mínimo 2 noites", kind: "minNightsPerBase", value: 2 } });
+    expect(next.profile.rules).toHaveLength(1);
+    expect(next.profile.rules?.[0]).toMatchObject({ id: "r1", source: "ui", kind: "minNightsPerBase", value: 2 });
+    expect(next.days).toEqual(t.days);
+    expect(next.frame).toEqual(t.frame);
+  });
+
+  it("removeRule tira a regra explícita; auto-* vai para rulesOff sem duplicar; id inexistente lança", () => {
+    const t = applyTripEdit(baseTrip(), { kind: "addRule", rule: { text: "só com garagem", kind: "lodgingParking", parking: "onsite" } });
+    const removed = applyTripEdit(t, { kind: "removeRule", id: "r1" });
+    expect(removed.profile.rules).toEqual([]);
+    const off = applyTripEdit(t, { kind: "removeRule", id: "auto-breakfast" });
+    expect(off.profile.rulesOff).toEqual(["auto-breakfast"]);
+    expect(applyTripEdit(off, { kind: "removeRule", id: "auto-breakfast" }).profile.rulesOff).toEqual(["auto-breakfast"]);
+    expect(() => applyTripEdit(t, { kind: "removeRule", id: "r9" })).toThrow(TripEditError);
+  });
 });

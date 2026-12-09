@@ -52,6 +52,22 @@ describe("/api/trips/[id]", () => {
     expect(((await getRes.json()) as Trip).title).toBe("Suíça de Inverno");
   });
 
+  it("PATCH addRule salva a regra; lodgingParking sem text dá 400", async () => {
+    const patch = (body: unknown) =>
+      PATCH(
+        new Request("http://localhost/api/trips/AbCdEf1234", { method: "PATCH", headers: { "x-forwarded-for": "10.0.0.3" }, body: JSON.stringify(body) }),
+        ctx("AbCdEf1234"),
+      );
+    const ok = await patch({ kind: "addRule", rule: { text: "mínimo 2 noites", kind: "minNightsPerBase", value: 2 } });
+    expect(ok.status).toBe(200);
+    const saved = await defaultTripStore().get("AbCdEf1234");
+    expect(saved?.profile.rules).toHaveLength(1);
+    expect(saved?.profile.rules?.[0]).toMatchObject({ source: "ui", kind: "minNightsPerBase" });
+
+    const bad = await patch({ kind: "addRule", rule: { kind: "lodgingParking" } });
+    expect(bad.status).toBe(400);
+  });
+
   it("POST duplicate cria uma nova viagem com 201 e DELETE exclui", async () => {
     const postRes = await POST(
       new Request("http://localhost/api/trips/AbCdEf1234", {

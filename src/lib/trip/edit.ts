@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { PlaceSchema, type Place } from "@/lib/tools/places";
+import { newRuleId, RuleInputSchema } from "./traveler-rules";
 import { withWalkTimes } from "./build";
 import { DaySchema, SLOTS, type Day, type Item, type Slot, type Trip } from "./schema";
 
@@ -46,6 +47,8 @@ export const TripEditSchema = z.discriminatedUnion("kind", [
   }),
   z.object({ kind: z.literal("swapDays"), dayA: DayNum, dayB: DayNum }),
   z.object({ kind: z.literal("renameTrip"), title: z.string().trim().min(1).max(80) }),
+  z.object({ kind: z.literal("addRule"), rule: RuleInputSchema }),
+  z.object({ kind: z.literal("removeRule"), id: z.string().min(1).max(60) }),
   z.object({
     kind: z.literal("restore"),
     days: z.array(DaySchema).min(1),
@@ -115,6 +118,25 @@ function mergePlaces(existing: Place[], added?: Place): Place[] {
 export function applyTripEdit(trip: Trip, edit: TripEdit): Trip {
   if (edit.kind === "restore") {
     return { ...trip, days: edit.days, places: edit.places };
+  }
+
+  // regras: só mexem no perfil; dias e frame ficam como estão (a checagem aponta a divergência)
+  if (edit.kind === "addRule") {
+    const rules = trip.profile.rules ?? [];
+    const rule = { ...edit.rule, id: newRuleId(rules.map((r) => r.id)), source: "ui" as const };
+    return { ...trip, profile: { ...trip.profile, rules: [...rules, rule] } };
+  }
+
+  if (edit.kind === "removeRule") {
+    // regra automática não existe em `rules`: desligar = entrar em `rulesOff`
+    if (edit.id.startsWith("auto-")) {
+      const off = trip.profile.rulesOff ?? [];
+      if (off.includes(edit.id)) return trip;
+      return { ...trip, profile: { ...trip.profile, rulesOff: [...off, edit.id] } };
+    }
+    const rules = trip.profile.rules ?? [];
+    if (!rules.some((r) => r.id === edit.id)) throw new TripEditError("Essa regra não existe na viagem.");
+    return { ...trip, profile: { ...trip.profile, rules: rules.filter((r) => r.id !== edit.id) } };
   }
 
   const places = edit.kind === "addItem" ? mergePlaces(trip.places, edit.place) : trip.places;

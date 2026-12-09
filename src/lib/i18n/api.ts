@@ -79,6 +79,7 @@ const KNOWN: Record<string, string> = {
   "Este convite expirou.": "This invite has expired.",
   "Essa atividade não existe no dia.": "That activity isn't on this day.",
   "Essa atividade não existe no roteiro.": "That activity isn't in the itinerary.",
+  "Essa regra não existe na viagem.": "That rule isn't on this trip.",
   "Posição de destino inválida.": "Invalid target position.",
   "Só dá para trocar dias da mesma base.": "You can only swap days that share a base.",
   "A viagem não tem destino definido.": "The trip has no destination set.",
