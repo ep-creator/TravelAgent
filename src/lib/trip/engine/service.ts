@@ -1,0 +1,108 @@
+import type { Place } from "@/lib/tools/places";
+import { localeOrDefault, type Locale } from "@/lib/i18n/locale";
+import { checkTrip, type Finding } from "../checks";
+import { tripVersion, type Trip } from "../schema";
+import { withTripLock, type TripStore } from "../store";
+import { applyOps, type OpContext } from "./apply";
+import { TripOpError, type OpChange, type TripOp } from "./ops";
+
+/** A viagem mudou desde a versão que quem chamou viu (outra aba, outra operação). */
+export class TripConflictError extends Error {
+  constructor(public current: number) {
+    super(`Conflito de versão (atual: ${current}).`);
+  }
+}
+
+export class NoHistoryError extends Error {}
+
+export type RunResult = { trip: Trip; changes: OpChange[]; findings: Finding[]; summary?: string };
+
+const TEXT = {
+  pt: { notFound: "Viagem não encontrada.", nothingToUndo: "Não há o que desfazer." },
+  en: { notFound: "Trip not found.", nothingToUndo: "Nothing to undo." },
+} satisfies Record<Locale, unknown>;
+
+/** Carrega a viagem (dentro da trava) e confere a versão; viagem inexistente não tem idioma, vale o padrão. */
+async function loadChecked(store: TripStore, tripId: string, baseVersion: number): Promise<Trip> {
+  const trip = await store.get(tripId);
+  if (!trip) throw new TripOpError(TEXT[localeOrDefault(undefined)].notFound);
+  const current = tripVersion(trip);
+  if (current !== baseVersion) throw new TripConflictError(current);
+  return trip;
+}
+
+/**
+ * Aplica um lote de operações como uma única versão: guarda a anterior no histórico e salva a nova com `baseVersion + 1`.
+ * Qualquer erro antes do `save` deixa viagem e histórico como estavam.
+ */
+export function runOps(o: {
+  store: TripStore;
+  tripId: string;
+  baseVersion: number;
+  ops: TripOp[];
+  source: "ui" | "chat" | "auto";
+  ctx: OpContext;
+}): Promise<RunResult> {
+  return withTripLock(o.tripId, async () => {
+    const before = await loadChecked(o.store, o.tripId, o.baseVersion);
+    const applied = await applyOps(before, o.ops, o.ctx);
+    const next: Trip = { ...applied.trip, version: o.baseVersion + 1 };
+    await o.store.pushVersion(before, { source: o.source, label: applied.changes.map((c) => c.label).join(" ") });
+    await o.store.save(next);
+    return {
+      trip: next,
+      changes: applied.changes,
+      findings: checkTrip(next, localeOrDefault(next.lang)),
+      ...(applied.summary !== undefined ? { summary: applied.summary } : {}),
+    };
+  });
+}
+
+/**
+ * Restaura a versão anterior inteira. O conteúdo restaurado é salvo com `versão atual + 1` (os números só crescem,
+ * então um push futuro nunca sobrescreve um arquivo do histórico) e a desfeita não entra no histórico: não há refazer.
+ * Os metadados de acesso (link de compartilhamento, dono) ficam os atuais.
+ */
+export function undoTrip(o: { store: TripStore; tripId: string; baseVersion: number }): Promise<{ trip: Trip; label: string }> {
+  return withTripLock(o.tripId, async () => {
+    const current = await loadChecked(o.store, o.tripId, o.baseVersion);
+    const popped = await o.store.popVersion(o.tripId);
+    if (!popped) throw new NoHistoryError(TEXT[localeOrDefault(current.lang)].nothingToUndo);
+    const restored: Trip = {
+      ...popped.trip,
+      shareToken: current.shareToken,
+      ...(current.ownerId ? { ownerId: current.ownerId } : {}),
+      version: tripVersion(current) + 1,
+    };
+    await o.store.save(restored);
+    return { trip: restored, label: popped.label };
+  });
+}
+
+/** Acrescenta lugares ao catálogo da viagem (os que já existem por id ficam). Sem versão nova e sem histórico. */
+export function rememberPlaces(o: { store: TripStore; tripId: string; places: Place[] }): Promise<void> {
+  return withTripLock(o.tripId, async () => {
+    const trip = await o.store.get(o.tripId);
+    if (!trip) throw new TripOpError(TEXT[localeOrDefault(undefined)].notFound);
+    const known = new Set(trip.places.map((p) => p.id));
+    const fresh: Place[] = [];
+    for (const p of o.places) {
+      if (known.has(p.id)) continue;
+      known.add(p.id);
+      fresh.push(p);
+    }
+    if (!fresh.length) return;
+    await o.store.save({ ...trip, places: [...trip.places, ...fresh] });
+  });
+}
+
+/** Metadados de acesso (link de compartilhamento) sob a mesma trava; não mexe na versão nem no histórico. */
+export function updateTripMeta(o: { store: TripStore; tripId: string; patch: Partial<Pick<Trip, "shareToken">> }): Promise<Trip> {
+  return withTripLock(o.tripId, async () => {
+    const trip = await o.store.get(o.tripId);
+    if (!trip) throw new TripOpError(TEXT[localeOrDefault(undefined)].notFound);
+    const next: Trip = { ...trip, ...o.patch };
+    await o.store.save(next);
+    return next;
+  });
+}
