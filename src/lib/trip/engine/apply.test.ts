@@ -1,11 +1,17 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { resetServerHealth } from "@/lib/tools/places";
+import { frameBudget } from "@/lib/frame/budget";
+import { lodgingTrip, luganodante, routedFetch } from "./__fixtures__/trip";
 import { MockLanguageModelV4 } from "ai/test";
 import { exampleFrame } from "@/lib/frame/__fixtures__/frame";
 import type { Place } from "@/lib/tools/places";
 import { reconcileLodging } from "../lodging";
 import type { Trip } from "../schema";
 import { applyOps } from "./apply";
-import { TripOpError, TripOpSchema, type TripOp } from "./ops";
+import { LONG_OPS, TripOpError, TripOpSchema, type TripOp } from "./ops";
 
 const usage = {
   inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 },
@@ -226,5 +232,139 @@ describe("applyOps", () => {
     );
     expect(ok.trip.title).toBe("Novo");
     expect(t.title).toBeUndefined();
+  });
+});
+
+describe("applyOps: operações de esqueleto", () => {
+  let dir: string;
+  let savedKey: string | undefined;
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), "skeleton-ops-"));
+    savedKey = process.env.SERP_API_API_KEY;
+    process.env.SERP_API_API_KEY = "segredo123";
+    resetServerHealth();
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+  afterEach(async () => {
+    if (savedKey === undefined) delete process.env.SERP_API_API_KEY;
+    else process.env.SERP_API_API_KEY = savedKey;
+    vi.restoreAllMocks();
+    await rm(dir, { recursive: true, force: true });
+  });
+  const ctx = (f?: unknown) => ({ fetchImpl: f as typeof fetch, cacheDir: join(dir, "cache"), usageFile: join(dir, "usage.json") });
+  const plainItems = (t: Trip, base: string) => t.days.filter((d) => d.base === base).map((d) => d.items.filter((i) => i.role !== "lodging" && i.role !== "meal"));
+  const lodgingTitles = (t: Trip, base: string) => t.days.filter((d) => d.base === base).flatMap((d) => d.items.filter((i) => i.role === "lodging").map((i) => i.title));
+
+  it("setHotel troca o hotel, reaprova, refaz o check-in e o café, e não toca nos outros itens", async () => {
+    const trip = lodgingTrip();
+    expect(lodgingTitles(trip, "lisboa")).toEqual(["Check-in: Hotel Baixa Sol"]);
+    const res = await applyOps(trip, [{ kind: "setHotel", base: "Lisboa", area: 0, stay: 1 }], ctx());
+    const lisboa = res.trip.frame!.bases[0];
+    expect(lisboa.chosenStay).toBe(1);
+    expect(res.trip.frame!.status).toBe("approved");
+    expect(res.trip.frame!.version).toBe(trip.frame!.version + 1);
+    expect(lodgingTitles(res.trip, "lisboa")).toEqual(["Check-in: Pousada do Rossio"]);
+    // o novo hotel não tem café: some o café do dia seguinte à noite na base
+    const breakfasts = (t: Trip) => t.days.filter((d) => d.items.some((i) => i.role === "meal")).map((d) => d.n);
+    expect(breakfasts(trip)).toEqual([2, 3, 4, 5]);
+    expect(breakfasts(res.trip)).toEqual([5]);
+    expect(plainItems(res.trip, "lisboa")).toEqual(plainItems(trip, "lisboa"));
+    expect(plainItems(res.trip, "porto")).toEqual(plainItems(trip, "porto"));
+    expect(res.trip.frame!.budget.total).not.toEqual(trip.frame!.budget.total);
+    expect(res.changes).toEqual([{ kind: "setHotel", label: "Hotel trocado." }]);
+  });
+
+  it("setHotel por nome e hotel inexistente → TripOpError", async () => {
+    const res = await applyOps(lodgingTrip(), [{ kind: "setHotel", base: "lisboa", area: "baixa", stay: "hotel alfama mar" }], ctx());
+    expect(res.trip.frame!.bases[0].chosenStay).toBe(2);
+    await expect(applyOps(lodgingTrip(), [{ kind: "setHotel", base: "lisboa", area: 0, stay: 9 }], ctx())).rejects.toBeInstanceOf(TripOpError);
+  });
+
+  it("setCar muda o carro da base e deixa os dias idênticos", async () => {
+    const trip = lodgingTrip();
+    const res = await applyOps(trip, [{ kind: "setCar", base: "lisboa", use: true }], ctx());
+    expect(res.trip.frame!.car.perBase.lisboa.use).toBe(true);
+    expect(res.trip.frame!.status).toBe("approved");
+    expect(res.trip.days).toEqual(trip.days);
+  });
+
+  it("setFlight cheapest aponta para a opção mais barata", async () => {
+    const res = await applyOps(lodgingTrip(), [{ kind: "setFlight", option: "cheapest" }], ctx());
+    const f = res.trip.frame!.flights;
+    expect(f.options[f.chosen].label).toBe("cheapest");
+    expect(res.trip.frame!.status).toBe("approved");
+  });
+
+  it("setStayType refaz a hospedagem de todas as bases e regenera o check-in", async () => {
+    const f = routedFetch({ google: luganodante });
+    const res = await applyOps(lodgingTrip(), [{ kind: "setStayType", type: "guesthouse" }], ctx(f));
+    expect(res.trip.frame!.bases.map((b) => b.areas[b.chosenArea].stays[0].name)).toEqual(["Hotel Luganodante Lisboa", "Hotel Luganodante Lisboa"]);
+    expect(lodgingTitles(res.trip, "porto")).toEqual(["Check-in: Hotel Luganodante Lisboa"]);
+    expect(res.trip.frame!.status).toBe("approved");
+  });
+
+  it("setArea para bairro sem hotéis busca e escolhe o primeiro", async () => {
+    const trip = lodgingTrip();
+    trip.frame!.bases[0].areas.push({ name: "Alfama", latitude: 38.711, longitude: -9.129, why: "história", stays: [] });
+    const f = routedFetch({ google: luganodante });
+    const res = await applyOps(trip, [{ kind: "setArea", base: "lisboa", area: "Alfama" }], ctx(f));
+    const lisboa = res.trip.frame!.bases[0];
+    expect(lisboa.chosenArea).toBe(1);
+    expect(lisboa.areas[1].stays[0].name).toBe("Hotel Luganodante Lisboa");
+    expect(lodgingTitles(res.trip, "lisboa")).toEqual(["Check-in: Hotel Luganodante Lisboa"]);
+    expect(plainItems(res.trip, "lisboa")).toEqual(plainItems(trip, "lisboa"));
+  });
+
+  it("pinHotel: o hotel achado vira o 1º, escolhido, a lista fica em 3 e o orçamento é refeito", async () => {
+    const trip = lodgingTrip();
+    const f = routedFetch({ google: luganodante });
+    const res = await applyOps(trip, [{ kind: "pinHotel", base: "lisboa", name: "Hotel Luganodante" }], ctx(f));
+    const area = res.trip.frame!.bases[0].areas[0];
+    expect(area.stays.map((s) => s.name)).toEqual(["Hotel Luganodante Lisboa", "Hotel Baixa Sol", "Pousada do Rossio"]);
+    expect(res.trip.frame!.bases[0].chosenStay).toBe(0);
+    expect(res.trip.frame!.status).toBe("approved");
+    expect(lodgingTitles(res.trip, "lisboa")).toEqual(["Check-in: Hotel Luganodante Lisboa"]);
+    expect(res.trip.frame!.budget).toEqual(frameBudget(res.trip.frame!, res.trip.profile));
+    expect(res.trip.frame!.budget.total).not.toEqual(trip.frame!.budget.total);
+    expect(plainItems(res.trip, "lisboa")).toEqual(plainItems(trip, "lisboa"));
+  });
+
+  it("pinHotel de um hotel que já está na lista o move para a frente, sem duplicar", async () => {
+    const g = { properties: [{ name: "Hotel Alfama Mar", rate_per_night: { extracted_lowest: 880 } }] };
+    const res = await applyOps(lodgingTrip(), [{ kind: "pinHotel", base: "lisboa", name: "alfama mar" }], ctx(routedFetch({ google: g })));
+    expect(res.trip.frame!.bases[0].areas[0].stays.map((s) => s.name)).toEqual(["Hotel Alfama Mar", "Hotel Baixa Sol", "Pousada do Rossio"]);
+  });
+
+  it("pinHotel sem Google, com geocódigo: hotel estimado com coordenadas", async () => {
+    const geo = { results: [{ id: 1, name: "Hotel Luganodante", latitude: 38.715, longitude: -9.136 }] };
+    const res = await applyOps(lodgingTrip(), [{ kind: "pinHotel", base: "lisboa", name: "Hotel Luganodante" }], ctx(routedFetch({ google: {}, geocode: geo })));
+    const first = res.trip.frame!.bases[0].areas[0].stays[0];
+    expect(first).toMatchObject({ name: "Hotel Luganodante", source: "estimate", latitude: 38.715, longitude: -9.136 });
+    expect(res.trip.frame!.bases[0].chosenStay).toBe(0);
+  });
+
+  it("pinHotel sem achar nada → TripOpError e a viagem fica intacta", async () => {
+    const trip = lodgingTrip();
+    const before = JSON.stringify(trip);
+    await expect(applyOps(trip, [{ kind: "pinHotel", base: "lisboa", name: "Hotel Fantasma" }], ctx(routedFetch({})))).rejects.toThrow('Não achei o hotel "Hotel Fantasma" em Lisboa.');
+    expect(JSON.stringify(trip)).toBe(before);
+  });
+
+  it("operação de esqueleto numa viagem sem frame → TripOpError (pt e en)", async () => {
+    const ops: TripOp[] = [{ kind: "setCar", base: "lisboa", use: true }];
+    const bare = { ...lodgingTrip(), frame: undefined };
+    await expect(applyOps(bare, ops, ctx())).rejects.toThrow("Esta viagem não tem esqueleto para ajustar.");
+    await expect(applyOps({ ...bare, lang: "en" }, ops, ctx())).rejects.toThrow("This trip has no outline to adjust.");
+  });
+
+  it("base inexistente → TripOpError com as bases; não escreve na viagem recebida", async () => {
+    await expect(applyOps(lodgingTrip(), [{ kind: "setCar", base: "Roma", use: true }], ctx())).rejects.toBeInstanceOf(TripOpError);
+  });
+
+  it("rótulos em inglês e LONG_OPS", async () => {
+    const res = await applyOps({ ...lodgingTrip(), lang: "en" }, [{ kind: "setFlight", option: 1 }], ctx());
+    expect(res.changes).toEqual([{ kind: "setFlight", label: "Flight changed." }]);
+    expect([...LONG_OPS].sort()).toEqual(["pinHotel", "refineDays", "setArea", "setStayType"]);
   });
 });

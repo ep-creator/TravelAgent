@@ -1,10 +1,15 @@
 import type { LanguageModel } from "ai";
+import { fold } from "@/lib/frame/rules";
 import { localeOrDefault, type Locale } from "@/lib/i18n/locale";
+import { adjustFrame, approveFrame, FrameChangeError, type FrameChange } from "@/lib/frame/adjust";
+import { frameBudget } from "@/lib/frame/budget";
+import type { TripFrame } from "@/lib/frame/schema";
 import { applyTripEdit, type TripEdit } from "../edit";
 import { reconcileLodging } from "../lodging";
 import { refineTrip, type RefineRequest } from "../refine";
 import type { Trip } from "../schema";
 import { applySwap } from "../swap";
+import { findHotelByName, frameText, requireFrame, resolveBase } from "./hotels";
 import { TripOpError, type OpChange, type TripOp } from "./ops";
 
 export type OpContext = {
@@ -33,6 +38,12 @@ const LABELS: Record<Locale, LabelFns> = {
     removeRule: () => "Regra removida.",
     swapStop: (o) => `Parada trocada no dia ${o.day}.`,
     refineDays: (o) => (o.day !== undefined ? `Dia ${o.day} ajustado.` : "Roteiro ajustado."),
+    setHotel: () => "Hotel trocado.",
+    setArea: () => "Bairro trocado.",
+    setCar: (o) => (o.use ? "Carro incluído." : "Carro removido."),
+    setFlight: () => "Voo trocado.",
+    setStayType: () => "Tipo de hospedagem trocado.",
+    pinHotel: (o) => `Hotel ${o.name} escolhido.`,
   },
   en: {
     moveItem: (o) => `Day ${o.day} reordered.`,
@@ -47,6 +58,12 @@ const LABELS: Record<Locale, LabelFns> = {
     removeRule: () => "Rule removed.",
     swapStop: (o) => `Stop swapped on day ${o.day}.`,
     refineDays: (o) => (o.day !== undefined ? `Day ${o.day} adjusted.` : "Itinerary adjusted."),
+    setHotel: () => "Hotel changed.",
+    setArea: () => "Neighborhood changed.",
+    setCar: (o) => (o.use ? "Car added." : "Car removed."),
+    setFlight: () => "Flight changed.",
+    setStayType: () => "Lodging type changed.",
+    pinHotel: (o) => `Hotel ${o.name} chosen.`,
   },
 };
 
@@ -65,6 +82,76 @@ const OP_TEXT = {
     progress: (n: number, total: number) => `Operation ${n} of ${total}…`,
   },
 } satisfies Record<Locale, unknown>;
+
+type FrameOp = Extract<TripOp, { kind: "setHotel" | "setArea" | "setCar" | "setFlight" | "setStayType" | "pinHotel" }>;
+
+/** Troca o esqueleto da viagem e põe o frame de volta como aprovado (o ajuste o devolve como rascunho). */
+function withFrame(trip: Trip, frame: TripFrame): Trip {
+  return { ...trip, frame: approveFrame(frame) };
+}
+
+/** A mudança do esqueleto que cada operação de esqueleto (menos pinHotel) pede ao `adjustFrame`. */
+function frameChange(op: Exclude<FrameOp, { kind: "pinHotel" }>): FrameChange {
+  switch (op.kind) {
+    case "setHotel":
+      return { kind: "chooseStay", base: op.base, area: op.area, stay: op.stay };
+    case "setArea":
+      return { kind: "chooseArea", base: op.base, area: op.area };
+    case "setCar":
+      return { kind: "car", base: op.base, use: op.use };
+    case "setFlight":
+      return { kind: "chooseFlight", option: op.option };
+    case "setStayType":
+      return { kind: "stayType", type: op.type };
+  }
+}
+
+/** Fixa o hotel achado pelo nome como o 1º e escolhido do bairro escolhido da base (a lista guarda no máximo 3). */
+async function pinHotel(trip: Trip, op: Extract<FrameOp, { kind: "pinHotel" }>, ctx: OpContext): Promise<Trip> {
+  const frame = requireFrame(trip);
+  const { base, index } = resolveBase(trip, op.base);
+  const found = await findHotelByName(trip, op.base, op.name, ctx);
+  const area = base.areas[base.chosenArea];
+  if (!area) throw new TripOpError(frameText(trip).noArea(base.name));
+  const key = fold(found.name);
+  // o mesmo hotel já na lista sobe para a frente (sem duplicar); sem preço novo (estimativa), mantém os dados da lista
+  const existing = area.stays.find((s) => fold(s.name) === key);
+  const pinned = existing && found.source === "estimate" ? existing : found;
+  const stays = [pinned, ...area.stays.filter((s) => fold(s.name) !== key)].slice(0, 3);
+  const bases = frame.bases.map((b, i) =>
+    i === index ? { ...b, areas: b.areas.map((a, ai) => (ai === b.chosenArea ? { ...a, stays } : a)), chosenStay: 0 } : b,
+  );
+  const next: TripFrame = { ...frame, bases, version: frame.version + 1 };
+  return withFrame(trip, { ...next, budget: frameBudget(next, trip.profile) });
+}
+
+/** Aplica uma operação de esqueleto e regenera a hospedagem das bases afetadas (setStayType: todas; setCar e setFlight: nenhuma). */
+async function applyFrameOp(trip: Trip, op: FrameOp, ctx: OpContext): Promise<Trip> {
+  requireFrame(trip);
+  if (op.kind === "pinHotel") {
+    const pinned = await pinHotel(trip, op, ctx);
+    return reconcileLodging(pinned, [resolveBase(trip, op.base).base.id]);
+  }
+  const affected = op.kind === "setStayType" || op.kind === "setCar" || op.kind === "setFlight" ? undefined : [resolveBase(trip, op.base).base.id];
+  let frame: TripFrame;
+  try {
+    frame = await adjustFrame(trip.frame!, frameChange(op), {
+      profile: trip.profile,
+      userTexts: [],
+      model: ctx.model,
+      fetchImpl: ctx.fetchImpl,
+      cacheDir: ctx.cacheDir,
+      usageFile: ctx.usageFile,
+      signal: ctx.signal,
+    });
+  } catch (e) {
+    if (e instanceof FrameChangeError) throw new TripOpError(e.message);
+    throw e;
+  }
+  const next = withFrame(trip, frame);
+  if (op.kind === "setCar" || op.kind === "setFlight") return next;
+  return reconcileLodging(next, op.kind === "setStayType" ? undefined : affected);
+}
 
 function labelOf<K extends TripOp["kind"]>(op: Extract<TripOp, { kind: K }>, locale: Locale): string {
   return (LABELS[locale][op.kind] as LabelFns[K])(op);
@@ -120,6 +207,15 @@ export async function applyOps(
       const baseIds = [...new Set(touched.flatMap((d) => (d.base ? [d.base] : [])))];
       current = reconcileLodging(refined.trip, baseIds);
       summary = refined.summary;
+    } else if (
+      op.kind === "setHotel" ||
+      op.kind === "setArea" ||
+      op.kind === "setCar" ||
+      op.kind === "setFlight" ||
+      op.kind === "setStayType" ||
+      op.kind === "pinHotel"
+    ) {
+      current = await applyFrameOp(current, op, ctx);
     } else {
       current = applyTripEdit(current, op as TripEdit);
     }

@@ -76,7 +76,8 @@ export type FrameChange = z.infer<typeof FrameChangeSchema>;
 export type AdjustOptions = {
   profile: TravelerProfile;
   userTexts: string[];
-  model: LanguageModel;
+  /** Só as mudanças que voltam à planejadora (addBase, cheaper, custom) usam o modelo; as demais dispensam. */
+  model?: LanguageModel;
   fetchImpl?: typeof fetch;
   now?: Date;
   budget?: SearchBudget;
@@ -110,6 +111,7 @@ const ADJ = {
     noArea: (name: string, base: string, areas: string) => `Não achei o bairro ${name} em ${base}. Bairros: ${areas}.`,
     onlyBaseNights: (base: string, nights: string) => `${base} é a única base e fica com as ${nights} da viagem; para mudar, mude as datas.`,
     maxNights: (base: string, nights: string, days: number) => `${base} pode ter no máximo ${nights} nesta viagem de ${days} dias; para mais, mude as datas ou tire uma base.`,
+    needsModel: "Esta mudança precisa da planejadora (IA) e ela não está disponível agora.",
     noDestination: "Falta o destino no perfil; sem ele não dá para conferir as bases.",
     noStay: (ref: string, area: string, base: string, valid: string) => `Não achei a estadia ${ref} em ${area} (${base}). Estadias: ${valid}.`,
     noFlight: (ref: string, valid: string) => `Não achei a opção de voo ${ref}. Opções: ${valid}.`,
@@ -142,6 +144,7 @@ Devolva o esqueleto COMPLETO com o pedido aplicado. Mantenha as bases, os bairro
     noArea: (name: string, base: string, areas: string) => `Couldn't find the neighborhood ${name} in ${base}. Neighborhoods: ${areas}.`,
     onlyBaseNights: (base: string, nights: string) => `${base} is the only base and keeps the trip's ${nights}; to change that, change the dates.`,
     maxNights: (base: string, nights: string, days: number) => `${base} can have at most ${nights} on this ${days}-day trip; for more, change the dates or remove a base.`,
+    needsModel: "This change needs the planner (AI) and it isn't available right now.",
     noDestination: "The profile has no destination; without it the bases can't be checked.",
     noStay: (ref: string, area: string, base: string, valid: string) => `Couldn't find the stay ${ref} in ${area} (${base}). Stays: ${valid}.`,
     noFlight: (ref: string, valid: string) => `Couldn't find the flight option ${ref}. Options: ${valid}.`,
@@ -167,7 +170,7 @@ Return the COMPLETE outline with the request applied. Keep the bases, neighborho
 /** Os textos no idioma do esqueleto (ausente = português). */
 const adj = (frame: TripFrame) => ADJ[localeOrDefault(frame.lang)];
 
-function baseIndex(frame: TripFrame, ref: string): number {
+export function baseIndex(frame: TripFrame, ref: string): number {
   const i = frame.bases.findIndex((b) => b.id === ref || same(b.id, ref) || same(b.name, ref));
   if (i < 0) throw new FrameChangeError(adj(frame).noBase(ref, frame.bases.map((b) => b.name).join(", ")));
   return i;
@@ -473,6 +476,7 @@ async function replan(
   })}
 
 ${L.replan(frameSummary(frame, profile), request)}`;
+  if (!opts.model) throw new FrameChangeError(L.needsModel);
   const { plan, warnings } = await runPlanner({ model: opts.model, prompt, fixCtx, deadline: c.deadline, signal: opts.signal });
   const planBases = plan.bases.map((p) => ({ ...p }));
   const notesOut: string[] = [];

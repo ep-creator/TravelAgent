@@ -40,6 +40,10 @@ export type StayQuery = {
   parking?: "onsite" | "nearby";
   currency: string;
   targetNightly: Range;
+  /** Texto livre (ex.: nome do hotel) que substitui o bairro no termo de busca do Google. */
+  query?: string;
+  /** Quantas estadias devolver (padrão 3); a busca por nome pede mais, para não perder o hotel no corte. */
+  limit?: number;
 };
 
 type Ctx = Omit<Parameters<typeof serpSearch>[1], "budget"> & {
@@ -271,7 +275,7 @@ function pickBest(stays: Stay[], q: StayQuery, locale: Locale): Stay[] {
         Number(inRange(b.nightly, q.targetNightly)) - Number(inRange(a.nightly, q.targetNightly)) ||
         rank(b) - rank(a),
     )
-    .slice(0, MAX_STAYS)
+    .slice(0, q.limit ?? MAX_STAYS)
     .map((s) => ({ ...s, why: justifyStay(s, q, locale) }));
 }
 
@@ -351,7 +355,7 @@ export async function findStays(q: StayQuery, ctx: Ctx): Promise<StaysResult> {
     const res = await serpSearch(
       {
         engine: "google_hotels",
-        q: [TYPE_TERM[locale][q.type], q.area, q.city].filter(Boolean).join(", "),
+        q: [TYPE_TERM[locale][q.type], q.query ?? q.area, q.city].filter(Boolean).join(", "),
         check_in_date: q.checkIn,
         check_out_date: q.checkOut,
         adults: multiRoom ? 2 : q.adults,
