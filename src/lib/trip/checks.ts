@@ -45,7 +45,7 @@ const TEXT = {
     luggageStop: (place: string, base: string, day: number) => `No dia ${day} você chega a ${base} de carro com a bagagem e ainda passa em ${place}; você pediu para não parar com mala.`,
     transferHours: (from: string, to: string, hours: string, max: number) => `O trecho ${from} → ${to} leva cerca de ${hours} h, mais que o limite de ${max} h que você pediu.`,
     carFree: (base: string) => `${base} não admite carro (ou não vale a pena), e o carro está ligado nessa base.`,
-    zigzag: (km: number, best: number) => `A ordem das bases percorre cerca de ${km} km; outra ordem faria cerca de ${best} km.`,
+    zigzag: (km: number, best: number) => `O circuito pelas bases (com a volta à primeira) soma cerca de ${km} km; outra ordem faria cerca de ${best} km.`,
   },
   en: {
     closedDay: (place: string, weekday: string, day: number) => `${place} is closed on ${weekday}s, and day ${day} falls on one.`,
@@ -59,7 +59,7 @@ const TEXT = {
     luggageStop: (place: string, base: string, day: number) => `On day ${day} you arrive in ${base} by car with your luggage and still stop at ${place}; you asked for no stops with luggage.`,
     transferHours: (from: string, to: string, hours: string, max: number) => `The ${from} → ${to} leg takes about ${hours} h, over the ${max} h limit you asked for.`,
     carFree: (base: string) => `${base} is closed to cars (or not worth it), and the car is on for that base.`,
-    zigzag: (km: number, best: number) => `The base order covers about ${km} km; a different order would cover about ${best} km.`,
+    zigzag: (km: number, best: number) => `The loop through the bases (back to the first one) covers about ${km} km; a different order would cover about ${best} km.`,
   },
 } satisfies Record<Locale, unknown>;
 
@@ -76,22 +76,24 @@ function weekdayKeyOf(startIso: string, n: number): (typeof WEEKDAY_KEYS)[number
   return WEEKDAY_KEYS[new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + n - 1)).getUTCDay()];
 }
 
-function pathKm(order: Base[]): number {
+/** Circuito fechado: o voo é de ida e volta, então a rota sai da primeira base e volta a ela. */
+function loopKm(order: Base[]): number {
   let m = 0;
-  for (let i = 1; i < order.length; i++) m += haversineM(order[i - 1], order[i]);
+  for (let i = 0; i < order.length; i++) m += haversineM(order[i], order[(i + 1) % order.length]);
   return m / 1000;
 }
 
-function shortestPathKm(bases: Base[]): number {
+/** Menor circuito com a primeira base fixa (as outras em qualquer ordem). */
+function shortestLoopKm(bases: Base[]): number {
   let best = Infinity;
   const walk = (left: Base[], acc: Base[]) => {
     if (!left.length) {
-      best = Math.min(best, pathKm(acc));
+      best = Math.min(best, loopKm(acc));
       return;
     }
     left.forEach((b, i) => walk([...left.slice(0, i), ...left.slice(i + 1)], [...acc, b]));
   };
-  walk(bases, []);
+  walk(bases.slice(1), [bases[0]]);
   return best;
 }
 
@@ -192,8 +194,8 @@ export function checkTrip(trip: Trip, locale?: Locale): Finding[] {
 
   // Ziguezague entre bases
   if (frame.bases.length >= 3 && frame.bases.length <= MAX_PERMUTED_BASES) {
-    const current = pathKm(frame.bases);
-    const best = shortestPathKm(frame.bases);
+    const current = loopKm(frame.bases);
+    const best = shortestLoopKm(frame.bases);
     if (current > best * 1.35 && current - best > 50) push({ check: "zigzag", severity: "low", message: T.zigzag(Math.round(current), Math.round(best)) });
   }
 

@@ -168,14 +168,23 @@ describe("carFree", () => {
 });
 
 describe("zigzag", () => {
-  const M = { lat: 45.46, lng: 9.19 }, V = { lat: 45.44, lng: 12.32 }, C = { lat: 45.81, lng: 9.08 };
-  it("Milão → Veneza → Como (volta) aponta", () => {
-    const frame = mkFrame([{ id: "m", name: "Milão", ...M }, { id: "v", name: "Veneza", ...V }, { id: "c", name: "Como", ...C }]);
-    expect(kinds(mkTrip({ frame }))).toContain("zigzag");
+  // voo de ida e volta: a rota é um circuito que volta à primeira base
+  const M = { lat: 45.46, lng: 9.19 }, V = { lat: 45.44, lng: 12.32 }, C = { lat: 45.81, lng: 9.08 }, R = { lat: 45.44, lng: 10.99 };
+  const b = { m: { id: "m", name: "Milão", ...M }, v: { id: "v", name: "Veneza", ...V }, c: { id: "c", name: "Como", ...C }, r: { id: "r", name: "Verona", ...R } };
+  it("Milão → Veneza → Como não aponta: com a volta, é o mesmo circuito de Milão → Como → Veneza", () => {
+    expect(kinds(mkTrip({ frame: mkFrame([b.m, b.v, b.c]) }))).not.toContain("zigzag");
+    expect(kinds(mkTrip({ frame: mkFrame([b.m, b.c, b.v]) }))).not.toContain("zigzag");
   });
-  it("Milão → Como → Veneza não", () => {
-    const frame = mkFrame([{ id: "m", name: "Milão", ...M }, { id: "c", name: "Como", ...C }, { id: "v", name: "Veneza", ...V }]);
-    expect(kinds(mkTrip({ frame }))).not.toContain("zigzag");
+  it("Milão → Veneza → Como → Verona cruza o caminho: aponta com o circuito atual e o melhor", () => {
+    const f = checkTrip(mkTrip({ frame: mkFrame([b.m, b.v, b.c, b.r]) })).filter((x) => x.check === "zigzag");
+    expect(f).toHaveLength(1);
+    const [cur, best] = (f[0].message.match(/\d+/g) ?? []).map(Number);
+    expect(cur).toBeGreaterThan(best * 1.35);
+    expect(cur - best).toBeGreaterThan(50);
+    expect(f[0].message).toMatch(/volta/);
+  });
+  it("Milão → Como → Verona → Veneza (circuito sem cruzar) não aponta", () => {
+    expect(kinds(mkTrip({ frame: mkFrame([b.m, b.c, b.r, b.v]) }))).not.toContain("zigzag");
   });
 });
 
