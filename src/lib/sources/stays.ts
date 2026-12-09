@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { Lodging } from "../profile";
 import { haversineM, searchOverpass, type SearchOptions } from "../tools/places";
 import type { Range } from "../trip/schema";
-import { satisfiesParking } from "../trip/parking";
+import { parkingOf, satisfiesParking, type ParkingState } from "../trip/parking";
 import { SearchBudget, serpSearch, type SerpResult, type Source } from "./serpapi";
 import type { Locale } from "@/lib/i18n/locale";
 
@@ -16,8 +16,8 @@ export type Stay = {
   reviews?: number;
   amenities: string[];
   breakfast?: boolean;
-  /** Estacionamento: no local, ou público a poucos passos; ausente = não confirmado. */
-  parking?: "onsite" | "nearby";
+  /** Estacionamento: no local, público a poucos passos, ou "none" (as comodidades dizem que não tem); ausente = não confirmado. */
+  parking?: ParkingState;
   why?: string;
   link?: string;
   image?: string;
@@ -97,18 +97,7 @@ const firstImage = (images?: { thumbnail?: string; original_image?: string }[]):
   return undefined;
 };
 const hasBreakfast = (amenities: string[]) => amenities.some((a) => /breakfast|café da manhã/i.test(a));
-/** Negação antes ("No parking", "Sem estacionamento", "Não há estacionamento") ou depois ("Parking not available", "Estacionamento não disponível"); com `u` o `\b` não serve para letras acentuadas, então se usa lookaround. */
-const PARKING_RE = /parking|estacionamento|garage|garagem|valet/i;
-const NO_PARKING_BEFORE = /(?<![\p{L}\p{N}])(no|sem|não há|não tem|não possui|nao ha|nao tem)(?![\p{L}\p{N}])[^,;]*(parking|estacionamento|garage|garagem|valet)/iu;
-const NO_PARKING_AFTER = /(parking|estacionamento|garage|garagem|valet)[^,;]*(?<![\p{L}\p{N}])(not (available|offered|included)|unavailable|não (está )?(disponível|incluso|incluído|oferecido)|indisponível)/iu;
-
-/** Estacionamento no local pelas comodidades; frases como "No parking" ou "Sem estacionamento" não contam. */
-export function parkingOf(amenities: string[]): "onsite" | undefined {
-  const ok = amenities.some((a) => PARKING_RE.test(a) && !NO_PARKING_BEFORE.test(a) && !NO_PARKING_AFTER.test(a));
-  return ok ? "onsite" : undefined;
-}
-
-export { satisfiesParking };
+export { parkingOf, satisfiesParking };
 
 /** Marca `parking: "nearby"` nos hotéis a até NEARBY_PARKING_M de um estacionamento público (uma consulta; falha não muda nada). */
 async function markNearbyParking<T extends Pick<Stay, "latitude" | "longitude" | "parking">>(
@@ -231,6 +220,8 @@ function justifyStay(s: Stay, q: StayQuery, locale: Locale): string {
   }
   for (const [re, label] of HOTEL_WHY_AMENITY_RULES) {
     if (parts.length >= 3) break;
+    // "No parking" também casa com /parking/: só cita estacionamento confirmado no local
+    if (label.en === "on-site parking" && s.parking !== "onsite") continue;
     if (s.amenities.some((a) => re.test(a))) {
       parts.push(label[locale]);
       break;
@@ -253,9 +244,12 @@ function pickBest(stays: Stay[], q: StayQuery, locale: Locale): Stay[] {
     if (meeting.length) pool = meeting;
   }
   const rank = (s: Stay) => score(s) + (q.breakfast === "nice" && s.breakfast ? BREAKFAST_NICE_BONUS : 0);
+  // ninguém cumpre a regra: "não confirmado" vem antes de "confirmadamente não tem"
+  const lacks = (s: Stay) => Number(!!q.parking && s.parking === "none");
   return [...pool]
     .sort(
       (a, b) =>
+        lacks(a) - lacks(b) ||
         Number(!!b.nightly) - Number(!!a.nightly) ||
         Number(inRange(b.nightly, q.targetNightly)) - Number(inRange(a.nightly, q.targetNightly)) ||
         rank(b) - rank(a),

@@ -91,6 +91,22 @@ describe("parking", () => {
   it("sem hotel escolhido não aponta", () => {
     expect(kinds(mkTrip({ frame: frame(null) }))).not.toContain("parking");
   });
+  it("hotel salvo antes do campo parking: comodidade 'Free parking' cumpre (sem alerta falso)", () => {
+    expect(kinds(mkTrip({ frame: frame({ amenities: ["Free parking", "Wi-Fi"] }) }))).not.toContain("parking");
+  });
+  it("frame com carro e perfil sem rules (viagem antiga) só aponta o que falta de fato", () => {
+    const profile = { ...emptyProfile() };
+    delete (profile as { rules?: unknown }).rules;
+    expect(kinds(mkTrip({ frame: frame({ amenities: ["Free parking"] }), profile }))).toEqual([]);
+    expect(kinds(mkTrip({ frame: frame({ amenities: [] }), profile }))).toEqual(["parking"]);
+  });
+  it("parking none: aponta e diz que o hotel não tem estacionamento", () => {
+    const f = checkTrip(mkTrip({ frame: frame({ parking: "none" }) })).filter((x) => x.check === "parking");
+    expect(f).toHaveLength(1);
+    expect(f[0].message).toBe("Hotel Splendide Royal (Lugano) não tem estacionamento no local (e nenhum confirmado por perto), e você vai de carro.");
+    const old = checkTrip(mkTrip({ frame: frame({ amenities: ["No parking"] }) }), "en").filter((x) => x.check === "parking");
+    expect(old[0].message).toBe("Hotel Splendide Royal (Lugano) has no on-site parking (and none confirmed nearby), and you are going by car.");
+  });
 });
 
 describe("breakfast e minNights", () => {

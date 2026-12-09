@@ -2,7 +2,7 @@ import type { Base, TripFrame } from "@/lib/frame/schema";
 import type { Locale } from "@/lib/i18n/locale";
 import { haversineM } from "@/lib/tools/places";
 import { isCarFree } from "./car-free";
-import { satisfiesParking } from "./parking";
+import { parkingStateOf, satisfiesParking } from "./parking";
 import type { Day, Trip } from "./schema";
 import { effectiveRules, parkingNeed, rulesForBase, type EffectiveRule } from "./traveler-rules";
 
@@ -36,8 +36,10 @@ const TEXT = {
   pt: {
     closedDay: (place: string, weekday: string, day: number) => `${place} fecha ${weekday === "sábado" || weekday === "domingo" ? "aos" : "às"} ${weekday}s, e o dia ${day} cai nesse dia.`,
     repeatedPlace: (place: string, days: number[]) => `${place} aparece em mais de um dia (dias ${days.join(", ")}).`,
-    parking: (stay: string, base: string, need: "onsite" | "nearby", car: boolean) =>
-      `${stay} (${base}) não tem estacionamento ${need === "onsite" ? "no local " : ""}confirmado, e ${car ? "você vai de carro" : "você pediu estacionamento"}.`,
+    parking: (stay: string, base: string, need: "onsite" | "nearby", car: boolean, none: boolean) =>
+      `${stay} (${base}) não tem estacionamento ${
+        none ? `no local${need === "nearby" ? " (e nenhum confirmado por perto)" : ""}` : `${need === "onsite" ? "no local " : ""}confirmado`
+      }, e ${car ? "você vai de carro" : "você pediu estacionamento"}.`,
     breakfast: (stay: string, base: string) => `${stay} (${base}) não tem café da manhã confirmado, e você pediu café incluso.`,
     minNights: (base: string, nights: number, min: number) => `${base} tem ${nights} ${nights === 1 ? "noite" : "noites"}, e você pediu pelo menos ${min} por base.`,
     luggageStop: (place: string, base: string, day: number) => `No dia ${day} você chega a ${base} de carro com a bagagem e ainda passa em ${place}; você pediu para não parar com mala.`,
@@ -48,8 +50,10 @@ const TEXT = {
   en: {
     closedDay: (place: string, weekday: string, day: number) => `${place} is closed on ${weekday}s, and day ${day} falls on one.`,
     repeatedPlace: (place: string, days: number[]) => `${place} shows up on more than one day (days ${days.join(", ")}).`,
-    parking: (stay: string, base: string, need: "onsite" | "nearby", car: boolean) =>
-      `${stay} (${base}) has no confirmed ${need === "onsite" ? "on-site " : ""}parking, and ${car ? "you are going by car" : "you asked for parking"}.`,
+    parking: (stay: string, base: string, need: "onsite" | "nearby", car: boolean, none: boolean) =>
+      `${stay} (${base}) has no ${
+        none ? `on-site parking${need === "nearby" ? " (and none confirmed nearby)" : ""}` : `confirmed ${need === "onsite" ? "on-site " : ""}parking`
+      }, and ${car ? "you are going by car" : "you asked for parking"}.`,
     breakfast: (stay: string, base: string) => `${stay} (${base}) has no confirmed breakfast, and you asked for breakfast included.`,
     minNights: (base: string, nights: number, min: number) => `${base} has ${nights} ${nights === 1 ? "night" : "nights"}, and you asked for at least ${min} per base.`,
     luggageStop: (place: string, base: string, day: number) => `On day ${day} you arrive in ${base} by car with your luggage and still stop at ${place}; you asked for no stops with luggage.`,
@@ -135,10 +139,11 @@ export function checkTrip(trip: Trip, locale?: Locale): Finding[] {
     const stay = base.chosenStay === null ? undefined : base.areas[base.chosenArea]?.stays[base.chosenStay];
     const mine = rulesForBase(rules, base.name);
 
-    // Estacionamento
+    // Estacionamento (hotel salvo antes do campo `parking`: vale o que as comodidades dizem)
     const need = parkingNeed(trip.profile, base, carUse(base.id));
-    if (need && stay && !satisfiesParking(stay, need))
-      push({ check: "parking", severity: "high", baseId: base.id, message: T.parking(stay.name, base.name, need, carUse(base.id)) });
+    const parking = stay ? parkingStateOf(stay) : undefined;
+    if (need && stay && !satisfiesParking({ parking }, need))
+      push({ check: "parking", severity: "high", baseId: base.id, message: T.parking(stay.name, base.name, need, carUse(base.id), parking === "none") });
 
     // Café da manhã
     if (stay && mine.some((r) => r.kind === "breakfast") && stay.breakfast !== true)

@@ -32,7 +32,8 @@ export const StaySchema = z.object({
   reviews: z.number().optional(),
   amenities: z.array(z.string()),
   breakfast: z.boolean().optional(),
-  parking: z.enum(["onsite", "nearby"]).optional(),
+  /** Estacionamento: no local, público perto, ou "none" (as comodidades dizem que não tem); ausente = não confirmado. */
+  parking: z.enum(["onsite", "nearby", "none"]).optional(),
   why: z.string().optional(),
   link: LinkSchema,
   image: LinkSchema,

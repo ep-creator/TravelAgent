@@ -280,12 +280,14 @@ describe("parkingOf / satisfiesParking", () => {
   it("reconhece estacionamento e ignora frases negativas", () => {
     expect(parkingOf(["Free parking", "Wi-Fi"])).toBe("onsite");
     expect(parkingOf(["Estacionamento pago"])).toBe("onsite");
-    expect(parkingOf(["No parking"])).toBeUndefined();
-    expect(parkingOf(["Sem estacionamento"])).toBeUndefined();
+    // negativas: "none" (confirmadamente não tem), nunca "onsite"
+    expect(parkingOf(["No parking"])).toBe("none");
+    expect(parkingOf(["Sem estacionamento"])).toBe("none");
     expect(parkingOf([])).toBeUndefined();
-    expect(parkingOf(["Não há estacionamento"])).toBeUndefined();
-    expect(parkingOf(["Parking not available"])).toBeUndefined();
-    expect(parkingOf(["Estacionamento não disponível"])).toBeUndefined();
+    expect(parkingOf(["Wi-Fi"])).toBeUndefined();
+    expect(parkingOf(["Não há estacionamento"])).toBe("none");
+    expect(parkingOf(["Parking not available"])).toBe("none");
+    expect(parkingOf(["Estacionamento não disponível"])).toBe("none");
   });
   it("onsite só com onsite; nearby com onsite ou nearby; ausente nunca cumpre", () => {
     expect(satisfiesParking({ parking: "onsite" }, "onsite")).toBe(true);
@@ -293,6 +295,7 @@ describe("parkingOf / satisfiesParking", () => {
     expect(satisfiesParking({ parking: "nearby" }, "nearby")).toBe(true);
     expect(satisfiesParking({ parking: "onsite" }, "nearby")).toBe(true);
     expect(satisfiesParking({}, "nearby")).toBe(false);
+    expect(satisfiesParking({ parking: "none" }, "nearby")).toBe(false);
   });
 });
 
@@ -307,7 +310,16 @@ describe("findStays com estacionamento", () => {
     const semVaga = { properties: fx.properties.filter((p) => p.name !== "Hotel Com Vaga") };
     const r = await findStays({ ...q, parking: "onsite" }, ctx(jsonFetch(semVaga) as unknown as typeof fetch));
     expect(r.stays.length).toBeGreaterThan(0);
-    expect(r.stays.every((s) => s.parking === undefined)).toBe(true);
+    expect(r.stays.every((s) => s.parking !== "onsite")).toBe(true);
+  });
+  it('onsite sem ninguém que cumpra: "não confirmado" vem antes de "não tem", mesmo com nota menor', async () => {
+    const semVaga = { properties: fx.properties.filter((p) => p.name !== "Hotel Com Vaga") };
+    const r = await findStays({ ...q, parking: "onsite" }, ctx(jsonFetch(semVaga) as unknown as typeof fetch));
+    expect(r.stays.map((s) => [s.name, s.parking])).toEqual([
+      ["Hotel Longe", undefined],
+      ["Hotel Sem Vaga", "none"],
+    ]);
+    expect(r.stays[1].why).not.toMatch(/estacionamento/);
   });
   it("nearby: estacionamento público a ~200 m marca o hotel e ele entra no pool", async () => {
     const f = vi.fn(async (url: string | URL | Request) =>
