@@ -161,6 +161,7 @@ export function Logistics({
                 </label>
                 <input
                   id={inputId}
+                  aria-describedby={`${inputId}-hint`}
                   value={draft}
                   onChange={(e) => setDraft(e.target.value)}
                   maxLength={200}
@@ -174,6 +175,9 @@ export function Logistics({
                 >
                   {tr.add}
                 </button>
+                <p id={`${inputId}-hint`} className="basis-full px-1 text-xs text-muted">
+                  {tr.hint}
+                </p>
               </form>
             )}
           </Block>

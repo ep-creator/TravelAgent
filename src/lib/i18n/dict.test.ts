@@ -34,4 +34,14 @@ describe("dictionaries", () => {
       expect(PT_CHARS.test(text), `${path}: ${text}`).toBe(false);
     }
   });
+
+  it("o exemplo de regra livre não sugere uma regra que o tipo free nunca checaria (estacionamento, café…)", () => {
+    for (const l of ["pt", "en"] as const) {
+      const r = getDict(l).rules;
+      expect(r.placeholder, l).not.toMatch(/garagem|estacionamento|parking|garage|café|breakfast|noite|night|hora|hour/i);
+      expect(r.hint, l).toBeTruthy();
+    }
+    expect(getDict("pt").rules.placeholder).toBe("Ex.: nada de trilhas longas");
+    expect(getDict("en").rules.hint).toBe("Rules written here guide the planning.");
+  });
 });
