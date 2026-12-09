@@ -41,22 +41,43 @@ function nearBase(base: Base, p: { latitude?: number; longitude?: number }): boo
   return haversineM(base, { latitude: p.latitude, longitude: p.longitude }) <= MAX_FROM_BASE_M;
 }
 
-/** O melhor resultado para o nome pedido: igual > contém o pedido > contido no pedido (nome ≥ 4 letras e ≥ 60% do pedido). */
-function bestByName(stays: Stay[], wanted: string): Stay | undefined {
-  const rank = (s: Stay): number => {
-    const n = fold(s.name);
-    if (n === wanted) return 3;
-    if (n.includes(wanted)) return 2;
-    if (wanted.includes(n) && n.length >= 4 && n.length >= wanted.length * 0.6) return 1;
-    return 0;
+/** Palavras de ligação (pt, en, it, es, fr): não distinguem um hotel de outro. */
+const FILLER_WORDS = new Set(["and", "e", "de", "da", "do", "di", "del", "la", "le", "the"]);
+/** Palavras genéricas de hospedagem: "Hotel Ibis" e "ibis" são o mesmo pedido. */
+const LODGING_WORDS = new Set(["hotel", "hostel", "pousada", "guesthouse", "inn", "resort", "apartments"]);
+
+/** As palavras de um nome: dobrado (sem acento, minúsculo) e sem pontuação. */
+const nameWords = (s: string) => fold(s).replace(/[^\p{L}\p{N}]+/gu, " ").split(" ").filter(Boolean);
+
+/**
+ * Compara nomes por palavras inteiras, sem ordem: tira ligações, palavras genéricas de hospedagem e o nome da cidade
+ * da base, e exige que toda palavra pedida que sobrou esteja no nome do candidato. Devolve quantas palavras o candidato
+ * tem a mais (0 = o mesmo conjunto) ou -1 se falta alguma. Pedido só com palavras genéricas ("Hotel Lisboa" em Lisboa)
+ * compara as palavras todas, menos as ligações.
+ */
+function nameMatcher(wanted: string, city: string): (candidate: string) => number {
+  const cityWords = new Set(nameWords(city));
+  const strict = (s: string) => new Set(nameWords(s).filter((w) => !FILLER_WORDS.has(w) && !LODGING_WORDS.has(w) && !cityWords.has(w)));
+  const loose = (s: string) => new Set(nameWords(s).filter((w) => !FILLER_WORDS.has(w)));
+  const norm = strict(wanted).size ? strict : loose;
+  const want = norm(wanted);
+  return (candidate) => {
+    if (!want.size) return -1;
+    const have = norm(candidate);
+    for (const w of want) if (!have.has(w)) return -1;
+    return have.size - want.size;
   };
-  let best: Stay | undefined;
-  let bestRank = 0;
-  for (const s of stays) {
-    const r = rank(s);
-    if (r > bestRank) {
-      best = s;
-      bestRank = r;
+}
+
+/** O candidato que casa com o nome pedido e tem menos palavras a mais (o mesmo conjunto vence); empate: o primeiro. */
+function bestByName<T extends { name: string }>(items: T[], match: (name: string) => number): T | undefined {
+  let best: T | undefined;
+  let bestExtra = Infinity;
+  for (const it of items) {
+    const extra = match(it.name);
+    if (extra >= 0 && extra < bestExtra) {
+      best = it;
+      bestExtra = extra;
     }
   }
   return best;
@@ -126,16 +147,18 @@ export async function searchHotels(trip: Trip, q: { base: string; query?: string
 }
 
 /**
- * O hotel pelo nome, perto da base: Google Hotels (o resultado cujo nome dobrado contém o pedido ou está contido nele);
- * sem resultado, o geocódigo de "nome, base" vira uma estadia estimada com coordenadas; nada → TripOpError.
- * A busca não filtra por café nem estacionamento: quem pede o hotel pelo nome o quer, mesmo sem eles.
+ * O hotel pelo nome, perto da base (até 50 km). O nome casa por palavras inteiras, sem ordem: ligações, palavras genéricas
+ * (hotel, pousada…) e a cidade da base não contam, e toda palavra pedida que sobra tem de estar no nome achado; vence o
+ * mesmo conjunto de palavras, depois o com menos palavras a mais. Primeiro no Google Hotels; sem resultado que case, o
+ * geocódigo de "nome, base" (com o mesmo teste de nome) vira uma estadia estimada com o nome e as coordenadas achados;
+ * nada → TripOpError. A busca não filtra por café nem estacionamento: quem pede o hotel pelo nome o quer, mesmo sem eles.
  */
 export async function findHotelByName(trip: Trip, baseId: string, name: string, ctx: OpContext): Promise<Stay> {
   const { base, index } = resolveBase(trip, baseId);
-  const wanted = fold(name);
+  const match = nameMatcher(name, base.name);
   const q = stayQuery(trip, base, index, { query: name, limit: NAME_SEARCH_LIMIT });
   const res = await findStays({ ...q, breakfast: undefined, parking: undefined }, serpCtx(trip, ctx));
-  const hit = bestByName(res.stays.filter((st) => nearBase(base, st)), wanted);
+  const hit = bestByName(res.stays.filter((st) => nearBase(base, st)), match);
   if (hit) return hit;
 
   // o geocódigo é o último recurso: parar antes dele se a operação foi cancelada
@@ -145,10 +168,10 @@ export async function findHotelByName(trip: Trip, baseId: string, name: string, 
   let place;
   try {
     const geo = await geocode({ query }, ctx.fetchImpl, localeOrDefault(trip.lang));
-    place = geo.ok ? geo.candidates.find((c) => nearBase(base, c)) : undefined;
+    place = geo.ok ? bestByName(geo.candidates.filter((c) => nearBase(base, c)), match) : undefined;
   } catch {
     place = undefined; // geocódigo lançando ou devolvendo lixo = não achou
   }
-  if (place) return { name, latitude: place.latitude, longitude: place.longitude, amenities: [], source: "estimate" };
+  if (place) return { name: place.name, latitude: place.latitude, longitude: place.longitude, amenities: [], source: "estimate" };
   throw new TripOpError(frameText(trip).notFound(name, base.name));
 }

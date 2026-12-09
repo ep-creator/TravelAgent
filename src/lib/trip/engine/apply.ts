@@ -5,6 +5,7 @@ import { localeOrDefault, type Locale } from "@/lib/i18n/locale";
 import { adjustFrame, approveFrame, FrameChangeError, type FrameChange } from "@/lib/frame/adjust";
 import { frameBudget } from "@/lib/frame/budget";
 import type { TripFrame } from "@/lib/frame/schema";
+import { chosenOf } from "../dayview";
 import { applyTripEdit, type TripEdit } from "../edit";
 import { reconcileLodging } from "../lodging";
 import { refineTrip, type RefineRequest } from "../refine";
@@ -44,7 +45,7 @@ const LABELS: Record<Locale, LabelFns> = {
     setCar: (o) => (o.use ? "Carro incluído." : "Carro removido."),
     setFlight: () => "Voo trocado.",
     setStayType: () => "Tipo de hospedagem trocado.",
-    pinHotel: (o) => `Hotel ${o.name} escolhido.`,
+    pinHotel: (o) => `Hotel escolhido: ${o.name}.`,
   },
   en: {
     moveItem: (o) => `Day ${o.day} reordered.`,
@@ -64,7 +65,7 @@ const LABELS: Record<Locale, LabelFns> = {
     setCar: (o) => (o.use ? "Car added." : "Car removed."),
     setFlight: () => "Flight changed.",
     setStayType: () => "Lodging type changed.",
-    pinHotel: (o) => `Hotel ${o.name} chosen.`,
+    pinHotel: (o) => `Hotel chosen: ${o.name}.`,
   },
 };
 
@@ -181,6 +182,7 @@ export async function applyOps(
   for (let i = 0; i < ops.length; i++) {
     checkAbort();
     const op = ops[i];
+    let labelled: TripOp = op;
     ctx.onProgress?.({ op: i, message: T.progress(i + 1, ops.length) });
 
     if (op.kind === "swapStop") {
@@ -219,6 +221,8 @@ export async function applyOps(
       op.kind === "pinHotel"
     ) {
       current = await applyFrameOp(current, op, ctx);
+      // o rótulo diz o hotel de fato fixado (o nome achado), não o texto digitado
+      if (op.kind === "pinHotel") labelled = { ...op, name: chosenOf(resolveBase(current, op.base).base).stay?.name ?? op.name };
     } else if (op.kind === "swapDays") {
       // os itens trocam de dia com o check-in e o café junto: devolve cada um ao seu dia
       current = reconcileLodging(applyTripEdit(current, op), { days: [op.dayA, op.dayB] });
@@ -226,7 +230,7 @@ export async function applyOps(
       current = applyTripEdit(current, op as TripEdit);
     }
 
-    changes.push({ kind: op.kind, label: labelOf(op, localeOrDefault(trip.lang)) });
+    changes.push({ kind: op.kind, label: labelOf(labelled, localeOrDefault(trip.lang)) });
   }
   checkAbort();
 

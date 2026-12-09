@@ -401,6 +401,10 @@ describe("applyOps: operações de esqueleto", () => {
     expect(res.trip.frame!.budget).toEqual(frameBudget(res.trip.frame!, res.trip.profile));
     expect(res.trip.frame!.budget.total).not.toEqual(trip.frame!.budget.total);
     expect(plainItems(res.trip, "lisboa")).toEqual(plainItems(trip, "lisboa"));
+    // o rótulo diz o hotel de fato fixado, não o texto digitado
+    expect(res.changes).toEqual([{ kind: "pinHotel", label: "Hotel escolhido: Hotel Luganodante Lisboa." }]);
+    const en = await applyOps({ ...trip, lang: "en" }, [{ kind: "pinHotel", base: "lisboa", name: "luganodante" }], ctx(f));
+    expect(en.changes[0].label).toBe("Hotel chosen: Hotel Luganodante Lisboa.");
   });
 
   it("pinHotel de um hotel que já está na lista o move para a frente, sem duplicar", async () => {

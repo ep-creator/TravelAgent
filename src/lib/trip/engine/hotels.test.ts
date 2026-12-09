@@ -116,9 +116,42 @@ describe("findHotelByName", () => {
     await expect(findHotelByName(lodgingTrip(), "lisboa", "Hotel Lisboa Plaza", ctxOf(f))).rejects.toBeInstanceOf(TripOpError);
   });
 
-  it("nome contido no pedido com ≥ 60% do tamanho é aceito", async () => {
-    const f = routedFetch({ google: named("Hotel Lisboa") });
-    expect((await findHotelByName(lodgingTrip(), "lisboa", "Hotel Lisboa Centro", ctxOf(f))).name).toBe("Hotel Lisboa");
+  it("nome a que falta uma palavra pedida não é aceito (Hotel Lisboa ≠ Hotel Lisboa Centro)", async () => {
+    const f = routedFetch({ google: named("Hotel Lisboa"), geocode: {} });
+    await expect(findHotelByName(lodgingTrip(), "lisboa", "Hotel Lisboa Centro", ctxOf(f))).rejects.toBeInstanceOf(TripOpError);
+  });
+
+  it("por palavras inteiras: Hotel Luganodante não casa com Hotel Lugano, nem ibis com Hotel Ibisco", async () => {
+    const f = routedFetch({ google: named("Hotel Lugano", "Hotel Ibisco"), geocode: {} });
+    await expect(findHotelByName(lodgingTrip(), "lisboa", "Hotel Luganodante", ctxOf(f))).rejects.toBeInstanceOf(TripOpError);
+    await expect(findHotelByName(lodgingTrip(), "lisboa", "ibis", ctxOf(f))).rejects.toBeInstanceOf(TripOpError);
+  });
+
+  it("Hotel Ibis Lugano casa com ibis Lugano Paradiso (palavras genéricas e a cidade da base não contam)", async () => {
+    const f = routedFetch({ google: named("Hotel Lugano Dante", "ibis Lugano Paradiso") });
+    const lugano = lodgingTrip();
+    lugano.frame!.bases[0].name = "Lugano";
+    expect((await findHotelByName(lugano, "lisboa", "Hotel Ibis Lugano", ctxOf(f))).name).toBe("ibis Lugano Paradiso");
+    // em outra cidade, "lugano" é palavra pedida e também está no nome
+    expect((await findHotelByName(lodgingTrip(), "lisboa", "Hotel Ibis Lugano", ctxOf(f))).name).toBe("ibis Lugano Paradiso");
+  });
+
+  it("ordem não importa e o nome com menos palavras a mais vence", async () => {
+    const f = routedFetch({ google: named("Hotel Ibis Lisboa Parque das Nações", "Ibis Parque", "Hotel Baixa Sol") });
+    expect((await findHotelByName(lodgingTrip(), "lisboa", "ibis", ctxOf(f))).name).toBe("Ibis Parque");
+    expect((await findHotelByName(lodgingTrip(), "lisboa", "Sol, Baixa!", ctxOf(f))).name).toBe("Hotel Baixa Sol");
+  });
+
+  it("geocódigo com nome que não casa com o pedido → não achou", async () => {
+    const geo = { results: [{ id: 1, name: "Rua Augusta", latitude: 38.715, longitude: -9.136 }] };
+    const f = routedFetch({ google: {}, geocode: geo });
+    await expect(findHotelByName(lodgingTrip(), "lisboa", "Hotel Luganodante", ctxOf(f))).rejects.toThrow("Não achei");
+  });
+
+  it("geocódigo: a estimativa leva o nome do lugar achado", async () => {
+    const geo = { results: [{ id: 1, name: "Hotel Luganodante", latitude: 38.715, longitude: -9.136 }] };
+    const f = routedFetch({ google: {}, geocode: geo });
+    expect((await findHotelByName(lodgingTrip(), "lisboa", "luganodante", ctxOf(f))).name).toBe("Hotel Luganodante");
   });
 
   it("resultado do Google a mais de 50 km da base é descartado", async () => {
@@ -134,9 +167,10 @@ describe("findHotelByName", () => {
   });
 
   it("nome longo: a consulta do geocódigo fica em 120 caracteres e o erro é TripOpError", async () => {
-    const geo = { results: [{ id: 1, name: "x", latitude: 38.715, longitude: -9.136 }] };
+    const long = `Hotel ${"A".repeat(200)}`;
+    const geo = { results: [{ id: 1, name: long, latitude: 38.715, longitude: -9.136 }] };
     const f = routedFetch({ google: {}, geocode: geo });
-    const s = await findHotelByName(lodgingTrip(), "lisboa", `Hotel ${"A".repeat(200)}`, ctxOf(f));
+    const s = await findHotelByName(lodgingTrip(), "lisboa", long, ctxOf(f));
     expect(s.source).toBe("estimate");
     const g = urls(f).find((x) => x.includes("open-meteo"))!;
     expect(new URL(g).searchParams.get("name")!.length).toBeLessThanOrEqual(120);
