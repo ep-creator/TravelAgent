@@ -27,7 +27,8 @@ export function buildBrief(profile: TravelerProfile, userTexts: string[], locale
       locale === "en"
         ? "Traveler rules (mandatory — never break them; if one can't be met, say so)"
         : "Regras do viajante (obrigatórias — nunca quebre; se não der para cumprir, diga)";
-    sections.push(`## ${rulesTitle}\n${rules.map((r) => `- ${ruleText(r, locale)}`).join("\n")}`);
+    // como nas falas: quebras de linha viram espaço, uma regra não pode forjar uma seção "## ..."
+    sections.push(`## ${rulesTitle}\n${rules.map((r) => `- ${ruleText(r, locale).replace(/\s+/g, " ").trim()}`).join("\n")}`);
   }
 
   const quotes: string[] = [];
