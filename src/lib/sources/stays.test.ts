@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import fixture from "./__fixtures__/google_hotels.json";
 import { SearchBudget } from "./serpapi";
-import { findStays } from "./stays";
+import parkingFixture from "./__fixtures__/google_hotels_parking.json";
+import { findStays, parkingOf, satisfiesParking } from "./stays";
 import { resetServerHealth } from "../tools/places";
 
 let dir: string;
@@ -272,5 +273,87 @@ describe("findStays em inglês", () => {
     const u = new URL(urls(f)[0]);
     expect(u.searchParams.get("hl")).toBe("pt-BR");
     expect(u.searchParams.get("q")).toMatch(/^pousada, /);
+  });
+});
+
+describe("parkingOf / satisfiesParking", () => {
+  it("reconhece estacionamento e ignora frases negativas", () => {
+    expect(parkingOf(["Free parking", "Wi-Fi"])).toBe("onsite");
+    expect(parkingOf(["Estacionamento pago"])).toBe("onsite");
+    expect(parkingOf(["No parking"])).toBeUndefined();
+    expect(parkingOf(["Sem estacionamento"])).toBeUndefined();
+    expect(parkingOf([])).toBeUndefined();
+  });
+  it("onsite só com onsite; nearby com onsite ou nearby; ausente nunca cumpre", () => {
+    expect(satisfiesParking({ parking: "onsite" }, "onsite")).toBe(true);
+    expect(satisfiesParking({ parking: "nearby" }, "onsite")).toBe(false);
+    expect(satisfiesParking({ parking: "nearby" }, "nearby")).toBe(true);
+    expect(satisfiesParking({ parking: "onsite" }, "nearby")).toBe(true);
+    expect(satisfiesParking({}, "nearby")).toBe(false);
+  });
+});
+
+describe("findStays com estacionamento", () => {
+  const fx = parkingFixture;
+  it("onsite: mantém só quem tem estacionamento no local, mesmo com nota menor", async () => {
+    const r = await findStays({ ...q, parking: "onsite" }, ctx(jsonFetch(fx) as unknown as typeof fetch));
+    expect(r.stays[0].parking).toBe("onsite");
+    expect(r.stays.map((s) => s.name)).toEqual(["Hotel Com Vaga"]);
+  });
+  it("onsite: sem nenhum que cumpra, não fica vazio", async () => {
+    const semVaga = { properties: fx.properties.filter((p) => p.name !== "Hotel Com Vaga") };
+    const r = await findStays({ ...q, parking: "onsite" }, ctx(jsonFetch(semVaga) as unknown as typeof fetch));
+    expect(r.stays.length).toBeGreaterThan(0);
+    expect(r.stays.every((s) => s.parking === undefined)).toBe(true);
+  });
+  it("nearby: estacionamento público a ~200 m marca o hotel e ele entra no pool", async () => {
+    const f = vi.fn(async (url: string | URL | Request) =>
+      String(url).includes("serpapi.com")
+        ? new Response(JSON.stringify(fx), { status: 200 })
+        : new Response(JSON.stringify({ elements: [{ type: "node", id: 9, lat: -8.1221, lon: -34.9005, tags: { amenity: "parking" } }] }), { status: 200 }),
+    );
+    const sem = { properties: fx.properties.filter((p) => p.name !== "Hotel Com Vaga") };
+    const f2 = vi.fn(async (url: string | URL | Request) =>
+      String(url).includes("serpapi.com")
+        ? new Response(JSON.stringify(sem), { status: 200 })
+        : new Response(JSON.stringify({ elements: [{ type: "node", id: 9, lat: -8.1221, lon: -34.9005, tags: { amenity: "parking" } }] }), { status: 200 }),
+    );
+    const r = await findStays({ ...q, parking: "nearby" }, ctx(f2 as unknown as typeof fetch));
+    expect(r.stays.map((s) => s.name)).toEqual(["Hotel Sem Vaga"]);
+    expect(r.stays[0].parking).toBe("nearby");
+    const r2 = await findStays({ ...q, parking: "nearby" }, { ...ctx(f as unknown as typeof fetch), cacheDir: join(dir, "c2") });
+    expect(r2.stays.map((s) => s.name).sort()).toEqual(["Hotel Com Vaga", "Hotel Sem Vaga"]);
+  });
+  it("nearby: Overpass falhando não derruba a busca nem marca nearby", async () => {
+    const f = vi.fn(async (url: string | URL | Request) =>
+      String(url).includes("serpapi.com") ? new Response(JSON.stringify(fx), { status: 200 }) : new Response("", { status: 500 }),
+    );
+    const r = await findStays({ ...q, parking: "nearby" }, ctx(f as unknown as typeof fetch));
+    expect(r.stays.length).toBeGreaterThan(0);
+    expect(r.stays.every((s) => s.parking !== "nearby")).toBe(true);
+  });
+  it("nearby no fallback OSM: hotel perto de estacionamento vem primeiro e marcado", async () => {
+    delete process.env.SERP_API_API_KEY;
+    const f = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      const body = decodeURIComponent(String(init?.body));
+      return new Response(
+        JSON.stringify(
+          body.includes('"amenity"="parking"')
+            ? { elements: [{ type: "node", id: 9, lat: -8.1262, lon: -34.906, tags: { amenity: "parking" } }] }
+            : {
+                elements: [
+                  { type: "node", id: 1, lat: -8.1203, lon: -34.9005, tags: { name: "Hotel Vizinho", tourism: "hotel", website: "https://a.example" } },
+                  { type: "node", id: 3, lat: -8.126, lon: -34.906, tags: { name: "Hotel Distante", tourism: "hotel" } },
+                ],
+              },
+        ),
+        { status: 200 },
+      );
+    });
+    const r = await findStays({ ...q, parking: "nearby" }, ctx(f as unknown as typeof fetch));
+    expect(r.source).toBe("osm");
+    expect(r.stays.map((s) => s.name)).toEqual(["Hotel Distante", "Hotel Vizinho"]);
+    expect(r.stays[0].parking).toBe("nearby");
+    expect(r.stays[1].parking).toBeUndefined();
   });
 });

@@ -32,6 +32,7 @@ export const StaySchema = z.object({
   reviews: z.number().optional(),
   amenities: z.array(z.string()),
   breakfast: z.boolean().optional(),
+  parking: z.enum(["onsite", "nearby"]).optional(),
   why: z.string().optional(),
   link: LinkSchema,
   image: LinkSchema,

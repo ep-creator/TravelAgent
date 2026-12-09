@@ -15,6 +15,8 @@ export type Stay = {
   reviews?: number;
   amenities: string[];
   breakfast?: boolean;
+  /** Estacionamento: no local, ou público a poucos passos; ausente = não confirmado. */
+  parking?: "onsite" | "nearby";
   why?: string;
   link?: string;
   image?: string;
@@ -33,6 +35,8 @@ export type StayQuery = {
   childrenAges: number[];
   type: Lodging["type"];
   breakfast?: "required" | "nice" | "no";
+  /** Exigência de estacionamento (regra da viagem). */
+  parking?: "onsite" | "nearby";
   currency: string;
   targetNightly: Range;
 };
@@ -61,6 +65,11 @@ const TYPE_TERM: Record<Locale, Partial<Record<StayQuery["type"], string>>> = {
   pt: { hostel: "hostel", guesthouse: "pousada" },
   en: { hostel: "hostel", guesthouse: "guesthouse" },
 };
+/** Distância máxima de um estacionamento público para o hotel contar como "nearby". */
+export const NEARBY_PARKING_M = 400;
+/** Raio da consulta de estacionamentos em volta do centro do bairro. */
+export const PARKING_SEARCH_RADIUS_M = 1500;
+const PARKING_FILTER = '["amenity"="parking"]["access"!~"^(private|no|customers)$"]';
 const OSM_FILTER = '["tourism"~"^(hotel|guest_house|hostel|apartment)$"]';
 
 const Property = z.object({
@@ -87,6 +96,47 @@ const firstImage = (images?: { thumbnail?: string; original_image?: string }[]):
   return undefined;
 };
 const hasBreakfast = (amenities: string[]) => amenities.some((a) => /breakfast|café da manhã/i.test(a));
+/** Estacionamento no local pelas comodidades; frases como "No parking" ou "Sem estacionamento" não contam. */
+export function parkingOf(amenities: string[]): "onsite" | undefined {
+  const ok = amenities.some(
+    (a) => /parking|estacionamento|garage|garagem|valet/i.test(a) && !/\b(no|sem|não há)\b[^,;]*\b(parking|estacionamento)/i.test(a),
+  );
+  return ok ? "onsite" : undefined;
+}
+
+/** `onsite` só com estacionamento no local; `nearby` aceita também o público a poucos passos. */
+export function satisfiesParking(stay: Pick<Stay, "parking">, need: "onsite" | "nearby"): boolean {
+  return need === "onsite" ? stay.parking === "onsite" : stay.parking === "onsite" || stay.parking === "nearby";
+}
+
+/** Marca `parking: "nearby"` nos hotéis a até NEARBY_PARKING_M de um estacionamento público (uma consulta; falha não muda nada). */
+async function markNearbyParking<T extends Pick<Stay, "latitude" | "longitude" | "parking">>(
+  stays: T[],
+  q: StayQuery,
+  fetchImpl?: typeof fetch,
+  opts?: SearchOptions,
+): Promise<T[]> {
+  if (!stays.length) return stays;
+  const r = await searchOverpass(
+    { latitude: q.latitude, longitude: q.longitude, radiusM: PARKING_SEARCH_RADIUS_M, filters: [PARKING_FILTER], limit: 60 },
+    fetchImpl,
+    opts,
+  );
+  if (!r.ok) return stays;
+  const lots = r.elements.flatMap((el) => {
+    const latitude = el.lat ?? el.center?.lat;
+    const longitude = el.lon ?? el.center?.lon;
+    return latitude === undefined || longitude === undefined ? [] : [{ latitude, longitude }];
+  });
+  return stays.map((s) =>
+    s.parking === "onsite" || s.latitude === undefined || s.longitude === undefined
+      ? s
+      : lots.some((l) => haversineM({ latitude: s.latitude!, longitude: s.longitude! }, l) <= NEARBY_PARKING_M)
+        ? { ...s, parking: "nearby" as const }
+        : s,
+  );
+}
+
 const inRange = (r: Range | undefined, t: Range) => !!r && r.low >= t.low * (1 - TOLERANCE) && r.high <= t.high * (1 + TOLERANCE);
 const score = (s: Stay) => (s.rating ?? 0) * Math.log10((s.reviews ?? 0) + 1);
 
@@ -108,6 +158,7 @@ function parseGoogle(data: unknown, rooms = 1): Stay[] {
       reviews: p.data.reviews,
       amenities,
       breakfast: hasBreakfast(amenities),
+      ...(parkingOf(amenities) && { parking: parkingOf(amenities) }),
       link: p.data.link,
       ...(image && { image }),
       source: "google",
@@ -190,6 +241,11 @@ function pickBest(stays: Stay[], q: StayQuery, locale: Locale): Stay[] {
     const withBreakfast = stays.filter((s) => s.breakfast);
     if (withBreakfast.length) pool = withBreakfast;
   }
+  if (q.parking) {
+    const need = q.parking;
+    const meeting = pool.filter((s) => satisfiesParking(s, need));
+    if (meeting.length) pool = meeting;
+  }
   const rank = (s: Stay) => score(s) + (q.breakfast === "nice" && s.breakfast ? BREAKFAST_NICE_BONUS : 0);
   return [...pool]
     .sort(
@@ -236,8 +292,19 @@ async function osmStays(q: StayQuery, fetchImpl?: typeof fetch, opts?: SearchOpt
       quality,
     });
   }
+  if (q.parking === "nearby") {
+    const marked = await markNearbyParking(
+      found.map((x) => x.stay),
+      q,
+      fetchImpl,
+      opts,
+    );
+    marked.forEach((s, i) => (found[i].stay = s));
+  }
+  const need = q.parking;
+  const meets = (s: Stay) => (need && satisfiesParking(s, need) ? 1 : 0);
   return found
-    .sort((a, b) => b.typeMatch - a.typeMatch || b.quality - a.quality || a.distanceM - b.distanceM)
+    .sort((a, b) => meets(b.stay) - meets(a.stay) || b.typeMatch - a.typeMatch || b.quality - a.quality || a.distanceM - b.distanceM)
     .slice(0, MAX_STAYS)
     .map((x) => ({ ...x.stay, why: justifyStay(x.stay, q, locale) }));
 }
@@ -266,7 +333,9 @@ export async function findStays(q: StayQuery, ctx: Ctx): Promise<StaysResult> {
     serpCtx,
   );
   if (res.ok) {
-    const stays = pickBest(parseGoogle(res.data, rooms), q, locale);
+    let parsed = parseGoogle(res.data, rooms);
+    if (q.parking === "nearby") parsed = await markNearbyParking(parsed, q, ctx.fetchImpl, { ...overpassOpts, signal: ctx.signal });
+    const stays = pickBest(parsed, q, locale);
     if (stays.length) return { stays, source: "google", fetchedAt: res.fetchedAt };
   }
 

@@ -1,0 +1,28 @@
+{
+  "properties": [
+    {
+      "name": "Hotel Sem Vaga",
+      "gps_coordinates": { "latitude": -8.1203, "longitude": -34.9005 },
+      "rate_per_night": { "extracted_lowest": 120 },
+      "overall_rating": 4.9,
+      "reviews": 900,
+      "amenities": ["Free Wi-Fi", "No parking"]
+    },
+    {
+      "name": "Hotel Com Vaga",
+      "gps_coordinates": { "latitude": -8.13, "longitude": -34.91 },
+      "rate_per_night": { "extracted_lowest": 125 },
+      "overall_rating": 4.0,
+      "reviews": 100,
+      "amenities": ["Free parking", "Free Wi-Fi"]
+    },
+    {
+      "name": "Hotel Longe",
+      "gps_coordinates": { "latitude": -8.14, "longitude": -34.92 },
+      "rate_per_night": { "extracted_lowest": 130 },
+      "overall_rating": 4.2,
+      "reviews": 200,
+      "amenities": ["Free Wi-Fi"]
+    }
+  ]
+}
