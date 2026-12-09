@@ -203,8 +203,9 @@ export async function refineTrip(opts: {
   fetchImpl?: typeof fetch;
   cacheDir?: string;
   usageFile?: string;
+  signal?: AbortSignal;
 }): Promise<{ trip: Trip; summary: string }> {
-  const { trip, request, model, fetchImpl = fetch, cacheDir, usageFile } = opts;
+  const { trip, request, model, fetchImpl = fetch, cacheDir, usageFile, signal } = opts;
   // o ajuste escreve no idioma em que a viagem foi escrita (sem lang = português)
   const locale = localeOrDefault(trip.lang);
   const T = REFINE_TEXT[locale];
@@ -229,7 +230,7 @@ export async function refineTrip(opts: {
   const targets = baseTargetsFor(trip, targetDays);
   const budget = new SearchBudget(REFINE_SEARCH_BUDGET);
   const deadline = Date.now() + PLACES_DEADLINE_MS;
-  const ctx = { budget, fetchImpl, cacheDir, usageFile, overpassOpts: { deadline }, locale };
+  const ctx = { budget, fetchImpl, cacheDir, usageFile, signal, overpassOpts: { deadline }, locale };
 
   const foodFocus = foodIntent(request.instruction);
   for (const b of targets.slice(0, 2)) {
@@ -308,6 +309,7 @@ export async function refineTrip(opts: {
     output: Output.object({ schema: describedIn(RefineOutputSchema, locale) }),
     prompt,
     maxRetries: 1,
+    abortSignal: signal,
     providerOptions: { google: { thinkingConfig: { thinkingLevel: "medium" } } },
   });
 

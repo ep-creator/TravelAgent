@@ -94,11 +94,11 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
         });
         const body = (await res.json()) as Trip & { error?: string };
         if (!res.ok) throw new Error(body.error ?? tx.saveFailed);
-        if (allowUndo) undoTripRef.current = trip;
-        else undoTripRef.current = null;
+        // TODO(task 7): desfazer volta com o undo do servidor; até lá não oferecemos a ação
+        undoTripRef.current = null;
         setTrip(body);
         setZoomTo(undefined);
-        showToast(toastMsg, { canUndo: allowUndo, ms: allowUndo ? 5500 : 3500 });
+        showToast(toastMsg, { ms: allowUndo ? 5500 : 3500 });
         return true;
       } catch (e) {
         showToast(e instanceof Error ? e.message : tx.saveFailed, { ms: 4000 });
@@ -113,10 +113,8 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
   const handleUndo = useCallback(() => {
     const prev = undoTripRef.current;
     if (!prev || patching) return;
-    // TODO(task 7): desfazer passa a ser do servidor (motor); por ora só limpa o estado local.
-    undoTripRef.current = null;
-    showToast(tx.undone, { ms: 3500 });
-  }, [patching, showToast, tx.undone]);
+    // TODO(task 7): desfazer passa a ser do servidor (motor); a ação não é oferecida até lá.
+  }, [patching]);
 
   const byId = useMemo(() => new Map(trip.places.map((p) => [p.id, p])), [trip.places]);
   // achados por dia, para o selo da linha do tempo (a lista completa fica na Logística)
@@ -748,10 +746,10 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
           at={swapAt}
           onClose={() => setSwapAt(null)}
           onApplied={(next) => {
-            undoTripRef.current = trip;
+            // TODO(task 7): sem desfazer até o undo do servidor
             setTrip(next);
             setSwapAt(null);
-            showToast(tx.swapped, { canUndo: true, ms: 5500 });
+            showToast(tx.swapped, { ms: 5500 });
           }}
           onMakeFree={async () => {
             const target = swapAt;
@@ -781,11 +779,11 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
           mode={refineMode}
           onClose={() => setRefineMode(null)}
           onRefined={(next, summary) => {
-            undoTripRef.current = trip;
+            // TODO(task 7): sem desfazer até o undo do servidor
             setTrip(next);
             setRefineMode(null);
             setZoomTo(undefined);
-            showToast(summary, { canUndo: true, ms: 6500 });
+            showToast(summary, { ms: 6500 });
           }}
         />
       )}

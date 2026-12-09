@@ -169,4 +169,62 @@ describe("applyOps", () => {
   it("restore não faz parte do catálogo", () => {
     expect(TripOpSchema.safeParse({ kind: "restore", days: [], places: [] }).success).toBe(false);
   });
+
+  it("abortar entre operações rejeita e não devolve nada", async () => {
+    const ctrl = new AbortController();
+    const ops: TripOp[] = [
+      { kind: "renameTrip", title: "A" },
+      { kind: "renameTrip", title: "B" },
+    ];
+    await expect(
+      applyOps(baseTrip(), ops, { signal: ctrl.signal, onProgress: (e) => e.op === 0 && ctrl.abort() }),
+    ).rejects.toBeInstanceOf(TripOpError);
+  });
+
+  it("o signal chega ao modelo no refineDays e abortar durante o ajuste rejeita", async () => {
+    const ctrl = new AbortController();
+    let seen: AbortSignal | undefined;
+    const model = new MockLanguageModelV4({
+      doGenerate: async ({ abortSignal }) => {
+        seen = abortSignal;
+        ctrl.abort();
+        return {
+          content: [{ type: "text", text: JSON.stringify({ summary: "ok", days: [] }) }],
+          finishReason: { unified: "stop", raw: undefined },
+          usage,
+          warnings: [],
+        };
+      },
+    });
+    await expect(
+      applyOps(baseTrip(), [{ kind: "refineDays", day: 2, instruction: "mais tranquilo" }], { model, fetchImpl: noNet, signal: ctrl.signal }),
+    ).rejects.toThrow();
+    expect(seen).toBeDefined();
+    expect(seen?.aborted).toBe(true);
+  });
+
+  it("não escreve na viagem recebida: congelada em profundidade, lote que falha e lote que passa", async () => {
+    const deepFreeze = <T,>(o: T): T => {
+      if (o && typeof o === "object" && !Object.isFrozen(o)) {
+        Object.freeze(o);
+        for (const v of Object.values(o as object)) deepFreeze(v);
+      }
+      return o;
+    };
+    const t = deepFreeze(baseTrip());
+    const failing = applyOps(t, [{ kind: "renameTrip", title: "Novo" }, { kind: "removeItem", day: 1, index: 9 }], {});
+    await expect(failing).rejects.toThrow(/atividade não existe/);
+    await expect(failing).rejects.not.toBeInstanceOf(TypeError);
+    const ok = await applyOps(
+      t,
+      [
+        { kind: "addItem", day: 2, slot: "morning", title: "Café", note: "" },
+        { kind: "swapStop", day: 1, index: 0, placeId: museu.id, why: "x" },
+        { kind: "renameTrip", title: "Novo" },
+      ],
+      {},
+    );
+    expect(ok.trip.title).toBe("Novo");
+    expect(t.title).toBeUndefined();
+  });
 });
