@@ -159,6 +159,8 @@ export const en: Dict = {
     title: "Trip notebook",
     count: (known: number, total: number) => `${known} of ${total}`,
     inferred: "inferred",
+    rules: "Rules",
+    ruleAuto: "automatic",
     unknown: "not known yet",
     frame: "Trip outline",
     partialTotal: "Partial total",

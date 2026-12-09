@@ -444,3 +444,15 @@ describe("teto de buscas do turno", () => {
     expect(turnBudget.remaining).toBe(0);
   });
 });
+
+describe("updateTravelerProfile: regras do viajante", () => {
+  it("addRules registra com id e source chat; removeRules tira pelo id", async () => {
+    const tools = buildTools(emptyProfile(), (async () => new Response("{}")) as unknown as typeof fetch);
+    const add = (await tools.updateTravelerProfile.execute!({ addRules: [{ text: "só hotel com estacionamento", kind: "lodgingParking", parking: "onsite" }] }, ctx)) as { profile: TravelerProfile };
+    const rule = add.profile.rules?.[0];
+    expect(rule?.id).toBeTruthy();
+    expect(rule?.source).toBe("chat");
+    const rem = (await tools.updateTravelerProfile.execute!({ removeRules: [rule!.id] }, ctx)) as { profile: TravelerProfile };
+    expect(rem.profile.rules ?? []).toEqual([]);
+  });
+});

@@ -139,3 +139,11 @@ describe("systemPrompt — fases do esqueleto", () => {
     expect(p).not.toContain("chame proposeFrame agora");
   });
 });
+
+describe("systemPrompt — regras do viajante", () => {
+  it("pede para avisar a regra anotada e usar removeRules", async () => {
+    expect(systemPrompt(emptyProfile())).toContain("Anotei a regra");
+    const { systemPromptEn } = await import("./prompt.en");
+    expect(systemPromptEn(emptyProfile())).toContain("Noted the rule");
+  });
+});

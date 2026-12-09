@@ -157,6 +157,8 @@ export const pt = {
     title: "Caderno da viagem",
     count: (known: number, total: number) => `${known} de ${total}`,
     inferred: "deduzido",
+    rules: "Regras",
+    ruleAuto: "automática",
     unknown: "ainda não sei",
     frame: "Esqueleto",
     partialTotal: "Total parcial",
