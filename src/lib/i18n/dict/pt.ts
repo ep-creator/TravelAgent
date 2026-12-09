@@ -242,6 +242,7 @@ export const pt = {
     saveFailed: "Não consegui salvar a alteração.",
     undone: "Alteração desfeita.",
     undoFailed: "Não consegui desfazer.",
+    conflictReloadFailed: "A viagem mudou em outra aba, mas não consegui carregar a versão nova. Recarregue a página.",
     wholeDay: "Ver o dia inteiro",
     readOnlyCopied: "Link somente leitura copiado.",
     linkCopied: "Link copiado.",

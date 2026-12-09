@@ -89,26 +89,44 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
   }, []);
   useEffect(() => () => clearTimeout(toastTimer.current), []);
 
-  /** Conflito (a viagem mudou em outra aba): mostra a mensagem do servidor e carrega a versão atual. */
+  // Uma escrita da viagem por vez (editar, desfazer, regra, troca, ajuste): duas com a mesma versão dariam um falso
+  // conflito. A ref barra o segundo clique na hora; `patching` só desliga os botões na tela.
+  const writingRef = useRef(false);
+  const beginWrite = useCallback(() => {
+    if (writingRef.current) return false;
+    writingRef.current = true;
+    setPatching(true);
+    return true;
+  }, []);
+  const endWrite = useCallback(() => {
+    writingRef.current = false;
+    setPatching(false);
+  }, []);
+  const writeLock = useMemo(() => ({ begin: beginWrite, end: endWrite }), [beginWrite, endWrite]);
+
+  /**
+   * Conflito (a viagem mudou em outra aba): carrega a versão atual e mostra a mensagem do servidor
+   * ("carreguei a versão mais recente"); se a carga falhar, diz isso em vez de fingir que recarregou.
+   */
   const reloadOnConflict = useCallback(
     async (message: string) => {
-      showToast(message, { ms: 6000 });
       try {
         const res = await fetch(`/api/trips/${trip.id}`, { cache: "no-store" });
-        if (!res.ok) return;
+        if (!res.ok) throw new Error(String(res.status));
         setTrip((await res.json()) as Trip);
         setZoomTo(undefined);
+        showToast(message, { ms: 6000 });
       } catch {
-        /* sem rede: a mensagem já pede para recarregar */
+        showToast(tx.conflictReloadFailed, { ms: 8000 });
       }
     },
-    [trip.id, showToast],
+    [trip.id, showToast, tx.conflictReloadFailed],
   );
 
   /** Edição direta pelo motor (`/ops`, uma operação, com a versão que a tela conhece); o aviso oferece desfazer. */
   const patchTrip = useCallback(
     async (edit: TripEdit, toastMsg: string, allowUndo = true) => {
-      setPatching(true);
+      if (!beginWrite()) return false;
       try {
         const res = await fetch(`/api/trips/${trip.id}/ops`, {
           method: "POST",
@@ -118,7 +136,7 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
         if (!res.ok || !res.body) {
           const body = (await res.json().catch(() => ({}))) as { error?: string };
           if (res.status === 409) {
-            void reloadOnConflict(body.error ?? tx.saveFailed);
+            await reloadOnConflict(body.error ?? tx.saveFailed);
             return false;
           }
           throw new Error(body.error ?? tx.saveFailed);
@@ -131,7 +149,7 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
           if (e.type === "error") failure = { message: e.error ?? e.message ?? tx.saveFailed, conflict: e.conflict === true };
         });
         if (failure?.conflict) {
-          void reloadOnConflict(failure.message);
+          await reloadOnConflict(failure.message);
           return false;
         }
         if (!done) throw new Error(failure?.message ?? tx.saveFailed);
@@ -143,16 +161,15 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
         showToast(e instanceof Error ? e.message : tx.saveFailed, { ms: 4000 });
         return false;
       } finally {
-        setPatching(false);
+        endWrite();
       }
     },
-    [trip, showToast, reloadOnConflict, tx.saveFailed],
+    [trip, beginWrite, endWrite, showToast, reloadOnConflict, tx.saveFailed],
   );
 
   /** Desfazer do servidor: volta a versão anterior inteira; só avisa "desfeito" quando o servidor confirmou. */
   const handleUndo = useCallback(async () => {
-    if (patching) return;
-    setPatching(true);
+    if (!beginWrite()) return;
     try {
       const res = await fetch(`/api/trips/${trip.id}/undo`, {
         method: "POST",
@@ -161,7 +178,7 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
       });
       const body = (await res.json().catch(() => ({}))) as { trip?: Trip; error?: string };
       if (res.status === 409) {
-        void reloadOnConflict(body.error ?? tx.undoFailed);
+        await reloadOnConflict(body.error ?? tx.undoFailed);
         return;
       }
       if (!res.ok || !body.trip) throw new Error(body.error ?? tx.undoFailed);
@@ -171,9 +188,9 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
     } catch (e) {
       showToast(e instanceof Error ? e.message : tx.undoFailed, { ms: 4000 });
     } finally {
-      setPatching(false);
+      endWrite();
     }
-  }, [trip, patching, showToast, reloadOnConflict, tx.undoFailed, tx.undone]);
+  }, [trip, beginWrite, endWrite, showToast, reloadOnConflict, tx.undoFailed, tx.undone]);
 
   const byId = useMemo(() => new Map(trip.places.map((p) => [p.id, p])), [trip.places]);
   // achados por dia, para o selo da linha do tempo (a lista completa fica na Logística)
@@ -733,6 +750,7 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
                 <Logistics
                   trip={trip}
                   readOnly={readOnly}
+                  busy={patching}
                   // o desfazer do servidor volta a versão inteira, regras inclusive
                   onEdit={readOnly ? undefined : (edit) => patchTrip(edit, edit.kind === "addRule" ? t.rules.added : t.rules.removed)}
                 />
@@ -809,9 +827,11 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
             setSwapAt(null);
             showToast(tx.swapped, { ms: 5500, canUndo: true });
           }}
-          onConflict={(message) => {
+          busy={patching}
+          writeLock={writeLock}
+          onConflict={async (message) => {
             setSwapAt(null);
-            void reloadOnConflict(message);
+            await reloadOnConflict(message);
           }}
           onMakeFree={async () => {
             const target = swapAt;
@@ -846,9 +866,11 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
             setZoomTo(undefined);
             showToast(summary, { ms: 6500, canUndo: true });
           }}
-          onConflict={(message) => {
+          busy={patching}
+          writeLock={writeLock}
+          onConflict={async (message) => {
             setRefineMode(null);
-            void reloadOnConflict(message);
+            await reloadOnConflict(message);
           }}
         />
       )}

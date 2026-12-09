@@ -244,6 +244,7 @@ export const en: Dict = {
     saveFailed: "Couldn't save the change.",
     undone: "Change undone.",
     undoFailed: "Couldn't undo.",
+    conflictReloadFailed: "The trip changed in another tab, but I couldn't load the new version. Reload the page.",
     wholeDay: "See the whole day",
     readOnlyCopied: "Read-only link copied.",
     linkCopied: "Link copied.",

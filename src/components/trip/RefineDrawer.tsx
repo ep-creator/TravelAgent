@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { tripVersion, type Trip } from "@/lib/trip/schema";
 import { RouteDots } from "../RouteDots";
 import { useT } from "@/lib/i18n/client";
+import type { WriteLock } from "./SwapPanel";
 
 export type RefineMode = { scope: "day"; day: number; dayTitle: string; initialInstruction?: string } | { scope: "trip" };
 
@@ -13,13 +14,18 @@ export function RefineDrawer({
   onClose,
   onRefined,
   onConflict,
+  busy = false,
+  writeLock,
 }: {
   trip: Trip;
   mode: RefineMode;
   onClose: () => void;
   onRefined: (trip: Trip, summary: string) => void;
-  /** A viagem mudou em outra aba (409): quem abriu a gaveta mostra a mensagem e recarrega. */
-  onConflict?: (message: string) => void;
+  /** A viagem mudou em outra aba (409): quem abriu a gaveta recarrega e mostra a mensagem. */
+  onConflict?: (message: string) => void | Promise<void>;
+  /** Outra escrita da viagem em andamento: aplicar fica desligado. */
+  busy?: boolean;
+  writeLock?: WriteLock;
 }) {
   const t = useT();
   const tx = t.refine;
@@ -69,6 +75,7 @@ export function RefineDrawer({
   const submit = async (text: string) => {
     const trimmed = text.trim();
     if (trimmed.length < 2 || loading) return;
+    if (writeLock && !writeLock.begin()) return;
     setLoading(true);
     setError(null);
     try {
@@ -83,7 +90,7 @@ export function RefineDrawer({
       });
       const body = (await res.json()) as { trip?: Trip; summary?: string; error?: string };
       if (res.status === 409 && onConflict) {
-        onConflict(body.error ?? tx.failed);
+        await onConflict(body.error ?? tx.failed);
         return;
       }
       if (!res.ok || !body.trip) throw new Error(body.error ?? tx.failed);
@@ -92,6 +99,7 @@ export function RefineDrawer({
       setError(e instanceof Error ? e.message : tx.failed);
     } finally {
       setLoading(false);
+      writeLock?.end();
     }
   };
 
@@ -140,7 +148,7 @@ export function RefineDrawer({
             <button
               key={s}
               type="button"
-              disabled={loading}
+              disabled={loading || busy}
               onClick={() => {
                 setInstruction(s);
                 void submit(s);
@@ -181,7 +189,7 @@ export function RefineDrawer({
             <span className="text-xs tabular-nums text-muted">{instruction.length}/400</span>
             <button
               type="submit"
-              disabled={loading || instruction.trim().length < 2}
+              disabled={loading || busy || instruction.trim().length < 2}
               className="btn-press btn-lift min-h-11 rounded-full bg-accent px-5 text-sm font-semibold text-bg disabled:opacity-50"
             >
               {loading ? tx.applying : tx.apply}

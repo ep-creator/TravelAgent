@@ -43,15 +43,18 @@ const SEVERITY_DOT: Record<Finding["severity"], string> = { high: "bg-warn", med
  * Voo, trechos, hospedagem e carro do esqueleto aprovado. Viagens sem esqueleto não têm esta seção.
  * `onEdit` liga os controles de "Suas regras"; sem ele (ou em `readOnly`) a lista é só leitura.
  * `onEdit` pode devolver se salvou: com `false` o texto digitado fica no campo.
+ * `busy`: outra escrita da viagem está em andamento; os controles ficam desligados até ela acabar.
  */
 export function Logistics({
   trip,
   onEdit,
   readOnly = false,
+  busy = false,
 }: {
   trip: Trip;
   onEdit?: (edit: TripEdit) => void | Promise<boolean>;
   readOnly?: boolean;
+  busy?: boolean;
 }) {
   const locale = useLocale();
   const t = useT();
@@ -70,8 +73,9 @@ export function Logistics({
   const editable = !readOnly && !!onEdit;
   const unmetBases = new Set(findings.filter((f) => (f.check === "parking" || f.check === "breakfast") && f.baseId).map((f) => f.baseId));
 
+  const locked = saving || busy;
   const run = async (edit: TripEdit) => {
-    if (!onEdit || saving) return false;
+    if (!onEdit || locked) return false;
     setSaving(true);
     try {
       return (await onEdit(edit)) !== false;
@@ -134,7 +138,7 @@ export function Logistics({
                     {editable && (
                       <button
                         type="button"
-                        disabled={saving}
+                        disabled={locked}
                         onClick={() => void run({ kind: "removeRule", id: r.id })}
                         aria-label={`${tr.remove}: ${ruleText(r, locale)}`}
                         className="btn-press min-h-9 flex-none rounded-full px-3 text-xs text-muted hover:bg-soft hover:text-ink disabled:opacity-50 print:hidden"
@@ -170,7 +174,7 @@ export function Logistics({
                 />
                 <button
                   type="submit"
-                  disabled={saving || !draft.trim()}
+                  disabled={locked || !draft.trim()}
                   className="btn-press min-h-10 flex-none rounded-full bg-ink px-4 text-sm font-semibold text-bg disabled:opacity-50"
                 >
                   {tr.add}

@@ -15,6 +15,9 @@ import { RouteDots } from "../RouteDots";
 
 type Option = { place: Place; why: string; tip?: string; durationMin?: number };
 
+/** Trava de escrita da viagem (dona: a tela da viagem): `begin` devolve `false` se outra escrita está em andamento. */
+export type WriteLock = { begin: () => boolean; end: () => void };
+
 export function SwapPanel({
   trip,
   at,
@@ -23,6 +26,8 @@ export function SwapPanel({
   onMakeFree,
   onRemove,
   onConflict,
+  busy = false,
+  writeLock,
 }: {
   trip: Trip;
   at: { day: number; index: number };
@@ -30,8 +35,11 @@ export function SwapPanel({
   onApplied: (trip: Trip) => void;
   onMakeFree?: () => void;
   onRemove?: () => void;
-  /** A viagem mudou em outra aba (409): quem abriu o painel mostra a mensagem e recarrega. */
-  onConflict?: (message: string) => void;
+  /** A viagem mudou em outra aba (409): quem abriu o painel recarrega e mostra a mensagem. */
+  onConflict?: (message: string) => void | Promise<void>;
+  /** Outra escrita da viagem em andamento: os botões de aplicar ficam desligados. */
+  busy?: boolean;
+  writeLock?: WriteLock;
 }) {
   const locale = useLocale();
   const t = useT();
@@ -128,6 +136,7 @@ export function SwapPanel({
   };
 
   const apply = async (o: Option) => {
+    if (writeLock && !writeLock.begin()) return;
     setApplying(o.place.id);
     setError(null);
     try {
@@ -145,7 +154,7 @@ export function SwapPanel({
       });
       const body = (await res.json()) as Trip & { error?: string };
       if (res.status === 409 && onConflict) {
-        onConflict(body.error ?? tx.swapFailed);
+        await onConflict(body.error ?? tx.swapFailed);
         return;
       }
       if (!res.ok) throw new Error(body.error ?? tx.swapFailed);
@@ -153,6 +162,8 @@ export function SwapPanel({
     } catch (e) {
       setError(e instanceof Error ? e.message : tx.swapFailed);
       setApplying(null);
+    } finally {
+      writeLock?.end();
     }
   };
 
@@ -257,7 +268,7 @@ export function SwapPanel({
                   </div>
                   <button
                     type="button"
-                    disabled={!!applying}
+                    disabled={!!applying || busy}
                     onClick={() =>
                       apply({
                         place: p,
@@ -303,7 +314,7 @@ export function SwapPanel({
                     </div>
                     <button
                       type="button"
-                      disabled={!!applying}
+                      disabled={!!applying || busy}
                       onClick={() => apply(o)}
                       className="btn-press min-h-11 rounded-full bg-ink px-4 text-sm font-semibold text-bg disabled:opacity-50"
                     >
@@ -322,12 +333,12 @@ export function SwapPanel({
           </button>
           <div className="flex flex-wrap items-center gap-3">
             {onMakeFree && item.placeId && (
-              <button type="button" onClick={onMakeFree} className="btn-press rounded-full border border-line-strong px-3.5 py-1.5 text-xs text-ink-2 hover:border-ink hover:text-ink">
+              <button type="button" disabled={busy} onClick={onMakeFree} className="btn-press rounded-full border border-line-strong px-3.5 py-1.5 text-xs text-ink-2 hover:border-ink hover:text-ink">
                 {tx.makeFree}
               </button>
             )}
             {onRemove && (
-              <button type="button" onClick={onRemove} className="btn-press rounded-full border border-line-strong px-3.5 py-1.5 text-xs text-warn hover:border-warn">
+              <button type="button" disabled={busy} onClick={onRemove} className="btn-press rounded-full border border-line-strong px-3.5 py-1.5 text-xs text-warn hover:border-warn">
                 {tx.removeFromDay}
               </button>
             )}
