@@ -115,6 +115,7 @@ function fakeFetch(hotels: unknown = hotelsFixture) {
   });
   return Object.assign(f as unknown as typeof fetch, { calls });
 }
+const overpassCalls = (calls: string[]) => calls.filter((u) => !u.includes("serpapi.com"));
 const serp = (calls: string[], engine: string) => calls.filter((u) => u.includes("serpapi.com") && u.includes(`engine=${engine}`)).map((u) => new URL(u).searchParams);
 
 let dir: string;
@@ -262,21 +263,22 @@ describe("adjustFrame: só contas", () => {
 });
 
 describe("adjustFrame: com busca", () => {
-  it("chooseArea numa base com carro: os hotéis novos respeitam o estacionamento", async () => {
+  it("chooseArea numa base com carro (sem regras): pede estacionamento perto, o que consulta o Overpass", async () => {
     const frame0 = japanFrame();
     frame0.car = { perBase: { ...frame0.car.perBase, toquio: { use: true, why: "serra" } } };
-    const withRule: TravelerProfile = {
-      ...profile,
-      rules: [{ id: "r1", text: "garagem", kind: "lodgingParking", parking: "onsite", baseName: "Tóquio", source: "chat" }],
-    };
-    const frame = await run({ kind: "chooseArea", base: "Tóquio", area: 1 }, { frame: frame0, profile: withRule, fetchImpl: fakeFetch(parkingFixture) });
+    const fetchImpl = fakeFetch(parkingFixture);
+    const frame = await run({ kind: "chooseArea", base: "Tóquio", area: 1 }, { frame: frame0, fetchImpl });
+    // "nearby" só existe por causa do carro da base: uma consulta de estacionamento público
+    expect(overpassCalls(fetchImpl.calls)).toHaveLength(1);
+    // o hotel com vaga própria satisfaz "nearby" e vem na frente
     expect(frame.bases[0].areas[1].stays[0].name).toBe("Hotel Com Vaga");
-    expect(frame.bases[0].areas[1].stays[0].parking).toBe("onsite");
   });
 
   it("chooseArea numa base sem carro nem regra: continua o de melhor nota", async () => {
-    const frame = await run({ kind: "chooseArea", base: "Tóquio", area: 1 }, { fetchImpl: fakeFetch(parkingFixture) });
+    const fetchImpl = fakeFetch(parkingFixture);
+    const frame = await run({ kind: "chooseArea", base: "Tóquio", area: 1 }, { fetchImpl });
     expect(frame.bases[0].areas[1].stays[0].name).toBe("Hotel Sem Vaga");
+    expect(overpassCalls(fetchImpl.calls)).toHaveLength(0);
   });
 
   it("chooseArea num bairro sem estadias: busca só esse bairro", async () => {
@@ -456,6 +458,53 @@ describe("adjustFrame: estrutura", () => {
     expect(frame.bases[0].areas).toEqual(before.bases[0].areas);
     expect(fetchImpl.calls).toHaveLength(0);
     expect(frame.budget.total.high).toBeLessThan(before.budget.total.high);
+  });
+
+  it("addBase com carro na base nova: pede estacionamento com o id da base (auto-parking-osaka)", async () => {
+    const withCar = { ...withOsaka, car: [...withOsaka.car.slice(0, 2), { base: "Osaka", use: true, why: "bate-voltas" }] };
+    const model = () => new MockLanguageModelV4({ doGenerate: [result(withCar)] });
+    const f1 = fakeFetch(parkingFixture);
+    const frame = await run({ kind: "addBase", name: "Osaka", nights: 2, after: "Quioto" }, { model: model(), fetchImpl: f1 });
+    expect(frame.bases[2].id).toBe("osaka");
+    expect(frame.car.perBase.osaka.use).toBe(true);
+    expect(overpassCalls(f1.calls)).toHaveLength(1);
+    // desligar a regra automática da base "osaka" cancela o pedido: o id usado é o mesmo da base criada
+    const f2 = fakeFetch(parkingFixture);
+    await run({ kind: "addBase", name: "Osaka", nights: 2, after: "Quioto" }, { model: model(), fetchImpl: f2, profile: { ...profile, rulesOff: ["auto-parking-osaka"] } });
+    expect(overpassCalls(f2.calls)).toHaveLength(0);
+  });
+
+  it("custom: o carro que a planejadora decide agora vale para a busca (liga e desliga)", async () => {
+    const shibuya = (use: boolean): FramePlan => ({
+      bases: [
+        { ...planBase("Tóquio", 35.68, 139.76, 5), areas: [{ name: "Shibuya", latitude: 35.659, longitude: 139.7, why: "metrô" }] },
+        planBase("Quioto", 35.01, 135.77, 5),
+      ],
+      legs: [
+        { from: "Recife", to: "Tóquio", mode: "flight", why: "voo", costPerPerson: { low: 0, high: 0 } },
+        { from: "Tóquio", to: "Quioto", mode: "train", why: "trem", costPerPerson: { low: 300, high: 400 } },
+        { from: "Quioto", to: "Recife", mode: "flight", why: "volta", costPerPerson: { low: 0, high: 0 } },
+      ],
+      car: [
+        { base: "Tóquio", use, why: "decisão nova" },
+        { base: "Quioto", use: false, why: "ônibus" },
+      ],
+      iata: { from: "REC", to: "NRT" },
+      estimates,
+    });
+    const instruction = "Prefiro ficar em Shibuya";
+    // o frame diz sem carro; a planejadora liga: a busca pede estacionamento
+    const on = fakeFetch(parkingFixture);
+    const f1 = await run({ kind: "custom", instruction }, { model: new MockLanguageModelV4({ doGenerate: [result(shibuya(true))] }), fetchImpl: on });
+    expect(f1.car.perBase.toquio.use).toBe(true);
+    expect(overpassCalls(on.calls)).toHaveLength(1);
+    // o frame diz com carro; a planejadora desliga: a busca não pede
+    const before = japanFrame();
+    before.car = { perBase: { ...before.car.perBase, toquio: { use: true, why: "antigo" } } };
+    const off = fakeFetch(parkingFixture);
+    const f2 = await run({ kind: "custom", instruction }, { frame: before, model: new MockLanguageModelV4({ doGenerate: [result(shibuya(false))] }), fetchImpl: off });
+    expect(f2.car.perBase.toquio.use).toBe(false);
+    expect(overpassCalls(off.calls)).toHaveLength(0);
   });
 
   it("custom: inclui bairro novo com busca de hospedagem, atualiza bate-voltas e troca trecho", async () => {
