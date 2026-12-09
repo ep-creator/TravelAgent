@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { emptyProfile, type TravelerProfile } from "@/lib/profile";
 import type { TripFrame } from "@/lib/frame/schema";
-import { effectiveRules, parkingNeed, ruleText, rulesForBase, type TravelerRule } from "./traveler-rules";
+import { effectiveRules, parkingNeed, RuleInputSchema, ruleText, rulesForBase, TravelerRuleSchema, type TravelerRule } from "./traveler-rules";
 
 const frameWith = (bases: { id: string; name: string; use: boolean }[]) =>
   ({
@@ -69,6 +69,15 @@ describe("parkingNeed", () => {
     expect(parkingNeed(p, { id: "lugano", name: "Lugano" }, false)).toBe("nearby");
   });
 
+  it("lodgingParking salva sem parking (dado antigo) conta como nearby, não some em silêncio", () => {
+    const p = withRules([parkingRule({ parking: undefined })]);
+    expect(parkingNeed(p, { id: "como", name: "Como" }, false)).toBe("nearby");
+    // e continua suprimindo a automática sem deixar a base descoberta
+    const frame = frameWith([{ id: "como", name: "Como", use: true }]);
+    expect(effectiveRules(p, frame).some((r) => r.auto)).toBe(false);
+    expect(parkingNeed(p, { id: "como", name: "Como" }, true)).toBe("nearby");
+  });
+
   it("sem regra: carro pede nearby, sem carro nada, rulesOff desliga", () => {
     const base = { id: "lugano", name: "Lugano" };
     expect(parkingNeed(emptyProfile(), base, true)).toBe("nearby");
@@ -97,5 +106,26 @@ describe("ruleText", () => {
   });
   it("regra do viajante usa as palavras dele", () => {
     expect(ruleText({ ...parkingRule() }, "en")).toBe("só hotel com garagem");
+  });
+});
+
+describe("RuleInputSchema", () => {
+  it("lodgingParking exige parking", () => {
+    expect(RuleInputSchema.safeParse({ text: "garagem", kind: "lodgingParking" }).success).toBe(false);
+    expect(RuleInputSchema.safeParse({ text: "garagem", kind: "lodgingParking", parking: "onsite" }).success).toBe(true);
+  });
+  it("minNightsPerBase e maxTransferHours exigem value", () => {
+    expect(RuleInputSchema.safeParse({ text: "2 noites", kind: "minNightsPerBase" }).success).toBe(false);
+    expect(RuleInputSchema.safeParse({ text: "2 noites", kind: "minNightsPerBase", value: 2 }).success).toBe(true);
+    expect(RuleInputSchema.safeParse({ text: "até 4 h", kind: "maxTransferHours" }).success).toBe(false);
+    expect(RuleInputSchema.safeParse({ text: "até 4 h", kind: "maxTransferHours", value: 4 }).success).toBe(true);
+  });
+  it("as outras regras não pedem parking nem value", () => {
+    expect(RuleInputSchema.safeParse({ text: "nada de trilha", kind: "free" }).success).toBe(true);
+    expect(RuleInputSchema.safeParse({ text: "café", kind: "breakfast" }).success).toBe(true);
+  });
+  it("regra salva antes da checagem continua carregando (viagem antiga não quebra)", () => {
+    expect(TravelerRuleSchema.safeParse({ id: "r1", source: "chat", text: "garagem", kind: "lodgingParking" }).success).toBe(true);
+    expect(TravelerRuleSchema.safeParse({ id: "r2", source: "ui", text: "noites", kind: "minNightsPerBase" }).success).toBe(true);
   });
 });

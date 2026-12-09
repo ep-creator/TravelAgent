@@ -12,7 +12,7 @@ import type { TravelerProfile } from "@/lib/profile";
 export const RULE_KINDS = ["lodgingParking", "breakfast", "minNightsPerBase", "noLuggageStops", "maxTransferHours", "free"] as const;
 export type RuleKind = (typeof RULE_KINDS)[number];
 
-export const RuleInputSchema = z.object({
+const RuleFieldsSchema = z.object({
   text: z.string().trim().min(1).max(200).describe("A regra nas palavras do viajante"),
   kind: z.enum(RULE_KINDS),
   parking: z.enum(["onsite", "nearby"]).optional().describe("Só em lodgingParking"),
@@ -20,7 +20,16 @@ export const RuleInputSchema = z.object({
   baseName: z.string().trim().min(1).max(80).optional().describe("Ausente = viagem inteira"),
 });
 
-export const TravelerRuleSchema = RuleInputSchema.extend({
+/** Regra nova (chat ou tela): lodgingParking sem parking, ou mínimo de noites/limite de horas sem value, nunca seriam checados. */
+export const RuleInputSchema = RuleFieldsSchema.superRefine((r, ctx) => {
+  if (r.kind === "lodgingParking" && !r.parking)
+    ctx.addIssue({ code: "custom", path: ["parking"], message: "lodgingParking precisa de parking (onsite ou nearby)" });
+  if ((r.kind === "minNightsPerBase" || r.kind === "maxTransferHours") && r.value === undefined)
+    ctx.addIssue({ code: "custom", path: ["value"], message: `${r.kind} precisa de value` });
+});
+
+/** Regra salva: sem a checagem acima, para regras antigas continuarem carregando (parkingNeed cobre o parking ausente). */
+export const TravelerRuleSchema = RuleFieldsSchema.extend({
   id: z.string().min(1).max(60),
   source: z.enum(["chat", "ui"]),
 });
@@ -81,9 +90,8 @@ export function parkingNeed(
   base: { id: string; name: string },
   carUse: boolean,
 ): "onsite" | "nearby" | undefined {
-  const mine = (profile.rules ?? []).filter(
-    (r) => r.kind === "lodgingParking" && r.parking && (!r.baseName || same(r.baseName, base.name)),
-  );
+  // lodgingParking sem parking (dado de antes da checagem) conta como "nearby": ela já suprime a automática
+  const mine = (profile.rules ?? []).filter((r) => r.kind === "lodgingParking" && (!r.baseName || same(r.baseName, base.name)));
   if (mine.some((r) => r.parking === "onsite")) return "onsite";
   if (mine.length) return "nearby";
   if (carUse && !(profile.rulesOff ?? []).includes(`auto-parking-${base.id}`)) return "nearby";
