@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { Lodging } from "../profile";
 import { haversineM, searchOverpass, type SearchOptions } from "../tools/places";
 import type { Range } from "../trip/schema";
+import { satisfiesParking } from "../trip/parking";
 import { SearchBudget, serpSearch, type SerpResult, type Source } from "./serpapi";
 import type { Locale } from "@/lib/i18n/locale";
 
@@ -107,10 +108,7 @@ export function parkingOf(amenities: string[]): "onsite" | undefined {
   return ok ? "onsite" : undefined;
 }
 
-/** `onsite` só com estacionamento no local; `nearby` aceita também o público a poucos passos. */
-export function satisfiesParking(stay: Pick<Stay, "parking">, need: "onsite" | "nearby"): boolean {
-  return need === "onsite" ? stay.parking === "onsite" : stay.parking === "onsite" || stay.parking === "nearby";
-}
+export { satisfiesParking };
 
 /** Marca `parking: "nearby"` nos hotéis a até NEARBY_PARKING_M de um estacionamento público (uma consulta; falha não muda nada). */
 async function markNearbyParking<T extends Pick<Stay, "latitude" | "longitude" | "parking">>(

@@ -2,12 +2,13 @@ import type { Base, TripFrame } from "@/lib/frame/schema";
 import type { Locale } from "@/lib/i18n/locale";
 import { haversineM } from "@/lib/tools/places";
 import { isCarFree } from "./car-free";
+import { satisfiesParking } from "./parking";
 import type { Day, Trip } from "./schema";
 import { effectiveRules, parkingNeed, rulesForBase, type EffectiveRule } from "./traveler-rules";
 
 /**
  * Checagens determinísticas da viagem: puras (sem rede nem I/O), rodam também no navegador.
- * Por isso este módulo não importa stays.ts (puxa serpapi, com node:fs) nem frame/rules.
+ * Por isso não importa stays.ts (puxa serpapi, com node:fs) nem frame/rules; o estacionamento vem de ./parking.
  */
 
 export const CHECK_KINDS = ["closedDay", "repeatedPlace", "parking", "breakfast", "minNights", "luggageStop", "transferHours", "carFree", "zigzag"] as const;
@@ -24,10 +25,6 @@ export type Finding = {
 
 const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
 const same = (a: string, b: string) => fold(a) === fold(b);
-
-/** Mesma regra de stays.ts (satisfiesParking); copiada porque stays.ts não pode ir para o navegador. Ausente = não confirmado. */
-const meetsParking = (stay: { parking?: "onsite" | "nearby" }, need: "onsite" | "nearby") =>
-  need === "onsite" ? stay.parking === "onsite" : stay.parking === "onsite" || stay.parking === "nearby";
 
 const WEEKDAY_KEYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const;
 const WEEKDAY = {
@@ -140,7 +137,7 @@ export function checkTrip(trip: Trip, locale?: Locale): Finding[] {
 
     // Estacionamento
     const need = parkingNeed(trip.profile, base, carUse(base.id));
-    if (need && stay && !meetsParking(stay, need))
+    if (need && stay && !satisfiesParking(stay, need))
       push({ check: "parking", severity: "high", baseId: base.id, message: T.parking(stay.name, base.name, need, carUse(base.id)) });
 
     // Café da manhã
