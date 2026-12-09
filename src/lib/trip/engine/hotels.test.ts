@@ -103,4 +103,61 @@ describe("findHotelByName", () => {
     const en = { ...lodgingTrip(), lang: "en" as const };
     await expect(findHotelByName(en, "lisboa", "Ghost", ctxOf(f))).rejects.toThrow('I couldn\'t find the hotel "Ghost" in Lisboa.');
   });
+
+  const named = (...names: string[]) => ({ properties: names.map((name) => ({ name, rate_per_night: { extracted_lowest: 300 } })) });
+
+  it("exato vence o que só contém o pedido, mesmo vindo depois de um não relacionado", async () => {
+    const f = routedFetch({ google: named("Pousada Sol", "Hotel Lisboa Plaza", "Hotel Lisboa") });
+    expect((await findHotelByName(lodgingTrip(), "lisboa", "Hotel Lisboa", ctxOf(f))).name).toBe("Hotel Lisboa");
+  });
+
+  it("nome curto contido no pedido (Hotel, Ibis) não é escolhido", async () => {
+    const f = routedFetch({ google: named("Hotel", "Ibis"), geocode: {} });
+    await expect(findHotelByName(lodgingTrip(), "lisboa", "Hotel Lisboa Plaza", ctxOf(f))).rejects.toBeInstanceOf(TripOpError);
+  });
+
+  it("nome contido no pedido com ≥ 60% do tamanho é aceito", async () => {
+    const f = routedFetch({ google: named("Hotel Lisboa") });
+    expect((await findHotelByName(lodgingTrip(), "lisboa", "Hotel Lisboa Centro", ctxOf(f))).name).toBe("Hotel Lisboa");
+  });
+
+  it("resultado do Google a mais de 50 km da base é descartado", async () => {
+    const far = { properties: [{ name: "Hotel Luganodante", gps_coordinates: { latitude: -23.55, longitude: -46.63 } }] };
+    const f = routedFetch({ google: far, geocode: {} });
+    await expect(findHotelByName(lodgingTrip(), "lisboa", "Hotel Luganodante", ctxOf(f))).rejects.toBeInstanceOf(TripOpError);
+  });
+
+  it("geocódigo a 300 km da base → não achou", async () => {
+    const geo = { results: [{ id: 1, name: "Hotel Luganodante", latitude: 41.15, longitude: -8.61 }] };
+    const f = routedFetch({ google: {}, geocode: geo });
+    await expect(findHotelByName(lodgingTrip(), "lisboa", "Hotel Luganodante", ctxOf(f))).rejects.toThrow("Não achei");
+  });
+
+  it("nome longo: a consulta do geocódigo fica em 120 caracteres e o erro é TripOpError", async () => {
+    const geo = { results: [{ id: 1, name: "x", latitude: 38.715, longitude: -9.136 }] };
+    const f = routedFetch({ google: {}, geocode: geo });
+    const s = await findHotelByName(lodgingTrip(), "lisboa", `Hotel ${"A".repeat(200)}`, ctxOf(f));
+    expect(s.source).toBe("estimate");
+    const g = urls(f).find((x) => x.includes("open-meteo"))!;
+    expect(new URL(g).searchParams.get("name")!.length).toBeLessThanOrEqual(120);
+    expect(new URL(g).searchParams.get("name")!.endsWith(", Lisboa")).toBe(true);
+  });
+
+  it("geocódigo que lança vira TripOpError", async () => {
+    const f = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).includes("serpapi")) return new Response("{}");
+      throw new Error("rede");
+    });
+    await expect(findHotelByName(lodgingTrip(), "lisboa", "Hotel X", ctxOf(f))).rejects.toBeInstanceOf(TripOpError);
+  });
+
+  it("signal abortado depois da busca: rejeita sem chamar o geocódigo", async () => {
+    const ac = new AbortController();
+    const f = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).includes("serpapi")) ac.abort();
+      return new Response("{}");
+    });
+    await expect(findHotelByName(lodgingTrip(), "lisboa", "Hotel X", { ...ctxOf(f), signal: ac.signal })).rejects.toBeInstanceOf(TripOpError);
+    expect(urls(f as unknown as ReturnType<typeof vi.fn>).some((x) => x.includes("open-meteo") || x.includes("nominatim"))).toBe(false);
+  });
 });

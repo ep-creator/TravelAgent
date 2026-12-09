@@ -1,4 +1,5 @@
 import type { LanguageModel } from "ai";
+import { mergeProfile } from "@/lib/profile";
 import { fold } from "@/lib/frame/rules";
 import { localeOrDefault, type Locale } from "@/lib/i18n/locale";
 import { adjustFrame, approveFrame, FrameChangeError, type FrameChange } from "@/lib/frame/adjust";
@@ -148,7 +149,9 @@ async function applyFrameOp(trip: Trip, op: FrameOp, ctx: OpContext): Promise<Tr
     if (e instanceof FrameChangeError) throw new TripOpError(e.message);
     throw e;
   }
-  const next = withFrame(trip, frame);
+  let next = withFrame(trip, frame);
+  // o tipo novo vale para as buscas seguintes (adjustFrame não o grava em lugar nenhum)
+  if (op.kind === "setStayType") next = { ...next, profile: mergeProfile(next.profile, { lodging: { type: op.type } }) };
   if (op.kind === "setCar" || op.kind === "setFlight") return next;
   return reconcileLodging(next, op.kind === "setStayType" ? undefined : affected);
 }

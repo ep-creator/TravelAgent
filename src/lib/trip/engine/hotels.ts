@@ -5,6 +5,7 @@ import type { Base, TripFrame } from "@/lib/frame/schema";
 import { localeOrDefault, type Locale } from "@/lib/i18n/locale";
 import { SearchBudget } from "@/lib/sources/serpapi";
 import { findStays, type Stay, type StayQuery } from "@/lib/sources/stays";
+import { haversineM } from "@/lib/tools/places";
 import { geocode } from "@/lib/tools/geocode";
 import type { Trip } from "../schema";
 import { parkingNeed } from "../traveler-rules";
@@ -13,11 +14,13 @@ import { TripOpError } from "./ops";
 
 const TEXT = {
   pt: {
+    aborted: "Operação cancelada.",
     noFrame: "Esta viagem não tem esqueleto para ajustar.",
     noArea: (base: string) => `A base ${base} não tem bairro escolhido para receber o hotel.`,
     notFound: (name: string, base: string) => `Não achei o hotel "${name}" em ${base}.`,
   },
   en: {
+    aborted: "Operation cancelled.",
     noFrame: "This trip has no outline to adjust.",
     noArea: (base: string) => `The base ${base} has no chosen neighborhood to hold the hotel.`,
     notFound: (name: string, base: string) => `I couldn't find the hotel "${name}" in ${base}.`,
@@ -26,6 +29,38 @@ const TEXT = {
 
 /** Quantos resultados do Google a busca por nome olha (a busca comum corta em 3 por nota e preço). */
 const NAME_SEARCH_LIMIT = 20;
+
+/** Distância máxima do hotel achado até a base; mais longe é homônimo de outra cidade. */
+const MAX_FROM_BASE_M = 50_000;
+/** Limite da consulta do geocódigo (GeocodeInputSchema). */
+const GEOCODE_QUERY_MAX = 120;
+
+/** Sem coordenadas não dá para checar, então passa. */
+function nearBase(base: Base, p: { latitude?: number; longitude?: number }): boolean {
+  if (p.latitude === undefined || p.longitude === undefined) return true;
+  return haversineM(base, { latitude: p.latitude, longitude: p.longitude }) <= MAX_FROM_BASE_M;
+}
+
+/** O melhor resultado para o nome pedido: igual > contém o pedido > contido no pedido (nome ≥ 4 letras e ≥ 60% do pedido). */
+function bestByName(stays: Stay[], wanted: string): Stay | undefined {
+  const rank = (s: Stay): number => {
+    const n = fold(s.name);
+    if (n === wanted) return 3;
+    if (n.includes(wanted)) return 2;
+    if (wanted.includes(n) && n.length >= 4 && n.length >= wanted.length * 0.6) return 1;
+    return 0;
+  };
+  let best: Stay | undefined;
+  let bestRank = 0;
+  for (const s of stays) {
+    const r = rank(s);
+    if (r > bestRank) {
+      best = s;
+      bestRank = r;
+    }
+  }
+  return best;
+}
 
 /** Os textos de esqueleto no idioma da viagem. */
 export const frameText = (trip: Trip) => TEXT[localeOrDefault(trip.lang)];
@@ -100,11 +135,20 @@ export async function findHotelByName(trip: Trip, baseId: string, name: string, 
   const wanted = fold(name);
   const q = stayQuery(trip, base, index, { query: name, limit: NAME_SEARCH_LIMIT });
   const res = await findStays({ ...q, breakfast: undefined, parking: undefined }, serpCtx(trip, ctx));
-  const hit = res.stays.find((s) => fold(s.name).includes(wanted) || wanted.includes(fold(s.name)));
+  const hit = bestByName(res.stays.filter((st) => nearBase(base, st)), wanted);
   if (hit) return hit;
 
-  const geo = await geocode({ query: `${name}, ${base.name}` }, ctx.fetchImpl, localeOrDefault(trip.lang));
-  const place = geo.ok ? geo.candidates[0] : undefined;
+  // o geocódigo é o último recurso: parar antes dele se a operação foi cancelada
+  if (ctx.signal?.aborted) throw new TripOpError(frameText(trip).aborted);
+  const suffix = `, ${base.name}`;
+  const query = `${name.slice(0, Math.max(1, GEOCODE_QUERY_MAX - suffix.length)).trim()}${suffix}`.slice(0, GEOCODE_QUERY_MAX);
+  let place;
+  try {
+    const geo = await geocode({ query }, ctx.fetchImpl, localeOrDefault(trip.lang));
+    place = geo.ok ? geo.candidates.find((c) => nearBase(base, c)) : undefined;
+  } catch {
+    place = undefined; // geocódigo lançando ou devolvendo lixo = não achou
+  }
   if (place) return { name, latitude: place.latitude, longitude: place.longitude, amenities: [], source: "estimate" };
   throw new TripOpError(frameText(trip).notFound(name, base.name));
 }

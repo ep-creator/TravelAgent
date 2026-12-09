@@ -299,6 +299,8 @@ describe("applyOps: operações de esqueleto", () => {
   it("setStayType refaz a hospedagem de todas as bases e regenera o check-in", async () => {
     const f = routedFetch({ google: luganodante });
     const res = await applyOps(lodgingTrip(), [{ kind: "setStayType", type: "guesthouse" }], ctx(f));
+    expect(res.trip.profile.lodging?.type).toBe("guesthouse");
+    expect(res.trip.profile.lodging?.breakfast).toBe("nice");
     expect(res.trip.frame!.bases.map((b) => b.areas[b.chosenArea].stays[0].name)).toEqual(["Hotel Luganodante Lisboa", "Hotel Luganodante Lisboa"]);
     expect(lodgingTitles(res.trip, "porto")).toEqual(["Check-in: Hotel Luganodante Lisboa"]);
     expect(res.trip.frame!.status).toBe("approved");
