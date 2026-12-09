@@ -12,6 +12,7 @@ import { currencyOf, orderRange } from "./budget";
 import { FRAME_REQUIRED } from "./body";
 import { buildBrief } from "./brief";
 import { dayPlan, type PlannedDay } from "./days";
+import { reconcileLodging } from "./lodging";
 import { assignMeals, isMealKind, MEAL_RADIUS_M } from "./meals";
 import { PlanSchema, type Day, type Item, type Plan, type ProgressEvent, type Trip } from "./schema";
 import { newTripId } from "./store";
@@ -785,7 +786,7 @@ export async function buildTrip(opts: {
   }
   onProgress({ step: "check", status: "done", ...(warnings.length && { detail: warnings.join(" ") }) });
 
-  return {
+  const trip: Trip = {
     id: (opts.newId ?? newTripId)(),
     createdAt: now.toISOString(),
     profile,
@@ -807,4 +808,6 @@ export async function buildTrip(opts: {
     // português não grava o campo: a viagem fica igual às de antes
     ...(locale === "en" ? { lang: "en" as const } : {}),
   };
+  // o check-in e a coerência do café saem do hotel escolhido, não do texto do modelo
+  return reconcileLodging(trip);
 }

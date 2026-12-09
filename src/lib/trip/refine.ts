@@ -128,6 +128,7 @@ Regras:
 - Aplique o pedido do viajante com inteligência: mantenha o que já faz sentido e troque, reordene ou acrescente paradas/refeições para deixar o dia coerente geograficamente e memorável.
 - Use "meal" para refeições (almoço, jantar, café) e "anchor"/"secondary" para passeios. Não repita o mesmo placeId entre dias.
 - Escreva "note" (1 a 2 frases vivas ligadas ao perfil e ao pedido) e "tip" prática (melhor horário, reserva, vista, caminhada) em português do Brasil.
+- Não escreva o nome do hotel nem fale de check-in nos textos: o código cuida da hospedagem.
 - Em "summary", resuma em 1 ou 2 frases o que foi ajustado.`,
     scopeDay: (n: number) => `Dia ${n}`,
     scopeTrip: "viagem inteira",
@@ -163,6 +164,7 @@ Rules:
 - Apply the traveler's request intelligently: keep what already makes sense and swap, reorder or add stops/meals so the day is geographically coherent and memorable.
 - Use "meal" for meals (lunch, dinner, coffee) and "anchor"/"secondary" for outings. Don't repeat the same placeId across days.
 - Write "note" (1 to 2 lively sentences tied to the profile and the request) and a practical "tip" (best time, booking, view, walk) in English.
+- Don't write the hotel's name or mention check-in in the texts: the code handles the lodging.
 - In "summary", sum up in 1 or 2 sentences what was adjusted.`,
     scopeDay: (n: number) => `Day ${n}`,
     scopeTrip: "whole trip",

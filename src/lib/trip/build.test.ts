@@ -319,6 +319,20 @@ describe("buildTrip", () => {
     expect(trip.climate).toMatchObject({ ok: true, month: 11 });
   });
 
+  it("o check-in vem do hotel escolhido: 1º item da tarde no 1º dia de cada base; o prompt proíbe falar de hotel", async () => {
+    const m = model();
+    const trip = await run({ model: m });
+    expect(TripSchema.safeParse(trip).success).toBe(true);
+    const firstOf = (base: string) => trip.days.find((d) => d.base === base)!;
+    const checkIn = (d: (typeof trip.days)[number]) => d.items.filter((it) => it.role === "lodging");
+    expect(checkIn(firstOf("lisboa")).map((it) => it.title)).toEqual(["Check-in: Hotel Baixa Sol"]);
+    expect(checkIn(firstOf("porto")).map((it) => it.title)).toEqual(["Check-in: Pousada da Ribeira"]);
+    expect(trip.days.flatMap(checkIn)).toHaveLength(2);
+    const d1 = firstOf("lisboa");
+    expect(d1.items.find((it) => it.slot === "afternoon")?.role).toBe("lodging");
+    expect(JSON.stringify(m.doGenerateCalls[0].prompt)).toContain("Não escreva o nome do hotel nem fale de check-in nos textos: o código cuida da hospedagem.");
+  });
+
   it("o prompt traz o plano de dias, as atrações por base, o ritmo e os bate-voltas", async () => {
     const m = model();
     const frame = approved();
@@ -910,6 +924,15 @@ describe("buildTrip em inglês", () => {
     expect(trip.days[1].items[0]).toMatchObject({ title: BREAKFAST_TITLES.en, role: "meal", placeId: null });
     const mealNotes = trip.days.flatMap((d) => d.items.filter((it) => it.role === "meal").map((it) => `${it.title} ${it.note}`)).join(" ");
     expect(mealNotes).not.toMatch(/Incluso|por conta de vocês|min a pé|Livre perto/);
+  });
+
+  it("em inglês: o check-in e a regra do prompt saem em inglês", async () => {
+    const m = model();
+    const trip = await run({ frame: enFrame(), model: m });
+    const checkIn = trip.days.flatMap((d) => d.items).find((it) => it.role === "lodging")!;
+    expect(checkIn.title).toMatch(/^Check-in: /);
+    expect(checkIn.note).toMatch(/^Staying in /);
+    expect(promptOf(m)).toContain("Don't write the hotel's name or mention check-in in the texts: the code handles the lodging.");
   });
 
   it("esqueleto sem lang (português, ou cliente antigo): nada muda", async () => {

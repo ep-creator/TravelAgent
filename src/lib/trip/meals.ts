@@ -106,6 +106,9 @@ const meal = (slot: Item["slot"], title: string, note: string, placeId: string |
   role: "meal",
 });
 
+/** O café da manhã no hotel (sem lugar), no idioma dado: o mesmo item que `assignMeals` põe no começo do dia. */
+export const breakfastItem = (locale: Locale): Item => meal("morning", BREAKFAST_TITLES[locale], MEAL_TEXT[locale].breakfastNote, null);
+
 const WALK_M_PER_MIN = 80;
 
 function mealDescription(
@@ -193,7 +196,7 @@ export function assignMeals(
   // ordem do dia: café, manhã, almoço, tarde e fim de tarde, jantar, noite
   const before = (it: Item) => it.slot === "morning" || it.slot === "lunch";
   const items: Item[] = [
-    ...(ctx.breakfastIncluded ? [meal("morning", BREAKFAST_TITLES[locale], T.breakfastNote, null)] : []),
+    ...(ctx.breakfastIncluded ? [breakfastItem(locale)] : []),
     ...day.items.filter(before),
     ...(lunch ? [lunch.item] : []),
     ...day.items.filter((it) => !before(it) && it.slot !== "evening"),

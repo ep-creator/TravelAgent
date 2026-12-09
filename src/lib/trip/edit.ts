@@ -58,7 +58,7 @@ export const TripEditSchema = z.discriminatedUnion("kind", [
 
 export type TripEdit = z.infer<typeof TripEditSchema>;
 
-function remapMeals(beforeItems: Item[], afterItems: Item[]): Item[] {
+export function remapMeals(beforeItems: Item[], afterItems: Item[]): Item[] {
   const anchorRefs = new Map<Item, Item>();
   for (const it of beforeItems) {
     if (it.role === "meal" && it.near !== undefined && beforeItems[it.near]) {

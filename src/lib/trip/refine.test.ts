@@ -195,12 +195,14 @@ describe("refineTrip e o idioma da viagem", () => {
     const m = modelReturning(out);
     await refineTrip({ trip: baseTrip(), request: { scope: "day", day: 2, instruction: "more relaxed" }, model: m, fetchImpl: overpassReturning([]) });
     expect(promptOf(m)).toContain("Você está ajustando o roteiro");
+    expect(promptOf(m)).toContain("Não escreva o nome do hotel nem fale de check-in nos textos: o código cuida da hospedagem.");
   });
   it("viagem em inglês: prompt em inglês", async () => {
     const m = modelReturning(out);
     await refineTrip({ trip: { ...baseTrip(), lang: "en" }, request: { scope: "day", day: 2, instruction: "mais calmo" }, model: m, fetchImpl: overpassReturning([]) });
     const p = promptOf(m);
     expect(p).toContain("You are adjusting the itinerary");
+    expect(p).toContain("Don't write the hotel's name or mention check-in in the texts: the code handles the lodging.");
     expect(p).not.toContain("Você está ajustando");
   });
   it("reconhece pedidos de comida/bar em inglês e busca nightlife no Overpass", async () => {

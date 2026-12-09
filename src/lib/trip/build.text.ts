@@ -78,6 +78,7 @@ Regras de curadoria e logística:
 - tip: inclua uma dica prática concreta em TODA âncora (se precisa comprar ingresso antecipado / horário marcado, melhor horário para evitar fila, teleférico/passe ou ponto de vista).
 - price: ingresso estimado por pessoa, em faixa, na moeda ${o.currency} (0–0 se grátis); null sem lugar.
 - Nunca cite lugar que não esteja na lista. Nada de notas nem horários de funcionamento inventados.
+- Não escreva o nome do hotel nem fale de check-in nos textos: o código cuida da hospedagem.
 - Textos em português do Brasil.
 - overview.why: 2 frases sobre a lógica da viagem. neighborhoods: os bairros escolhidos no esqueleto, com o motivo. checklist: 3 a 6 itens práticos específicos para o destino e para o roteiro (ex.: deslocamento aeroporto–bairro, passe de transporte local, reservas antecipadas para as âncoras escolhidas).
 - overview.essentials: preencha TODOS os 7 campos de preparação prática com detalhes concretos para ESTE destino, origem, mês/clima e roteiro (nada genérico): documents (visto/passaporte/vacina/seguro), money (moeda, cartão, impostos e gorjeta típica), connectivity (tomada/voltagem e chip/eSIM), gettingAround (aeroporto→bairro, transporte público/estacionamento/pedágio), packing (roupa certa para o clima real e passeios), safetyAndEtiquette (cuidados reais de segurança e etiqueta local), bookings (o que reservar antes e com quanta antecedência).`,
@@ -154,6 +155,7 @@ Curation and logistics rules:
 - tip: include a concrete practical tip for EVERY anchor (whether you need to buy tickets ahead / book a time slot, the best time to avoid lines, a cable car/pass or a viewpoint).
 - price: estimated ticket per person, as a range, in ${o.currency} (0–0 if free); null without a place.
 - Never mention a place that isn't in the list. No made-up ratings or opening hours.
+- Don't write the hotel's name or mention check-in in the texts: the code handles the lodging.
 - Texts in English.
 - overview.why: 2 sentences on the logic of the trip. neighborhoods: the neighborhoods chosen in the outline, with the reason. checklist: 3 to 6 practical items specific to the destination and the itinerary (e.g. airport to neighborhood, local transport pass, booking ahead for the chosen anchors).
 - overview.essentials: fill in ALL 7 practical prep fields with concrete details for THIS destination, origin, month/weather and itinerary (nothing generic): documents (visa/passport/vaccines/insurance), money (currency, cards, taxes and typical tipping), connectivity (plugs/voltage and SIM/eSIM), gettingAround (airport to neighborhood, public transport/parking/tolls), packing (the right clothes for the real weather and outings), safetyAndEtiquette (real safety precautions and local etiquette), bookings (what to book ahead and how far in advance).`,
