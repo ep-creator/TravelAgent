@@ -61,7 +61,7 @@ describe("POST /api/trips/[id]/ops", () => {
     await post({ baseVersion: 0, ops: [{ kind: "renameTrip", title: "A" }] }).then(events);
     const res = await post({ baseVersion: 0, ops: [{ kind: "renameTrip", title: "B" }] });
     expect(res.status).toBe(409);
-    expect(await res.json()).toEqual({ error: "A viagem mudou em outra aba. Recarregue para continuar.", version: 1 });
+    expect(await res.json()).toEqual({ error: "A viagem mudou em outra aba. Carreguei a versão mais recente.", version: 1 });
     expect((await defaultTripStore().get(ID))?.title).toBe("A");
     expect(await defaultTripStore().versionCount(ID)).toBe(1);
   });
@@ -69,7 +69,7 @@ describe("POST /api/trips/[id]/ops", () => {
   it("409 no idioma do cookie", async () => {
     const res = await post({ baseVersion: 5, ops: [{ kind: "renameTrip", title: "B" }] }, ID, { cookie: "ta_lang=en" });
     expect(res.status).toBe(409);
-    expect((await res.json()).error).toBe("The trip changed in another tab. Reload to continue.");
+    expect((await res.json()).error).toBe("The trip changed in another tab. I loaded the latest version.");
   });
 
   it("corpo inválido: 400 (sem operações, operação desconhecida, mais de 10)", async () => {

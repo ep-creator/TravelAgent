@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Place } from "@/lib/tools/places";
 import { isMealKind } from "@/lib/trip/meals";
-import type { Trip } from "@/lib/trip/schema";
+import { tripVersion, type Trip } from "@/lib/trip/schema";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { numberFmt } from "@/lib/i18n/format";
 import { kindLabel } from "@/lib/trip/view";
@@ -136,6 +136,7 @@ export function SwapPanel({
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           ...at,
+          baseVersion: tripVersion(trip),
           placeId: o.place.id,
           why: o.why,
           ...(o.tip ? { tip: o.tip } : {}),

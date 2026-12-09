@@ -63,6 +63,17 @@ describe("/api/trips/[id]/swap", () => {
     expect(await defaultTripStore().versionCount(ID)).toBe(1);
   });
 
+  it("PUT com baseVersion velha (outra aba): 409 com a versão atual e a viagem fica como estava", async () => {
+    const first = await PUT(req("PUT", { day: 1, index: 0, placeId: "p1", why: "melhor", baseVersion: 0 }), ctx);
+    expect(first.status).toBe(200);
+    const before = await defaultTripStore().get(ID);
+    const stale = await PUT(req("PUT", { day: 1, index: 0, placeId: "p1", why: "de novo", baseVersion: 0 }), ctx);
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toEqual({ error: "A viagem mudou em outra aba. Carreguei a versão mais recente.", version: 1 });
+    expect(await defaultTripStore().get(ID)).toEqual(before);
+    expect(await defaultTripStore().versionCount(ID)).toBe(1);
+  });
+
   it("PUT com lugar fora do catálogo: 400", async () => {
     const res = await PUT(req("PUT", { day: 1, index: 0, placeId: "nope" }), ctx);
     expect(res.status).toBe(400);

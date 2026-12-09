@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { Trip } from "@/lib/trip/schema";
+import { tripVersion, type Trip } from "@/lib/trip/schema";
 import { RouteDots } from "../RouteDots";
 import { useT } from "@/lib/i18n/client";
 
@@ -79,7 +79,7 @@ export function RefineDrawer({
       const res = await fetch(`/api/trips/${trip.id}/refine`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({ ...payload, baseVersion: tripVersion(trip) }),
       });
       const body = (await res.json()) as { trip?: Trip; summary?: string; error?: string };
       if (res.status === 409 && onConflict) {

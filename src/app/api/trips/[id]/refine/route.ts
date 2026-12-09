@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { plannerModel } from "@/lib/agent/model";
 import { requireApiUser } from "@/lib/auth/session";
 import { clientKey, swapLimiter, tooManyRequests } from "@/lib/ratelimit";
@@ -28,15 +29,18 @@ export async function POST(req: Request, ctx: RouteContext<"/api/trips/[id]/refi
   const trip = await store.get(id);
   if (!trip || !canEditTrip(trip, auth.user)) return Response.json({ error: msg(req).tripNotFound }, { status: 404 });
 
-  const body = RefineRequestSchema.safeParse(await req.json().catch(() => null));
-  if (!body.success) return Response.json({ error: msg(req).invalidRefine }, { status: 400 });
+  // `baseVersion` é opcional: ausente, vale a versão atual (sem checagem de outra aba)
+  const raw: unknown = await req.json().catch(() => null);
+  const base = z.number().int().min(0).optional().safeParse(raw && typeof raw === "object" ? (raw as Record<string, unknown>).baseVersion : undefined);
+  const body = RefineRequestSchema.safeParse(raw);
+  if (!base.success || !body.success) return Response.json({ error: msg(req).invalidRefine }, { status: 400 });
 
   try {
     const { instruction } = body.data;
     const result = await runOps({
       store,
       tripId: id,
-      baseVersion: tripVersion(trip),
+      baseVersion: base.data ?? tripVersion(trip),
       ops: [{ kind: "refineDays", instruction, ...(body.data.scope === "day" ? { day: body.data.day } : {}) }],
       source: "ui",
       ctx: { model: plannerModel(auth.user?.id), signal: req.signal },
