@@ -67,4 +67,15 @@ describe("/api/trips/[id]/swap", () => {
     const res = await PUT(req("PUT", { day: 1, index: 0, placeId: "nope" }), ctx);
     expect(res.status).toBe(400);
   });
+
+  it("PUT com lugar desconhecido num pedido em inglês: mensagem em inglês", async () => {
+    const r = new Request(`http://localhost/api/trips/${ID}/swap`, {
+      method: "PUT",
+      headers: { "x-forwarded-for": `10.4.0.${++ip}`, cookie: "ta_lang=en" },
+      body: JSON.stringify({ day: 1, index: 0, placeId: "nope" }),
+    });
+    const res = await PUT(r, ctx);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "That place isn't an option for the swap." });
+  });
 });

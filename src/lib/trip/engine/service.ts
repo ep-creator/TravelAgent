@@ -105,12 +105,12 @@ export function rememberPlaces(o: { store: TripStore; tripId: string; places: Pl
   });
 }
 
-/** Metadados de acesso (link de compartilhamento) sob a mesma trava; não mexe na versão nem no histórico. */
-export function updateTripMeta(o: { store: TripStore; tripId: string; patch: Partial<Pick<Trip, "shareToken">> }): Promise<Trip> {
+/** Metadados de acesso (link de compartilhamento) sob a mesma trava (o patch pode ser função da viagem lida dentro dela); não mexe na versão nem no histórico. */
+export function updateTripMeta(o: { store: TripStore; tripId: string; patch: Partial<Pick<Trip, "shareToken">> | ((current: Trip) => Partial<Pick<Trip, "shareToken">>) }): Promise<Trip> {
   return withTripLock(o.tripId, async () => {
     const trip = await o.store.get(o.tripId);
     if (!trip) throw new TripOpError(TEXT[localeOrDefault(undefined)].notFound);
-    const next: Trip = { ...trip, ...o.patch };
+    const next: Trip = { ...trip, ...(typeof o.patch === "function" ? o.patch(trip) : o.patch) };
     await o.store.save(next);
     return next;
   });

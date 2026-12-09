@@ -15,7 +15,6 @@ const PT = {
   invalidRefine: "Pedido de ajuste inválido.",
   invalidRequest: "Pedido inválido.",
   swapSearchFailed: "Não consegui buscar alternativas agora. Tente de novo.",
-  notAnOption: "Esse lugar não está entre as opções.",
   queryTooShort: "Digite pelo menos 2 caracteres para buscar.",
   badCoords: "Parâmetro coords inválido (use 2 a 15 pares lng,lat separados por ;).",
   tripConflict: "A viagem mudou em outra aba. Recarregue para continuar.",
@@ -50,7 +49,6 @@ const EN: typeof PT = {
   invalidRefine: "Invalid adjustment request.",
   invalidRequest: "Invalid request.",
   swapSearchFailed: "Couldn't find alternatives right now. Try again.",
-  notAnOption: "That place isn't one of the options.",
   queryTooShort: "Type at least 2 characters to search.",
   badCoords: "Invalid coords parameter (use 2 to 15 lng,lat pairs separated by ;).",
   tripConflict: "The trip changed in another tab. Reload to continue.",
@@ -93,6 +91,10 @@ const KNOWN: Record<string, string> = {
   "Só dá para trocar dias da mesma base.": "You can only swap days that share a base.",
   "A viagem não tem destino definido.": "The trip has no destination set.",
   "O café da manhã é no hotel.": "Breakfast is at the hotel.",
+  // textos do motor de operações (no idioma da viagem; aqui vão para o idioma do pedido)
+  "Esse lugar não é uma opção para a troca.": "That place isn't an option for the swap.",
+  "Esta viagem não tem esqueleto para ajustar.": "This trip has no outline to adjust.",
+  "Operação cancelada.": "Operation cancelled.",
   "O roteiro não tem dias.": "The itinerary has no days.",
   "Aprove o esqueleto primeiro.": "Approve the trip outline first.",
   // ferramentas do chat (o modelo e as notas leem estes erros)
@@ -104,6 +106,8 @@ const KNOWN: Record<string, string> = {
 };
 
 const PATTERNS: [RegExp, (m: RegExpMatchArray) => string][] = [
+  [/^Não achei o hotel "(.+)" em (.+)\.$/, (m) => `I couldn't find the hotel "${m[1]}" in ${m[2]}.`],
+  [/^A base (.+) não tem bairro escolhido para receber o hotel\.$/, (m) => `The base ${m[1]} has no chosen neighborhood to hold the hotel.`],
   [/^Dia (\d+) não existe no roteiro\.$/, (m) => `Day ${m[1]} isn't in the itinerary.`],
   [/^Este convite foi emitido para (.+)\.$/, (m) => `This invite was issued for ${m[1]}.`],
   [/^Serviço de clima respondeu (\d+)\.$/, (m) => `The weather service answered ${m[1]}.`],

@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { defaultTripStore } from "@/lib/trip/store";
 import type { Trip } from "@/lib/trip/schema";
 import { readNdjson } from "@/lib/trip/ndjson";
+import * as service from "@/lib/trip/engine/service";
 import { POST } from "./route";
 
 const ID = "AbCdEf1234";
@@ -104,5 +105,16 @@ describe("POST /api/trips/[id]/ops", () => {
     } finally {
       if (saved !== undefined) process.env.GOOGLE_GENERATIVE_AI_API_KEY = saved;
     }
+  });
+
+  it("erro que não é do motor: o evento error é amigável e não vaza o texto interno", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(service, "runOps").mockRejectedValue(new Error("internal secret"));
+    const res = await post({ baseVersion: 0, ops: [{ kind: "renameTrip", title: "x" }] });
+    const evs = await events(res);
+    const last = evs.at(-1) as { type: string; error: string };
+    expect(last.type).toBe("error");
+    expect(last.error).toBeTruthy();
+    expect(last.error).not.toContain("internal secret");
   });
 });
