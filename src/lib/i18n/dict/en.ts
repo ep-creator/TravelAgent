@@ -243,6 +243,7 @@ export const en: Dict = {
     budgetLines: { flights: "Round-trip flights", legs: "Legs", lodging: "Lodging", car: "Car", food: "Food", transport: "Local transport", activities: "Attractions and outings" },
     saveFailed: "Couldn't save the change.",
     undone: "Change undone.",
+    undoFailed: "Couldn't undo.",
     wholeDay: "See the whole day",
     readOnlyCopied: "Read-only link copied.",
     linkCopied: "Link copied.",
@@ -428,6 +429,7 @@ export const en: Dict = {
     moveUp: "Move activity up",
     moveDown: "Move activity down",
     remove: "Remove activity",
+    lodging: "Lodging",
   },
   addStop: {
     searchFailed: "Couldn't search for places right now.",

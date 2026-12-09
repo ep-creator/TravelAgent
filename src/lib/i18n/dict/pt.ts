@@ -241,6 +241,7 @@ export const pt = {
     budgetLines: { flights: "Voos ida e volta", legs: "Trechos", lodging: "Hospedagem", car: "Carro", food: "Comida", transport: "Transporte local", activities: "Atrações e passeios" },
     saveFailed: "Não consegui salvar a alteração.",
     undone: "Alteração desfeita.",
+    undoFailed: "Não consegui desfazer.",
     wholeDay: "Ver o dia inteiro",
     readOnlyCopied: "Link somente leitura copiado.",
     linkCopied: "Link copiado.",
@@ -426,6 +427,7 @@ export const pt = {
     moveUp: "Subir atividade",
     moveDown: "Descer atividade",
     remove: "Remover atividade",
+    lodging: "Hospedagem",
   },
   addStop: {
     searchFailed: "Não consegui buscar lugares agora.",

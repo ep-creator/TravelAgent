@@ -12,11 +12,14 @@ export function RefineDrawer({
   mode,
   onClose,
   onRefined,
+  onConflict,
 }: {
   trip: Trip;
   mode: RefineMode;
   onClose: () => void;
   onRefined: (trip: Trip, summary: string) => void;
+  /** A viagem mudou em outra aba (409): quem abriu a gaveta mostra a mensagem e recarrega. */
+  onConflict?: (message: string) => void;
 }) {
   const t = useT();
   const tx = t.refine;
@@ -79,6 +82,10 @@ export function RefineDrawer({
         body: JSON.stringify(payload),
       });
       const body = (await res.json()) as { trip?: Trip; summary?: string; error?: string };
+      if (res.status === 409 && onConflict) {
+        onConflict(body.error ?? tx.failed);
+        return;
+      }
       if (!res.ok || !body.trip) throw new Error(body.error ?? tx.failed);
       onRefined(body.trip, body.summary ?? tx.done);
     } catch (e) {

@@ -22,6 +22,7 @@ export function SwapPanel({
   onApplied,
   onMakeFree,
   onRemove,
+  onConflict,
 }: {
   trip: Trip;
   at: { day: number; index: number };
@@ -29,6 +30,8 @@ export function SwapPanel({
   onApplied: (trip: Trip) => void;
   onMakeFree?: () => void;
   onRemove?: () => void;
+  /** A viagem mudou em outra aba (409): quem abriu o painel mostra a mensagem e recarrega. */
+  onConflict?: (message: string) => void;
 }) {
   const locale = useLocale();
   const t = useT();
@@ -140,6 +143,10 @@ export function SwapPanel({
         }),
       });
       const body = (await res.json()) as Trip & { error?: string };
+      if (res.status === 409 && onConflict) {
+        onConflict(body.error ?? tx.swapFailed);
+        return;
+      }
       if (!res.ok) throw new Error(body.error ?? tx.swapFailed);
       onApplied(body);
     } catch (e) {

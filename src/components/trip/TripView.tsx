@@ -18,7 +18,8 @@ import type { TripEdit } from "@/lib/trip/edit";
 import { analyzeDay } from "@/lib/trip/insights";
 import { eventsSearchUrl, flightsSearchUrl, staysSearchUrl } from "@/lib/trip/links";
 import { isMealKind } from "@/lib/trip/meals";
-import type { Day, Item, Slot, Trip } from "@/lib/trip/schema";
+import { readNdjson } from "@/lib/trip/ndjson";
+import { tripVersion, type Day, type Item, type Slot, type Trip } from "@/lib/trip/schema";
 import { kindLabel, tripSubtitle } from "@/lib/trip/view";
 import { localeOrDefault } from "@/lib/i18n/locale";
 import { getDict } from "@/lib/i18n/dict";
@@ -37,6 +38,12 @@ const SwapPanel = dynamic(() => import("./SwapPanel").then((m) => m.SwapPanel), 
 
 
 type Tab = "roteiro" | "visao";
+
+/** Eventos do NDJSON de `/ops` (o `message` vem do erro genérico do stream). */
+type OpsEvent =
+  | { type: "progress"; message?: string }
+  | { type: "done"; trip: Trip }
+  | { type: "error"; error?: string; message?: string; conflict?: boolean };
 
 /** Na lista de dias, a Logística vem antes do dia 1 (só em viagem com esqueleto). */
 const LOGISTICS = 0;
@@ -74,7 +81,6 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
   const [patching, setPatching] = useState(false);
   const [toast, setToast] = useState<{ msg: string; canUndo?: boolean } | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const undoTripRef = useRef<Trip | null>(null);
 
   const showToast = useCallback((msg: string, opts?: { ms?: number; canUndo?: boolean }) => {
     setToast({ msg, canUndo: opts?.canUndo });
@@ -83,22 +89,55 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
   }, []);
   useEffect(() => () => clearTimeout(toastTimer.current), []);
 
+  /** Conflito (a viagem mudou em outra aba): mostra a mensagem do servidor e carrega a versão atual. */
+  const reloadOnConflict = useCallback(
+    async (message: string) => {
+      showToast(message, { ms: 6000 });
+      try {
+        const res = await fetch(`/api/trips/${trip.id}`, { cache: "no-store" });
+        if (!res.ok) return;
+        setTrip((await res.json()) as Trip);
+        setZoomTo(undefined);
+      } catch {
+        /* sem rede: a mensagem já pede para recarregar */
+      }
+    },
+    [trip.id, showToast],
+  );
+
+  /** Edição direta pelo motor (`/ops`, uma operação, com a versão que a tela conhece); o aviso oferece desfazer. */
   const patchTrip = useCallback(
     async (edit: TripEdit, toastMsg: string, allowUndo = true) => {
       setPatching(true);
       try {
-        const res = await fetch(`/api/trips/${trip.id}`, {
-          method: "PATCH",
+        const res = await fetch(`/api/trips/${trip.id}/ops`, {
+          method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify(edit),
+          body: JSON.stringify({ baseVersion: tripVersion(trip), ops: [edit] }),
         });
-        const body = (await res.json()) as Trip & { error?: string };
-        if (!res.ok) throw new Error(body.error ?? tx.saveFailed);
-        // TODO(task 7): desfazer volta com o undo do servidor; até lá não oferecemos a ação
-        undoTripRef.current = null;
-        setTrip(body);
+        if (!res.ok || !res.body) {
+          const body = (await res.json().catch(() => ({}))) as { error?: string };
+          if (res.status === 409) {
+            void reloadOnConflict(body.error ?? tx.saveFailed);
+            return false;
+          }
+          throw new Error(body.error ?? tx.saveFailed);
+        }
+        let done: Trip | undefined;
+        let failure: { message: string; conflict: boolean } | undefined;
+        await readNdjson(res.body, (raw) => {
+          const e = raw as OpsEvent;
+          if (e.type === "done") done = e.trip;
+          if (e.type === "error") failure = { message: e.error ?? e.message ?? tx.saveFailed, conflict: e.conflict === true };
+        });
+        if (failure?.conflict) {
+          void reloadOnConflict(failure.message);
+          return false;
+        }
+        if (!done) throw new Error(failure?.message ?? tx.saveFailed);
+        setTrip(done);
         setZoomTo(undefined);
-        showToast(toastMsg, { ms: allowUndo ? 5500 : 3500 });
+        showToast(toastMsg, { ms: allowUndo ? 5500 : 3500, canUndo: allowUndo });
         return true;
       } catch (e) {
         showToast(e instanceof Error ? e.message : tx.saveFailed, { ms: 4000 });
@@ -107,14 +146,34 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
         setPatching(false);
       }
     },
-    [trip, showToast, tx.saveFailed],
+    [trip, showToast, reloadOnConflict, tx.saveFailed],
   );
 
-  const handleUndo = useCallback(() => {
-    const prev = undoTripRef.current;
-    if (!prev || patching) return;
-    // TODO(task 7): desfazer passa a ser do servidor (motor); a ação não é oferecida até lá.
-  }, [patching]);
+  /** Desfazer do servidor: volta a versão anterior inteira; só avisa "desfeito" quando o servidor confirmou. */
+  const handleUndo = useCallback(async () => {
+    if (patching) return;
+    setPatching(true);
+    try {
+      const res = await fetch(`/api/trips/${trip.id}/undo`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ baseVersion: tripVersion(trip) }),
+      });
+      const body = (await res.json().catch(() => ({}))) as { trip?: Trip; error?: string };
+      if (res.status === 409) {
+        void reloadOnConflict(body.error ?? tx.undoFailed);
+        return;
+      }
+      if (!res.ok || !body.trip) throw new Error(body.error ?? tx.undoFailed);
+      setTrip(body.trip);
+      setZoomTo(undefined);
+      showToast(tx.undone);
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : tx.undoFailed, { ms: 4000 });
+    } finally {
+      setPatching(false);
+    }
+  }, [trip, patching, showToast, reloadOnConflict, tx.undoFailed, tx.undone]);
 
   const byId = useMemo(() => new Map(trip.places.map((p) => [p.id, p])), [trip.places]);
   // achados por dia, para o selo da linha do tempo (a lista completa fica na Logística)
@@ -674,8 +733,8 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
                 <Logistics
                   trip={trip}
                   readOnly={readOnly}
-                  // o desfazer restaura só dias e lugares, não as regras: sem botão de desfazer aqui
-                  onEdit={readOnly ? undefined : (edit) => patchTrip(edit, edit.kind === "addRule" ? t.rules.added : t.rules.removed, false)}
+                  // o desfazer do servidor volta a versão inteira, regras inclusive
+                  onEdit={readOnly ? undefined : (edit) => patchTrip(edit, edit.kind === "addRule" ? t.rules.added : t.rules.removed)}
                 />
               ) : (
                 <DayTimeline
@@ -746,10 +805,13 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
           at={swapAt}
           onClose={() => setSwapAt(null)}
           onApplied={(next) => {
-            // TODO(task 7): sem desfazer até o undo do servidor
             setTrip(next);
             setSwapAt(null);
-            showToast(tx.swapped, { ms: 5500 });
+            showToast(tx.swapped, { ms: 5500, canUndo: true });
+          }}
+          onConflict={(message) => {
+            setSwapAt(null);
+            void reloadOnConflict(message);
           }}
           onMakeFree={async () => {
             const target = swapAt;
@@ -779,11 +841,14 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
           mode={refineMode}
           onClose={() => setRefineMode(null)}
           onRefined={(next, summary) => {
-            // TODO(task 7): sem desfazer até o undo do servidor
             setTrip(next);
             setRefineMode(null);
             setZoomTo(undefined);
-            showToast(summary, { ms: 6500 });
+            showToast(summary, { ms: 6500, canUndo: true });
+          }}
+          onConflict={(message) => {
+            setRefineMode(null);
+            void reloadOnConflict(message);
           }}
         />
       )}
@@ -796,7 +861,7 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
         >
           <span className="truncate">{toast.msg}</span>
           {toast.canUndo && (
-            <button type="button" onClick={handleUndo} className="flex-none font-semibold underline underline-offset-4">
+            <button type="button" disabled={patching} onClick={() => void handleUndo()} className="flex-none font-semibold underline underline-offset-4 disabled:opacity-50">
               {tx.undo}
             </button>
           )}

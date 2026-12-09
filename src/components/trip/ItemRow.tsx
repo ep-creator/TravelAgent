@@ -14,6 +14,7 @@ import { PlacePhoto } from "../PlacePhoto";
 /**
  * Uma linha da linha do tempo do dia. Âncora: nome maior, duração, ingresso e dica.
  * Refeição: discreta, recuada sob a âncora; quando não vem logo depois dela, diz perto de qual fica.
+ * Hospedagem (check-in, gerado pelo código a partir do hotel): linha discreta, só com o botão de remover.
  */
 export function ItemRow({
   day,
@@ -86,6 +87,11 @@ export function ItemRow({
   const pickable = !!place && !!onPick && !printMode && !editing;
   const anchor = it.role === "anchor";
   const meal = it.role === "meal";
+  const lodging = it.role === "lodging";
+  // o check-in vem do hotel escolhido: não se edita, troca nem move na tela, só se remove
+  const swapAction = lodging ? undefined : onSwap;
+  const editAction = lodging ? undefined : onEdit;
+  const moveAction = lodging ? undefined : onMove;
   const nearNote = mealNote(day, i, locale);
   const total = totalItems ?? day.items.length;
 
@@ -240,21 +246,23 @@ export function ItemRow({
         if (!pickable || (e.target as HTMLElement).closest("button, a")) return;
         onPick!(place!.id);
       }}
-      className={`item-row cv-auto grid ${pickable ? "cursor-pointer" : ""} ${zoomed ? "bg-soft ring-1 ring-inset ring-accent/30" : ""} grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1 border-b border-line ${meal ? "py-3.5" : "py-5"} transition-colors @[600px]:grid-cols-[92px_minmax(0,1fr)_auto] ${active && !zoomed ? "bg-soft/60" : ""}`}
+      className={`item-row cv-auto grid ${pickable ? "cursor-pointer" : ""} ${zoomed ? "bg-soft ring-1 ring-inset ring-accent/30" : ""} grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1 border-b border-line ${meal || lodging ? "py-3.5" : "py-5"} transition-colors @[600px]:grid-cols-[92px_minmax(0,1fr)_auto] ${active && !zoomed ? "bg-soft/60" : ""}`}
       style={{ "--i": i } as React.CSSProperties}
     >
       <span
         className={`col-span-2 pt-0.5 @[600px]:col-span-1 ${
           it.time
             ? "text-[15px] font-semibold tabular-nums text-ink"
-            : meal
+            : meal || lodging
               ? "text-[13px] font-medium text-muted"
               : "text-[13px] tabular-nums text-muted"
         }`}
       >
         {it.time
           ? it.time
-          : meal
+          : lodging
+            ? tx.lodging
+            : meal
             ? it.slot === "morning"
               ? tx.breakfast
               : it.slot === "lunch"
@@ -269,7 +277,7 @@ export function ItemRow({
           <div className="min-w-0 flex-1">
             <p
               className={`flex items-baseline gap-2.5 ${
-                anchor ? "font-serif text-[25px] leading-tight" : meal ? "text-[15px] text-ink-2" : "text-[17px] font-semibold"
+                anchor ? "font-serif text-[25px] leading-tight" : meal || lodging ? "text-[15px] text-ink-2" : "text-[17px] font-semibold"
               }`}
             >
               {num && (
@@ -310,7 +318,7 @@ export function ItemRow({
                 {it.price && <span>{formatItemPrice(it.price, currency, locale)}</span>}
               </p>
             )}
-            {it.note && <p className={`mt-1 leading-relaxed text-ink-2 ${meal ? "text-sm" : "text-[15px]"}`}>{it.note}</p>}
+            {it.note && <p className={`mt-1 leading-relaxed text-ink-2 ${meal || lodging ? "text-sm" : "text-[15px]"}`}>{it.note}</p>}
             {it.tip && (
               <p className="mt-2 rounded-xl bg-soft/65 px-3 py-1.5 text-[14px] leading-relaxed text-ink">
                 <span className="font-semibold">{tx.tipPrefix}</span> {it.tip}
@@ -363,25 +371,25 @@ export function ItemRow({
           )}
         </div>
       </div>
-      {!printMode && (onSwap || onEdit || onMove || onRemove) && (
+      {!printMode && (swapAction || editAction || moveAction || onRemove) && (
         <div className="col-span-2 mt-2 flex flex-row flex-wrap items-center justify-between gap-2 @[600px]:col-span-1 @[600px]:mt-0 @[600px]:flex-col @[600px]:items-end @[600px]:justify-start @[600px]:gap-1.5">
-          {onSwap && (
-            <button type="button" disabled={busy} onClick={() => onSwap(i)} className="btn-press h-fit min-h-10 rounded-full border border-line-strong px-4 text-sm hover:border-ink hover:bg-soft disabled:opacity-50">
+          {swapAction && (
+            <button type="button" disabled={busy} onClick={() => swapAction(i)} className="btn-press h-fit min-h-10 rounded-full border border-line-strong px-4 text-sm hover:border-ink hover:bg-soft disabled:opacity-50">
               {tx.swap}
             </button>
           )}
           <div className="flex items-center gap-1">
-            {onEdit && (
+            {editAction && (
               <button type="button" disabled={busy} onClick={startEdit} className="btn-press min-h-9 rounded-full px-3 text-xs text-muted hover:bg-soft hover:text-ink disabled:opacity-50">
                 {tx.edit}
               </button>
             )}
-            {onMove && i > 0 && (
+            {moveAction && i > 0 && (
               <button
                 type="button"
                 disabled={busy}
                 aria-label={tx.moveUp}
-                onClick={() => onMove(i - 1)}
+                onClick={() => moveAction(i - 1)}
                 className="btn-press grid h-9 w-9 place-items-center rounded-full text-muted hover:bg-soft hover:text-ink disabled:opacity-50"
               >
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -389,12 +397,12 @@ export function ItemRow({
                 </svg>
               </button>
             )}
-            {onMove && i < total - 1 && (
+            {moveAction && i < total - 1 && (
               <button
                 type="button"
                 disabled={busy}
                 aria-label={tx.moveDown}
-                onClick={() => onMove(i + 1)}
+                onClick={() => moveAction(i + 1)}
                 className="btn-press grid h-9 w-9 place-items-center rounded-full text-muted hover:bg-soft hover:text-ink disabled:opacity-50"
               >
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
