@@ -5,7 +5,7 @@ import { join } from "node:path";
 import fixture from "./__fixtures__/google_hotels.json";
 import { SearchBudget } from "./serpapi";
 import parkingFixture from "./__fixtures__/google_hotels_parking.json";
-import { findStays, parkingOf, satisfiesParking } from "./stays";
+import { findStays, PARKING_LOOKUP_CAP_MS, parkingOf, satisfiesParking } from "./stays";
 import { resetServerHealth } from "../tools/places";
 
 let dir: string;
@@ -347,14 +347,64 @@ describe("findStays com estacionamento", () => {
     expect(r.stays.length).toBeGreaterThan(0);
     expect(r.stays.every((s) => s.parking !== "nearby")).toBe(true);
   });
-  it("nearby: Overpass rejeitando (sinal abortado) não lança", async () => {
-    const ac = new AbortController();
+  it("nearby: fetch do Overpass lançando AbortError (searchOverpass trata) não derruba a busca nem marca nearby", async () => {
     const f = vi.fn(async (url: string | URL | Request) => {
       if (String(url).includes("serpapi.com")) return new Response(JSON.stringify(fx), { status: 200 });
       throw new DOMException("abort", "AbortError");
     });
-    const r = await findStays({ ...q, parking: "nearby" }, { ...ctx(f as unknown as typeof fetch), signal: ac.signal });
+    const r = await findStays({ ...q, parking: "nearby" }, ctx(f as unknown as typeof fetch));
     expect(r.stays.length).toBeGreaterThan(0);
+    expect(r.stays.every((s) => s.parking !== "nearby")).toBe(true);
+  });
+  it("nearby: a consulta de estacionamentos exclui acesso privativo, de clientes, moradores, permissão, carga e funcionários", async () => {
+    const f = vi.fn(async (url: string | URL | Request) =>
+      String(url).includes("serpapi.com") ? new Response(JSON.stringify(fx), { status: 200 }) : new Response(JSON.stringify({ elements: [] }), { status: 200 }),
+    );
+    await findStays({ ...q, parking: "nearby" }, ctx(f as unknown as typeof fetch));
+    const call = (f.mock.calls as unknown as [string, RequestInit][]).find(([u]) => !String(u).includes("serpapi.com"));
+    const body = decodeURIComponent(String(call?.[1].body));
+    expect(body).toContain('["amenity"="parking"]["access"!~"^(private|no|customers|residents|permit|delivery|employees|staff)$"]');
+  });
+  it("nearby: a consulta de estacionamentos começa antes do Google responder (correm juntas)", async () => {
+    const order: string[] = [];
+    let serpCalled!: () => void;
+    const serpStarted = new Promise<void>((r) => (serpCalled = r));
+    const f = vi.fn(async (url: string | URL | Request) => {
+      if (String(url).includes("serpapi.com")) {
+        order.push("serpapi");
+        serpCalled();
+        return new Response(JSON.stringify(fx), { status: 200 });
+      }
+      order.push("overpass");
+      // só responde depois que o Google foi chamado: em série, o Overpass nem teria começado
+      await serpStarted;
+      return new Response(JSON.stringify({ elements: [{ type: "node", id: 9, lat: -8.1221, lon: -34.9005, tags: { amenity: "parking" } }] }), { status: 200 });
+    });
+    const r = await findStays({ ...q, parking: "nearby" }, ctx(f as unknown as typeof fetch));
+    expect(order).toEqual(["overpass", "serpapi"]);
+    expect(r.stays.find((s) => s.name === "Hotel Sem Vaga")?.parking).toBe("nearby");
+  });
+  it("nearby: todos com estacionamento no local, não espera o Overpass", async () => {
+    const todosComVaga = { properties: fx.properties.filter((p) => p.name === "Hotel Com Vaga") };
+    const f = vi.fn((url: string | URL | Request) =>
+      String(url).includes("serpapi.com")
+        ? Promise.resolve(new Response(JSON.stringify(todosComVaga), { status: 200 }))
+        : new Promise<Response>(() => {}), // nunca responde, nem com o sinal
+    );
+    const r = await findStays({ ...q, parking: "nearby" }, ctx(f as unknown as typeof fetch));
+    expect(r.stays.map((s) => s.name)).toEqual(["Hotel Com Vaga"]);
+  });
+  it("nearby: Overpass lento além do teto não segura o resultado", async () => {
+    expect(PARKING_LOOKUP_CAP_MS).toBe(5000);
+    const f = vi.fn((url: string | URL | Request) =>
+      String(url).includes("serpapi.com")
+        ? Promise.resolve(new Response(JSON.stringify(fx), { status: 200 }))
+        : new Promise<Response>(() => {}), // nunca responde, nem com o sinal
+    );
+    const r = await findStays({ ...q, parking: "nearby" }, { ...ctx(f as unknown as typeof fetch), parkingCapMs: 20 });
+    expect(r.source).toBe("google");
+    expect(r.stays.length).toBeGreaterThan(0);
+    expect(r.stays.every((s) => s.parking !== "nearby")).toBe(true);
   });
   it("nearby no fallback OSM: hotel perto de estacionamento vem primeiro e marcado", async () => {
     delete process.env.SERP_API_API_KEY;

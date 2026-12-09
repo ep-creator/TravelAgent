@@ -46,6 +46,8 @@ type Ctx = Omit<Parameters<typeof serpSearch>[1], "budget"> & {
   budget: SearchBudget;
   /** Prazo da reserva no OpenStreetMap (repassado a `searchOverpass`). */
   overpassOpts?: SearchOptions;
+  /** Teto da consulta de estacionamentos perto (padrão PARKING_LOOKUP_CAP_MS; testes usam um menor). */
+  parkingCapMs?: number;
 };
 
 export type StaysResult = {
@@ -70,7 +72,9 @@ const TYPE_TERM: Record<Locale, Partial<Record<StayQuery["type"], string>>> = {
 export const NEARBY_PARKING_M = 400;
 /** Raio da consulta de estacionamentos em volta do centro do bairro. */
 export const PARKING_SEARCH_RADIUS_M = 1500;
-const PARKING_FILTER = '["amenity"="parking"]["access"!~"^(private|no|customers)$"]';
+/** Teto da consulta de estacionamentos: ela corre junto com o Google e não pode segurar o prazo do esqueleto. */
+export const PARKING_LOOKUP_CAP_MS = 5000;
+const PARKING_FILTER = '["amenity"="parking"]["access"!~"^(private|no|customers|residents|permit|delivery|employees|staff)$"]';
 const OSM_FILTER = '["tourism"~"^(hotel|guest_house|hostel|apartment)$"]';
 
 const Property = z.object({
@@ -99,36 +103,49 @@ const firstImage = (images?: { thumbnail?: string; original_image?: string }[]):
 const hasBreakfast = (amenities: string[]) => amenities.some((a) => /breakfast|café da manhã/i.test(a));
 export { parkingOf, satisfiesParking };
 
-/** Marca `parking: "nearby"` nos hotéis a até NEARBY_PARKING_M de um estacionamento público (uma consulta; falha não muda nada). */
-async function markNearbyParking<T extends Pick<Stay, "latitude" | "longitude" | "parking">>(
-  stays: T[],
-  q: StayQuery,
-  fetchImpl?: typeof fetch,
-  opts?: SearchOptions,
-): Promise<T[]> {
-  if (!stays.length) return stays;
-  let r: Awaited<ReturnType<typeof searchOverpass>>;
-  try {
-    r = await searchOverpass(
-      { latitude: q.latitude, longitude: q.longitude, radiusM: PARKING_SEARCH_RADIUS_M, filters: [PARKING_FILTER], limit: 60 },
-      fetchImpl,
-      opts,
-    );
-  } catch {
-    return stays; // nunca derruba a busca de hospedagem
-  }
-  if (!r.ok) return stays;
-  const lots = r.elements.flatMap((el) => {
-    const latitude = el.lat ?? el.center?.lat;
-    const longitude = el.lon ?? el.center?.lon;
-    return latitude === undefined || longitude === undefined ? [] : [{ latitude, longitude }];
+type Lot = { latitude: number; longitude: number };
+
+/** Estacionamentos públicos em volta do centro do bairro (uma consulta); null quando falha ou estoura o teto. Nunca lança. */
+function parkingLots(q: StayQuery, capMs: number, fetchImpl?: typeof fetch, opts: SearchOptions = {}): Promise<Lot[] | null> {
+  const now = opts.now ?? Date.now;
+  const deadline = Math.min(opts.deadline ?? Infinity, now() + capMs);
+  const lookup = (async () => {
+    try {
+      const r = await searchOverpass(
+        { latitude: q.latitude, longitude: q.longitude, radiusM: PARKING_SEARCH_RADIUS_M, filters: [PARKING_FILTER], limit: 60 },
+        fetchImpl,
+        { ...opts, deadline },
+      );
+      if (!r.ok) return null;
+      return r.elements.flatMap((el) => {
+        const latitude = el.lat ?? el.center?.lat;
+        const longitude = el.lon ?? el.center?.lon;
+        return latitude === undefined || longitude === undefined ? [] : [{ latitude, longitude }];
+      });
+    } catch {
+      return null; // nunca derruba a busca de hospedagem
+    }
+  })();
+  // o prazo já aborta a tentativa; o relógio aqui garante o teto mesmo se o fetch ignorar o sinal
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const cap = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), capMs);
+    (timer as { unref?: () => void }).unref?.();
   });
+  return Promise.race([lookup, cap]).finally(() => clearTimeout(timer));
+}
+
+/** Hotel que a consulta pode mudar: sem estacionamento no local e com coordenadas. */
+const canBeNearby = (s: Pick<Stay, "latitude" | "longitude" | "parking">) =>
+  s.parking !== "onsite" && s.latitude !== undefined && s.longitude !== undefined;
+
+/** Marca `parking: "nearby"` nos hotéis a até NEARBY_PARKING_M de um estacionamento público; sem lista (falha), nada muda. */
+function markNearbyParking<T extends Pick<Stay, "latitude" | "longitude" | "parking">>(stays: T[], lots: Lot[] | null): T[] {
+  if (!lots?.length) return stays;
   return stays.map((s) =>
-    s.parking === "onsite" || s.latitude === undefined || s.longitude === undefined
-      ? s
-      : lots.some((l) => haversineM({ latitude: s.latitude!, longitude: s.longitude! }, l) <= NEARBY_PARKING_M)
-        ? { ...s, parking: "nearby" as const }
-        : s,
+    canBeNearby(s) && lots.some((l) => haversineM({ latitude: s.latitude!, longitude: s.longitude! }, l) <= NEARBY_PARKING_M)
+      ? { ...s, parking: "nearby" as const }
+      : s,
   );
 }
 
@@ -258,7 +275,13 @@ function pickBest(stays: Stay[], q: StayQuery, locale: Locale): Stay[] {
     .map((s) => ({ ...s, why: justifyStay(s, q, locale) }));
 }
 
-async function osmStays(q: StayQuery, fetchImpl?: typeof fetch, opts?: SearchOptions, locale: Locale = "pt"): Promise<Stay[]> {
+async function osmStays(
+  q: StayQuery,
+  fetchImpl?: typeof fetch,
+  opts?: SearchOptions,
+  locale: Locale = "pt",
+  lots?: Promise<Lot[] | null>,
+): Promise<Stay[]> {
   const r = await searchOverpass(
     { latitude: q.latitude, longitude: q.longitude, radiusM: OSM_RADIUS_M, filters: [OSM_FILTER], limit: 50 },
     fetchImpl,
@@ -292,12 +315,10 @@ async function osmStays(q: StayQuery, fetchImpl?: typeof fetch, opts?: SearchOpt
       quality,
     });
   }
-  if (q.parking === "nearby") {
-    const marked = await markNearbyParking(
+  if (lots && found.some((x) => canBeNearby(x.stay))) {
+    const marked = markNearbyParking(
       found.map((x) => x.stay),
-      q,
-      fetchImpl,
-      opts,
+      await lots,
     );
     marked.forEach((s, i) => (found[i].stay = s));
   }
@@ -316,34 +337,49 @@ export async function findStays(q: StayQuery, ctx: Ctx): Promise<StaysResult> {
   const multiRoom = q.type !== "apartment" && q.children === 0 && q.adults > 3;
   const rooms = multiRoom ? Math.ceil(q.adults / 2) : 1;
 
-  const res = await serpSearch(
-    {
-      engine: "google_hotels",
-      q: [TYPE_TERM[locale][q.type], q.area, q.city].filter(Boolean).join(", "),
-      check_in_date: q.checkIn,
-      check_out_date: q.checkOut,
-      adults: multiRoom ? 2 : q.adults,
-      children: multiRoom ? 0 : q.children,
-      currency: q.currency,
-      hl: "pt-BR",
-      gl: "br",
-      ...(q.type === "apartment" && { vacation_rentals: true }),
-      ...(!multiRoom && q.children > 0 && q.childrenAges.length > 0 && { children_ages: q.childrenAges.join(",") }),
-    },
-    serpCtx,
-  );
-  if (res.ok) {
-    let parsed = parseGoogle(res.data, rooms);
-    if (q.parking === "nearby") parsed = await markNearbyParking(parsed, q, ctx.fetchImpl, { ...overpassOpts, signal: ctx.signal });
-    const stays = pickBest(parsed, q, locale);
-    if (stays.length) return { stays, source: "google", fetchedAt: res.fetchedAt };
-  }
+  // estacionamentos perto: só precisam do centro do bairro, então correm junto com o Google
+  // (e servem também à reserva do OSM); ao sair, a consulta que ninguém esperou é cancelada
+  const stopParking = new AbortController();
+  const lots =
+    q.parking === "nearby"
+      ? parkingLots(q, ctx.parkingCapMs ?? PARKING_LOOKUP_CAP_MS, ctx.fetchImpl, {
+          ...overpassOpts,
+          signal: ctx.signal ? AbortSignal.any([ctx.signal, stopParking.signal]) : stopParking.signal,
+        })
+      : undefined;
+  try {
+    const res = await serpSearch(
+      {
+        engine: "google_hotels",
+        q: [TYPE_TERM[locale][q.type], q.area, q.city].filter(Boolean).join(", "),
+        check_in_date: q.checkIn,
+        check_out_date: q.checkOut,
+        adults: multiRoom ? 2 : q.adults,
+        children: multiRoom ? 0 : q.children,
+        currency: q.currency,
+        hl: "pt-BR",
+        gl: "br",
+        ...(q.type === "apartment" && { vacation_rentals: true }),
+        ...(!multiRoom && q.children > 0 && q.childrenAges.length > 0 && { children_ages: q.childrenAges.join(",") }),
+      },
+      serpCtx,
+    );
+    if (res.ok) {
+      let parsed = parseGoogle(res.data, rooms);
+      // só espera a consulta se ela puder mudar algum hotel
+      if (lots && parsed.some(canBeNearby)) parsed = markNearbyParking(parsed, await lots);
+      const stays = pickBest(parsed, q, locale);
+      if (stays.length) return { stays, source: "google", fetchedAt: res.fetchedAt };
+    }
 
-  const reason = res.ok ? {} : { reason: res.reason };
-  if (ctx.signal?.aborted) return { stays: [], source: "estimate", reason: "aborted" };
-  const stays = await osmStays(q, ctx.fetchImpl, { ...overpassOpts, signal: ctx.signal }, locale);
-  if (stays.length) {
-    return { stays, source: "osm", note: WHY[locale].osmNote, ...reason };
+    const reason = res.ok ? {} : { reason: res.reason };
+    if (ctx.signal?.aborted) return { stays: [], source: "estimate", reason: "aborted" };
+    const stays = await osmStays(q, ctx.fetchImpl, { ...overpassOpts, signal: ctx.signal }, locale, lots);
+    if (stays.length) {
+      return { stays, source: "osm", note: WHY[locale].osmNote, ...reason };
+    }
+    return { stays: [], source: "estimate", note: WHY[locale].noneNote, ...reason };
+  } finally {
+    stopParking.abort();
   }
-  return { stays: [], source: "estimate", note: WHY[locale].noneNote, ...reason };
 }
