@@ -236,6 +236,26 @@ describe("applyOps", () => {
     expect(d2.items.some((i) => i.title === "Passeio na Alfama")).toBe(true);
   });
 
+  it("item de hospedagem: editar, mover, trocar ou mudar de dia → TripOpError; remover pode (M-e)", async () => {
+    const t = lodgingTrip();
+    const i = t.days[0].items.findIndex((it) => it.role === "lodging");
+    const ops: TripOp[] = [
+      { kind: "updateItem", day: 1, index: i, patch: { title: "Outro hotel" } },
+      { kind: "moveItem", day: 1, index: i, toIndex: 0 },
+      { kind: "moveToDay", fromDay: 1, index: i, toDay: 2 },
+      { kind: "swapStop", day: 1, index: i, placeId: "osm:node/1", why: "" },
+    ];
+    for (const op of ops) {
+      await expect(applyOps(t, [op], {})).rejects.toThrow(new TripOpError("Item de hospedagem não pode ser editado; só removido."));
+    }
+    await expect(applyOps({ ...t, lang: "en" }, [ops[0]], {})).rejects.toThrow("Lodging items can't be edited, only removed.");
+    const removed = await applyOps(t, [{ kind: "removeItem", day: 1, index: i }], {});
+    expect(removed.trip.days[0].items.some((it) => it.role === "lodging")).toBe(false);
+    // mover outro item do dia continua valendo
+    const other = t.days[0].items.findIndex((it) => it.role !== "lodging");
+    await expect(applyOps(t, [{ kind: "moveItem", day: 1, index: other, toIndex: t.days[0].items.length - 1 }], {})).resolves.toBeTruthy();
+  });
+
   it("signal já abortado rejeita sem aplicar", async () => {
     const ctrl = new AbortController();
     ctrl.abort();

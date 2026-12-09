@@ -93,6 +93,7 @@ const KNOWN: Record<string, string> = {
   "O café da manhã é no hotel.": "Breakfast is at the hotel.",
   // textos do motor de operações (no idioma da viagem; aqui vão para o idioma do pedido)
   "Esse lugar não é uma opção para a troca.": "That place isn't an option for the swap.",
+  "Item de hospedagem não pode ser editado; só removido.": "Lodging items can't be edited, only removed.",
   "Esta viagem não tem esqueleto para ajustar.": "This trip has no outline to adjust.",
   "Operação cancelada.": "Operation cancelled.",
   "O roteiro não tem dias.": "The itinerary has no days.",

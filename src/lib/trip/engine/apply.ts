@@ -9,7 +9,7 @@ import { chosenOf } from "../dayview";
 import { applyTripEdit, type TripEdit } from "../edit";
 import { reconcileLodging } from "../lodging";
 import { refineTrip, type RefineRequest } from "../refine";
-import type { Trip } from "../schema";
+import type { Item, Trip } from "../schema";
 import { applySwap } from "../swap";
 import { findHotelByName, frameText, requireFrame, resolveBase } from "./hotels";
 import { TripOpError, type OpChange, type TripOp } from "./ops";
@@ -75,12 +75,14 @@ const OP_TEXT = {
     aborted: "Operação cancelada.",
     notAnOption: "Esse lugar não é uma opção para a troca.",
     needsModel: "Esta operação precisa de IA e ela não está disponível agora.",
+    lodgingLocked: "Item de hospedagem não pode ser editado; só removido.",
     progress: (n: number, total: number) => `Operação ${n} de ${total}…`,
   },
   en: {
     aborted: "Operation cancelled.",
     notAnOption: "That place isn't an option for the swap.",
     needsModel: "This operation needs AI and it isn't available right now.",
+    lodgingLocked: "Lodging items can't be edited, only removed.",
     progress: (n: number, total: number) => `Operation ${n} of ${total}…`,
   },
 } satisfies Record<Locale, unknown>;
@@ -157,6 +159,20 @@ async function applyFrameOp(trip: Trip, op: FrameOp, ctx: OpContext): Promise<Tr
   return reconcileLodging(next, op.kind === "setStayType" ? undefined : affected);
 }
 
+/** O item que a operação edita, move ou troca (remover não conta: item de hospedagem pode sair). */
+function touchedItem(trip: Trip, op: TripOp): Item | undefined {
+  switch (op.kind) {
+    case "updateItem":
+    case "moveItem":
+    case "swapStop":
+      return trip.days.find((d) => d.n === op.day)?.items[op.index];
+    case "moveToDay":
+      return trip.days.find((d) => d.n === op.fromDay)?.items[op.index];
+    default:
+      return undefined;
+  }
+}
+
 function labelOf<K extends TripOp["kind"]>(op: Extract<TripOp, { kind: K }>, locale: Locale): string {
   return (LABELS[locale][op.kind] as LabelFns[K])(op);
 }
@@ -184,6 +200,8 @@ export async function applyOps(
     const op = ops[i];
     let labelled: TripOp = op;
     ctx.onProgress?.({ op: i, message: T.progress(i + 1, ops.length) });
+    // check-in é gerado pelo código a partir do hotel: só sai, não se edita
+    if (touchedItem(current, op)?.role === "lodging") throw new TripOpError(T.lodgingLocked);
 
     if (op.kind === "swapStop") {
       const place = current.places.find((p) => p.id === op.placeId);
