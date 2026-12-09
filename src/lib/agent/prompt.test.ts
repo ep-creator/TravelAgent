@@ -147,3 +147,31 @@ describe("systemPrompt — regras do viajante", () => {
     expect(systemPromptEn(emptyProfile())).toContain("Noted the rule");
   });
 });
+
+describe("systemPrompt — regras em vigor (com id)", () => {
+  const base = exampleFrame();
+  const frame = { ...base, car: { ...base.car, perBase: { ...base.car.perBase, porto: { use: true, why: "" } } } };
+  const profile = {
+    ...mergeProfile(emptyProfile(), required),
+    rules: [{ id: "r1", source: "chat" as const, kind: "free" as const, text: "nada de\ntrilha longa" }],
+  };
+
+  it("lista as regras explícitas e automáticas com o id, para removeRules funcionar nas automáticas", () => {
+    const p = systemPrompt(profile, new Date(), frame);
+    expect(p).toContain("Regras em vigor");
+    expect(p).toContain("- r1: nada de trilha longa");
+    expect(p).toContain("- auto-parking-porto: Estacionamento perto da hospedagem em Porto (automática)");
+  });
+
+  it("em inglês, o mesmo com o texto das automáticas em inglês", async () => {
+    const { systemPromptEn } = await import("./prompt.en");
+    const p = systemPromptEn(profile, new Date(), frame);
+    expect(p).toContain("Rules in force");
+    expect(p).toContain("- r1: nada de trilha longa");
+    expect(p).toContain("- auto-parking-porto: Parking near the lodging in Porto (automatic)");
+  });
+
+  it("sem regras, sem a seção", () => {
+    expect(systemPrompt(emptyProfile())).not.toContain("Regras em vigor");
+  });
+});

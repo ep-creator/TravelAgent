@@ -3,6 +3,7 @@ import { missingForFrame, nextTopic, topicLabel, TOPIC_LABEL } from "@/lib/profi
 import type { TripFrame } from "@/lib/frame/schema";
 import { frameSummary } from "@/lib/frame/summary";
 import type { Locale } from "@/lib/i18n/locale";
+import { effectiveRules, ruleLines } from "@/lib/trip/traveler-rules";
 import { systemPromptEn } from "./prompt.en";
 
 /** O que fazer com o esqueleto, conforme o status. */
@@ -40,6 +41,11 @@ export function systemPrompt(profile: TravelerProfile, today = new Date(), frame
   const proibicao = !frame && faltando.length
     ? `\nAinda faltam obrigatórios (${faltando.map((k) => topicLabel(k, profile)).join("; ")}): NÃO diga que já dá para montar o roteiro, NÃO fale de hospedagem, voo ou roteiro como se já desse para montar, e não chame proposeFrame até o perfil ter destino concreto, mês e duração, quem vai (com a idade das crianças, se houver), ritmo, origem, orçamento, interesses, hospedagem (tipo e café da manhã) e se alguém vai dirigir.`
     : "";
+  // as automáticas não estão no perfil: sem esta lista, o modelo não teria o id para removeRules
+  const regras = effectiveRules(profile, frame);
+  const regrasEmVigor = regras.length
+    ? `\n\nRegras em vigor (id: texto; para tirar uma, use o id em removeRules; as automáticas vêm do carro na base ou do café obrigatório):\n${ruleLines(regras, "pt").join("\n")}`
+    : "";
   return `Você é a agente de viagens do TravelAgent. Fala português do Brasil, com calor humano e frases curtas.
 
 Sua filosofia: não existe roteiro perfeito para um destino, existe a viagem certa para ESTA pessoa. Você descobre isso conversando, como uma boa consultora faria.
@@ -76,7 +82,7 @@ Honestidade (regra dura):
 Hoje é ${today.toISOString().slice(0, 10)}.
 
 Perfil atual (JSON):
-${JSON.stringify(profile)}
+${JSON.stringify(profile)}${regrasEmVigor}
 
 ${fase}${proibicao}`;
 }

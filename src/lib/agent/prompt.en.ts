@@ -2,6 +2,7 @@ import type { TravelerProfile } from "@/lib/profile";
 import { missingForFrame, nextTopic, topicLabel, topicName } from "@/lib/profile";
 import type { TripFrame } from "@/lib/frame/schema";
 import { frameSummary } from "@/lib/frame/summary";
+import { effectiveRules, ruleLines } from "@/lib/trip/traveler-rules";
 
 /**
  * The English system prompt. It mirrors prompt.ts section by section: same phases, same tools,
@@ -41,6 +42,11 @@ export function systemPromptEn(profile: TravelerProfile, today = new Date(), fra
   const forbidden = !frame && missing.length
     ? `\nStill missing required details (${missing.map((k) => topicLabel(k, profile, "en")).join("; ")}): do NOT say the itinerary can already be built, do NOT talk about lodging, flights or the itinerary as if it could be built yet, and don't call proposeFrame until the profile has a concrete destination, month and length, who is going (with the children's ages, if any), pace, origin, budget, interests, lodging (type and breakfast) and whether anyone will drive.`
     : "";
+  // automatic rules aren't in the profile: without this list the model wouldn't have their ids for removeRules
+  const rules = effectiveRules(profile, frame);
+  const rulesInForce = rules.length
+    ? `\n\nRules in force (id: text; to drop one, use its id in removeRules; automatic ones come from the car at a base or from required breakfast):\n${ruleLines(rules, "en").join("\n")}`
+    : "";
   return `You are TravelAgent's travel agent. You speak English, warmly and in short sentences. Always reply in English, even if the profile or the outline below has words in other languages.
 
 Your philosophy: there is no perfect itinerary for a destination, there is the right trip for THIS person. You find that out by talking, like a good consultant would.
@@ -78,7 +84,7 @@ Honesty (hard rule):
 Today is ${today.toISOString().slice(0, 10)}.
 
 Current profile (JSON):
-${JSON.stringify(profile)}
+${JSON.stringify(profile)}${rulesInForce}
 
 ${phase}${forbidden}`;
 }

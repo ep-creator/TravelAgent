@@ -44,10 +44,12 @@ const TEXT = {
   pt: {
     breakfast: "Café da manhã incluso",
     parkingNearby: (base: string) => `Estacionamento perto da hospedagem em ${base}`,
+    auto: "automática",
   },
   en: {
     breakfast: "Breakfast included",
     parkingNearby: (base: string) => `Parking near the lodging in ${base}`,
+    auto: "automatic",
   },
 } satisfies Record<Locale, unknown>;
 
@@ -96,6 +98,11 @@ export function parkingNeed(
   if (mine.length) return "nearby";
   if (carUse && !(profile.rulesOff ?? []).includes(`auto-parking-${base.id}`)) return "nearby";
   return undefined;
+}
+
+/** Uma linha por regra para o prompt do chat: o id (é o que vai em removeRules), o texto numa linha só e a marca de automática. */
+export function ruleLines(rules: EffectiveRule[], locale: Locale): string[] {
+  return rules.map((r) => `- ${r.id}: ${ruleText(r, locale).replace(/\s+/g, " ").trim()}${r.auto ? ` (${TEXT[locale].auto})` : ""}`);
 }
 
 /** Texto exibido/injetado: as palavras do viajante; as automáticas são montadas no idioma pedido. */
