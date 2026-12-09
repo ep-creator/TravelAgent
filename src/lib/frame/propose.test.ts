@@ -9,7 +9,7 @@ import directionsFixture from "@/lib/sources/__fixtures__/google_maps_directions
 import { SearchBudget } from "@/lib/sources/serpapi";
 import { resetServerHealth } from "@/lib/tools/places";
 import type { TravelerProfile } from "@/lib/profile";
-import { proposeFrame } from "./propose";
+import { framePrompt, proposeFrame } from "./propose";
 import { FrameError, type FramePlan } from "./rules";
 import { TripFrameSchema, type TripFrame } from "./schema";
 
@@ -378,5 +378,18 @@ describe("proposeFrame", () => {
     const model = new MockLanguageModelV4({ doGenerate: [result(plan)] });
     await expect(run({ model, profile: { ...profile, destination: undefined } })).rejects.toBeInstanceOf(FrameError);
     expect(model.doGenerateCalls).toHaveLength(0);
+  });
+});
+
+describe("framePrompt: estacionamento", () => {
+  const prompt = (driving: TravelerProfile["driving"], locale: "pt" | "en") =>
+    framePrompt({ brief: "", profile: { ...profile, driving }, days: 7, people: 2, currency: "BRL", locale });
+  it("com carro, pede bairros onde dá para estacionar (pt e en)", () => {
+    expect(prompt("yes", "pt")).toContain("ZTL");
+    expect(prompt("yes", "en")).toContain("ZTLs");
+  });
+  it("sem carro, não fala de ZTL", () => {
+    expect(prompt("no", "pt")).not.toContain("ZTL");
+    expect(prompt("no", "en")).not.toContain("ZTL");
   });
 });

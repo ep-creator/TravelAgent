@@ -457,7 +457,7 @@ async function replan(
   const fixCtx = fixContext(frame, profile, days);
   const L = adj(frame);
   const prompt = `${framePrompt({
-    brief: buildBrief(profile, opts.userTexts, fixCtx.locale),
+    brief: buildBrief(profile, opts.userTexts, fixCtx.locale, frame),
     profile,
     days,
     people,

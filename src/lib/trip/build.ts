@@ -289,7 +289,7 @@ export async function buildTrip(opts: {
   const baseIds = [...new Set(planned.map((d) => d.base))];
   const bases = baseIds.map((id) => frame.bases.find((b) => b.id === id)).filter((b): b is Base => !!b);
   const baseById = new Map(bases.map((b) => [b.id, b]));
-  const brief = buildBrief(profile, opts.userTexts ?? [], locale);
+  const brief = buildBrief(profile, opts.userTexts ?? [], locale, frame);
   const budgetMs = opts.placesBudgetMs ?? PLACES_BUDGET_MS;
   // teto de buscas: as atrações ficam com TRIP_SEARCHES − 2 por base (ao menos 1), repartidas entre as bases; o resto é da comida
   const attractionSearches = Math.max(1, TRIP_SEARCHES - FOOD_SEARCHES_PER_BASE * bases.length);

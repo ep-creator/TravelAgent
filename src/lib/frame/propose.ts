@@ -51,7 +51,7 @@ export function framePrompt(o: {
   const nights = Math.max(1, o.days - 1);
   const origin = o.profile.origin ?? "a cidade de origem";
   const car = carAllowed(o.profile.driving)
-    ? `- Carro: o viajante topa dirigir (${o.profile.driving}). Decida POR BASE se vale alugar, com o motivo em "car" (uma entrada por base).`
+    ? `- Carro: o viajante topa dirigir (${o.profile.driving}). Decida POR BASE se vale alugar, com o motivo em "car" (uma entrada por base). Em base com carro, escolha bairros onde dá para estacionar (fora de ZTL e de zonas sem carro) e diga isso no "why" do bairro. Em cidade sem carro (ex.: Zermatt, Veneza), o carro fica fora e isso vai no "why" da base.`
     : `- Carro: ninguém vai dirigir. Em "car", use: false em todas as bases; nenhum trecho de carro.`;
   const child =
     o.youngestChild !== undefined && o.youngestChild < 6
@@ -85,7 +85,7 @@ function framePromptEn(o: Parameters<typeof framePrompt>[0]) {
   const nights = Math.max(1, o.days - 1);
   const origin = o.profile.origin ?? "the origin city";
   const car = carAllowed(o.profile.driving)
-    ? `- Car: the traveler is fine with driving (${o.profile.driving}). Decide PER BASE whether renting is worth it, with the reason in "car" (one entry per base).`
+    ? `- Car: the traveler is fine with driving (${o.profile.driving}). Decide PER BASE whether renting is worth it, with the reason in "car" (one entry per base). For a base with a car, pick neighborhoods where parking is feasible (outside ZTLs and car-free zones) and say so in the neighborhood's "why". In a car-free town (e.g. Zermatt, Venice), the car stays outside and that goes in the base's "why".`
     : `- Car: nobody will drive. In "car", use: false for every base; no car legs.`;
   const child =
     o.youngestChild !== undefined && o.youngestChild < 6

@@ -286,7 +286,7 @@ export async function refineTrip(opts: {
   const climateLine = trip.climate
     ? T.climate(trip.climate.avgHighC, trip.climate.avgLowC, Math.round(trip.climate.rainyDayShare * 100))
     : T.unknown;
-  const brief = buildBrief(trip.profile, [], locale);
+  const brief = buildBrief(trip.profile, [], locale, trip.frame);
   const avoidLine = trip.profile.avoid?.length ? T.avoid(trip.profile.avoid.join(", ")) : "";
 
   const prompt = T.prompt({
