@@ -205,10 +205,10 @@ export async function applyOps(
         usageFile: ctx.usageFile,
         signal: ctx.signal,
       });
-      // o ajuste refaz os itens do dia: o check-in e o café (gerados pelo código) voltam em seguida
-      const touched = refined.trip.days.filter((d) => op.day === undefined || d.n === op.day);
-      const baseIds = [...new Set(touched.flatMap((d) => (d.base ? [d.base] : [])))];
-      current = reconcileLodging(refined.trip, baseIds);
+      // o ajuste refaz os itens dos dias pedidos: o check-in e o café (gerados pelo código) voltam só neles,
+      // sem devolver o que a pessoa tirou à mão nos outros dias da base
+      const touched = refined.trip.days.filter((d) => op.day === undefined || d.n === op.day).map((d) => d.n);
+      current = reconcileLodging(refined.trip, { days: touched });
       summary = refined.summary;
     } else if (
       op.kind === "setHotel" ||
@@ -219,6 +219,9 @@ export async function applyOps(
       op.kind === "pinHotel"
     ) {
       current = await applyFrameOp(current, op, ctx);
+    } else if (op.kind === "swapDays") {
+      // os itens trocam de dia com o check-in e o café junto: devolve cada um ao seu dia
+      current = reconcileLodging(applyTripEdit(current, op), { days: [op.dayA, op.dayB] });
     } else {
       current = applyTripEdit(current, op as TripEdit);
     }

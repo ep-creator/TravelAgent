@@ -9,6 +9,7 @@ import { MockLanguageModelV4 } from "ai/test";
 import { exampleFrame } from "@/lib/frame/__fixtures__/frame";
 import type { Place } from "@/lib/tools/places";
 import { reconcileLodging } from "../lodging";
+import { isBreakfastTitle } from "../meals";
 import type { Trip } from "../schema";
 import { applyOps } from "./apply";
 import { LONG_OPS, TripOpError, TripOpSchema, type TripOp } from "./ops";
@@ -163,6 +164,48 @@ describe("applyOps", () => {
     const lodging = res.trip.days[0].items.filter((i) => i.role === "lodging");
     expect(lodging).toHaveLength(1);
     expect(lodging[0].title).toContain("Hotel Baixa Sol");
+  });
+
+  it("refineDays de um dia não devolve o check-in nem o café tirados à mão em outros dias (I1)", async () => {
+    const t = lodgingTrip();
+    const day1Lodging = t.days[0].items.findIndex((i) => i.role === "lodging");
+    const day4Breakfast = t.days[3].items.findIndex((i) => isBreakfastTitle(i.title));
+    expect(day1Lodging).toBeGreaterThanOrEqual(0);
+    expect(day4Breakfast).toBeGreaterThanOrEqual(0);
+    const edited = await applyOps(
+      t,
+      [
+        { kind: "removeItem", day: 1, index: day1Lodging },
+        { kind: "removeItem", day: 4, index: day4Breakfast },
+      ],
+      {},
+    );
+    const model = modelReturning({
+      summary: "Refeito.",
+      days: [{ n: 3, type: "normal", title: "Sintra calma", summary: "", items: [{ slot: "morning", placeId: null, title: "Sintra", note: "Palácios.", role: "anchor", durationMin: null, tip: null, price: null }] }],
+    });
+    const res = await applyOps(edited.trip, [{ kind: "refineDays", day: 3, instruction: "mais calmo" }], { model, fetchImpl: noNet });
+    expect(res.trip.days[2].title).toBe("Sintra calma");
+    expect(res.trip.days[0].items.some((i) => i.role === "lodging")).toBe(false);
+    expect(res.trip.days[3].items.some((i) => isBreakfastTitle(i.title))).toBe(false);
+    expect(res.trip.days[0]).toEqual(edited.trip.days[0]);
+    expect(res.trip.days[3]).toEqual(edited.trip.days[3]);
+    // o dia refeito recebe o café da noite na base
+    expect(res.trip.days[2].items[0].title).toBe("Café da manhã no hotel");
+  });
+
+  it("swapDays com o 1º dia da base: o check-in fica no dia 1 e o café nas manhãs certas (I4)", async () => {
+    const t = lodgingTrip();
+    expect(t.days[0].items.some((i) => i.role === "lodging")).toBe(true);
+    const res = await applyOps(t, [{ kind: "swapDays", dayA: 1, dayB: 2 }], {});
+    const [d1, d2] = res.trip.days;
+    expect(d1.items.filter((i) => i.role === "lodging").map((i) => i.title)).toEqual(["Check-in: Hotel Baixa Sol"]);
+    expect(d2.items.some((i) => i.role === "lodging")).toBe(false);
+    expect(d1.items.some((i) => isBreakfastTitle(i.title))).toBe(false);
+    expect(d2.items[0].title).toBe("Café da manhã no hotel");
+    // os passeios trocaram de dia
+    expect(d1.items.some((i) => i.title === "Torre de Belém")).toBe(true);
+    expect(d2.items.some((i) => i.title === "Passeio na Alfama")).toBe(true);
   });
 
   it("signal já abortado rejeita sem aplicar", async () => {

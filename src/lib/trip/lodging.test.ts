@@ -177,6 +177,40 @@ describe("reconcileLodging", () => {
     expect(reconcileLodging(once)).toEqual(once);
   });
 
+  it("escopo de dias: só os dias pedidos mudam; check-in e café tirados à mão nos outros dias ficam fora", () => {
+    const full = reconcileLodging(tripOf(frame({ chosenA: 1 })));
+    // tira o check-in do dia 1 e o café do dia 3 (1º da base B, noite na base A)
+    const edited: Trip = {
+      ...full,
+      days: full.days.map((d) =>
+        d.n === 1 ? { ...d, items: d.items.filter((x) => x.role !== "lodging") } : d.n === 3 ? { ...d, items: d.items.filter((x) => !isBreakfastTitle(x.title)) } : d,
+      ),
+    };
+    // o dia 2 perdeu tudo (como num ajuste que refaz o dia)
+    const wiped: Trip = { ...edited, days: edited.days.map((d) => (d.n === 2 ? { ...d, items: [] } : d)) };
+    const out = reconcileLodging(wiped, { days: [2] });
+    expect(out.days[1].items.map((x) => x.title)).toEqual([BREAKFAST_TITLES.pt]);
+    expect(out.days[0]).toBe(wiped.days[0]);
+    expect(out.days[2]).toBe(wiped.days[2]);
+    expect(lodgingOf(out.days[0])).toHaveLength(0);
+    expect(out.days[2].items.some((x) => isBreakfastTitle(x.title))).toBe(false);
+  });
+
+  it("escopo de dias + bases: interseção; a forma antiga (lista de bases) continua valendo", () => {
+    const t = tripOf(frame({ chosenA: 1 }));
+    expect(reconcileLodging(t, { baseIds: ["b"], days: [1, 2] })).toBe(t);
+    expect(reconcileLodging(t, ["a"])).toEqual(reconcileLodging(t, { baseIds: ["a"] }));
+  });
+
+  it("escopo de dias: o 1º dia da viagem (sem noite antes) perde o café que chegou de outro dia", () => {
+    const full = reconcileLodging(tripOf(frame({ chosenA: 1 })));
+    const moved: Trip = { ...full, days: full.days.map((d) => (d.n === 1 ? { ...d, items: [...full.days[1].items] } : d)) };
+    expect(moved.days[0].items.some((x) => isBreakfastTitle(x.title))).toBe(true);
+    const out = reconcileLodging(moved, { days: [1] });
+    expect(out.days[0].items.some((x) => isBreakfastTitle(x.title))).toBe(false);
+    expect(lodgingOf(out.days[0]).map((x) => x.title)).toEqual(["Check-in: Hotel A2"]);
+  });
+
   it("viagem sem frame: devolve a mesma referência", () => {
     const t = { ...tripOf(frame()), frame: undefined };
     expect(reconcileLodging(t)).toBe(t);

@@ -22,18 +22,25 @@ function insertFirstInAfternoon(items: Item[], item: Item): Item[] {
 
 const sameItem = (a: Item, b: Item) => JSON.stringify(a) === JSON.stringify(b);
 
+/** Onde reconciliar: só estas bases (todas, sem `baseIds`) e, com `days`, só estes dias (pelo `n`). */
+export type LodgingScope = { baseIds?: string[]; days?: number[] };
+
 /**
  * Garante, para as bases dadas (todas, sem `baseIds`), os itens que o código gera a partir do hotel escolhido:
  * o check-in (1º item da tarde do 1º dia da base) e o café da manhã (1º item dos dias cuja noite anterior foi na base,
- * só se o hotel tem café). Os demais itens ficam como estão; `near` das refeições é remapeado e os tempos a pé, recalculados
- * só nos dias que mudaram. Pura: sem frame, devolve a mesma viagem.
+ * só se o hotel tem café). Com `days`, só esses dias são tocados (um ajuste ou troca de dias não devolve o que a pessoa
+ * tirou à mão nos outros), e o 1º dia da viagem, sem noite antes, perde o café que tenha chegado de outro dia.
+ * Os demais itens ficam como estão; `near` das refeições é remapeado e os tempos a pé, recalculados só nos dias que
+ * mudaram. Pura: sem frame, devolve a mesma viagem. Aceita ainda a forma antiga `reconcileLodging(trip, baseIds)`.
  */
-export function reconcileLodging(trip: Trip, baseIds?: string[]): Trip {
+export function reconcileLodging(trip: Trip, scope?: string[] | LodgingScope): Trip {
   const frame = trip.frame;
   if (!frame) return trip;
+  const { baseIds, days: dayNums } = Array.isArray(scope) ? { baseIds: scope, days: undefined } : (scope ?? {});
   const locale = localeOrDefault(trip.lang);
   const T = LODGING_TEXT[locale];
   const wanted = new Set(baseIds ?? frame.bases.map((b) => b.id));
+  const onlyDays = dayNums ? new Set(dayNums) : undefined;
   const baseById = new Map(frame.bases.map((b) => [b.id, b]));
   const byId = new Map(trip.places.map((p) => [p.id, p]));
   const firstDayOf = new Map<string, number>();
@@ -43,10 +50,13 @@ export function reconcileLodging(trip: Trip, baseIds?: string[]): Trip {
 
   let changed = false;
   const days = trip.days.map((day, i) => {
+    if (onlyDays && !onlyDays.has(day.n)) return day;
     const ownBase = day.base && wanted.has(day.base) ? baseById.get(day.base) : undefined;
     const prevId = i > 0 ? trip.days[i - 1].base : undefined;
     const nightBase = prevId && wanted.has(prevId) ? baseById.get(prevId) : undefined;
-    if (!ownBase && !nightBase) return day;
+    // sem noite antes (1º dia da viagem): no escopo de dias, um café que veio de outro dia sai
+    const noNight = !!onlyDays && i === 0;
+    if (!ownBase && !nightBase && !noNight) return day;
 
     let items = day.items;
     if (ownBase) {
@@ -65,6 +75,7 @@ export function reconcileLodging(trip: Trip, baseIds?: string[]): Trip {
         items = insertFirstInAfternoon(items, old.length === 1 && sameItem(old[0], next) ? old[0] : next);
       }
     }
+    if (noNight) items = items.filter((it) => !(it.role === "meal" && isBreakfastTitle(it.title)));
     if (nightBase) {
       const wantBreakfast = chosenOf(nightBase).stay?.breakfast === true;
       const hasBreakfast = items.some((it) => it.role === "meal" && isBreakfastTitle(it.title));
