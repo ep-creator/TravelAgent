@@ -1,4 +1,5 @@
 import type { Base, TripFrame } from "@/lib/frame/schema";
+import { numberFmt } from "@/lib/i18n/format";
 import type { Locale } from "@/lib/i18n/locale";
 import { haversineM } from "@/lib/tools/places";
 import { isCarFree } from "./car-free";
@@ -188,7 +189,7 @@ export function checkTrip(trip: Trip, locale?: Locale): Finding[] {
       severity: "medium",
       baseId: base?.id,
       day,
-      message: T.transferHours(leg.from, leg.to, (Math.round((leg.durationMin / 60) * 10) / 10).toString(), max),
+      message: T.transferHours(leg.from, leg.to, numberFmt(lang, { maximumFractionDigits: 1 }).format(leg.durationMin / 60), max),
     });
   }
 

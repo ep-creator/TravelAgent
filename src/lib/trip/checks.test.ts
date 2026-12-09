@@ -149,6 +149,12 @@ describe("transferHours", () => {
     const ok = withRules([rule({ kind: "maxTransferHours", value: 5 })]);
     expect(kinds(mkTrip({ frame, profile: ok }))).not.toContain("transferHours");
   });
+  it("horas com vírgula em português e ponto em inglês", () => {
+    const frame = mkFrame([{ id: "a", name: "Como" }], { legs: [{ from: "Milão", to: "Como", mode: "train", durationMin: 330, source: "estimate" }] });
+    const t = mkTrip({ frame, profile: withRules([rule({ kind: "maxTransferHours", value: 4 })]) });
+    expect(checkTrip(t, "pt").find((x) => x.check === "transferHours")?.message).toContain("cerca de 5,5 h");
+    expect(checkTrip(t, "en").find((x) => x.check === "transferHours")?.message).toContain("about 5.5 h");
+  });
 });
 
 describe("carFree", () => {
