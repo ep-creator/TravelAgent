@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { MockLanguageModelV4 } from "ai/test";
+import { CHECKLIST } from "./checklist.text";
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { lodgingTrip } from "@/lib/trip/engine/__fixtures__/trip";
-import { findingId } from "./policy";
-import { runReview } from "./run";
+import { PublicTripOpSchema } from "@/lib/trip/engine/ops";
+import { FORBIDDEN_OPS, findingId } from "./policy";
+import { MAX_SOURCES, REVIEW_OP_EXAMPLES, reviewSources, runReview } from "./run";
 
 const usage = {
   inputTokens: { total: 10, noCache: 10, cacheRead: 0, cacheWrite: 0 },
@@ -69,8 +71,8 @@ describe("runReview", () => {
     expect(out[0].id).toBe(findingId(out[0]));
   });
 
-  it("manda ao modelo um esquema frouxo (lista de qualquer coisa), aceito pelo Gemini", async () => {
-    let body: { generationConfig?: { responseJsonSchema?: unknown } } = {};
+  it("passo 2 sem decodificação presa ao esquema (structuredOutputs: false): JSON livre, validado no código", async () => {
+    let body: { generationConfig?: { responseJsonSchema?: unknown; responseMimeType?: string } } = {};
     const fetchMock = vi.fn(async (_url: string, init: RequestInit) => {
       body = JSON.parse(String(init.body));
       return new Response(
@@ -83,13 +85,25 @@ describe("runReview", () => {
     });
     const gemini = createGoogleGenerativeAI({ apiKey: "test", fetch: fetchMock as unknown as typeof fetch })("gemini-test");
     const out = await runReview({ trip: lodgingTrip(), model: gemini, searchModel: searchModel(), locale: "pt", dismissed: [] });
-    expect(body.generationConfig?.responseJsonSchema).toMatchObject({
-      type: "object",
-      properties: { findings: { type: "array", items: {} } },
-      required: ["findings"],
-    });
-    expect(JSON.stringify(body.generationConfig?.responseJsonSchema)).not.toContain("maxItems");
+    // o Gemini ainda responde JSON, mas sem o esquema que quebrava a decodificação (diagnosis.md, RC1)
+    expect(body.generationConfig?.responseMimeType).toBe("application/json");
+    expect(body.generationConfig?.responseJsonSchema).toBeUndefined();
     expect(out).toHaveLength(1);
+  });
+
+  it("o passo 2 pede providerOptions.google.structuredOutputs = false; o passo 1 não", async () => {
+    const search = searchModel();
+    const model = structModel([finding()]);
+    await runReview({ trip: lodgingTrip(), model, searchModel: search, locale: "pt", dismissed: [] });
+    expect(model.doGenerateCalls[0].providerOptions).toEqual({ google: { structuredOutputs: false } });
+    expect(search.doGenerateCalls[0].providerOptions?.google?.structuredOutputs).toBeUndefined();
+  });
+
+  it("resposta do passo 2 sem a lista findings lança (o formato de cima ainda é conferido)", async () => {
+    const model = new MockLanguageModelV4({
+      doGenerate: { content: [{ type: "text", text: JSON.stringify({ outra: [] }) }], finishReason: finish, usage, warnings: [] },
+    });
+    await expect(runReview({ trip: lodgingTrip(), model, searchModel: searchModel(), locale: "pt", dismissed: [] })).rejects.toThrow();
   });
 
   it("achado auto com setDates sai como ask", async () => {
@@ -238,11 +252,11 @@ describe("runReview", () => {
       }
     });
 
-    it("a lista de operações do prompt inclui removeRule", async () => {
+    it("a lista de operações do prompt não oferece removeRule (M-a substitui R5b)", async () => {
       const model = structModel([]);
       await run(searchModel(), model);
-      expect(promptText(model)).toContain("removeRule {id}");
-      expect(promptText(model)).toContain("swapStop {day, index, placeId");
+      expect(promptText(model)).not.toContain("removeRule");
+      expect(promptText(model)).toContain('{\\"kind\\":\\"swapStop\\"');
     });
 
     it("as notas vão achatadas: cada linha com '- ', espaços colapsados, nenhuma linha de título", async () => {
@@ -273,6 +287,169 @@ describe("runReview", () => {
       // sem fontes: reserva pelas notas
       out = await run(searchModel([]), structModel([f("https://example.com/belem")]));
       expect(out[0].source?.url).toBe("https://example.com/belem");
+    });
+  });
+  describe("C2: exemplos de operações e salvamento das correções", () => {
+    const run = (model: MockLanguageModelV4, locale: "pt" | "en" = "pt") =>
+      runReview({ trip: lodgingTrip(), model, searchModel: searchModel(), locale, dismissed: [] });
+
+    it("cada exemplo de operação (pt e en) passa no esquema público, tem kind e não é proibido", () => {
+      for (const locale of ["pt", "en"] as const) {
+        for (const op of REVIEW_OP_EXAMPLES[locale]) {
+          expect(op.kind).toBeTruthy();
+          expect(PublicTripOpSchema.safeParse(op).success).toBe(true);
+          expect(FORBIDDEN_OPS.has(op.kind)).toBe(false);
+        }
+      }
+    });
+
+    it("o prompt traz os exemplos em JSON com kind, os valores de slot e os tipos de regra (pt e en)", async () => {
+      for (const locale of ["pt", "en"] as const) {
+        const model = structModel([]);
+        await run(model, locale);
+        const sys = JSON.stringify(model.doGenerateCalls[0].prompt[0]);
+        expect(sys).toContain('{\\"kind\\":\\"moveToDay\\",\\"fromDay\\":2');
+        expect(sys).toContain("morning | lunch | afternoon | sunset | evening");
+        expect(sys).toContain("lodgingParking | breakfast | minNightsPerBase | noLuggageStops | maxTransferHours | free");
+      }
+    });
+
+    it("correção inválida sai e o achado fica, como warn", async () => {
+      const out = await run(structModel([finding({ action: "auto", fix: [{ setCar: { base: "lisboa", use: false } }] })]));
+      expect(out).toHaveLength(1);
+      expect(out[0].fix).toBeUndefined();
+      expect(out[0].action).toBe("warn");
+    });
+
+    it("correção com uma op boa e uma ruim sai inteira (nada de meia correção)", async () => {
+      const out = await run(
+        structModel([finding({ action: "ask", fix: [{ kind: "setCar", base: "lisboa", use: false }, { kind: "setCar", base: "lisboa" }] })]),
+      );
+      expect(out[0].fix).toBeUndefined();
+      expect(out[0].action).toBe("warn");
+    });
+
+    it("das opções, fica a válida; a inválida sai", async () => {
+      const out = await run(
+        structModel([
+          finding({
+            action: "ask",
+            options: [
+              { label: "Sem carro", ops: [{ kind: "setCar", base: "lisboa", use: false }] },
+              { label: "Quebrada", ops: [{ setCar: { base: "lisboa" } }] },
+              { label: "Vazia", ops: [] },
+            ],
+          }),
+        ]),
+      );
+      expect(out[0].action).toBe("ask");
+      expect(out[0].options).toEqual([{ label: "Sem carro", ops: [{ kind: "setCar", base: "lisboa", use: false }] }]);
+    });
+
+    it("null aninhado que o esquema recusa sai (slot: null); o que ele aceita fica (patch.time: null)", async () => {
+      const out = await run(
+        structModel([
+          finding({ action: "auto", fix: [{ kind: "moveToDay", fromDay: 2, index: 0, toDay: 3, slot: null }] }),
+          finding({ day: 3, message: "Sintra cedo.", action: "auto", fix: [{ kind: "updateItem", day: 3, index: 0, patch: { slot: null, time: null } }] }),
+        ]),
+      );
+      const a = out.find((f) => f.day === 2)!;
+      expect(a.fix).toEqual([{ kind: "moveToDay", fromDay: 2, index: 0, toDay: 3 }]);
+      expect(a.action).toBe("auto");
+      const b = out.find((f) => f.day === 3)!;
+      expect(b.fix).toEqual([{ kind: "updateItem", day: 3, index: 0, patch: { time: null } }]);
+    });
+
+    it("op proibida (removeRule) some da correção pela política: o achado vira warn", async () => {
+      const out = await run(structModel([finding({ action: "ask", fix: [{ kind: "removeRule", id: "r1" }] })]));
+      expect(out[0].fix).toBeUndefined();
+      expect(out[0].action).toBe("warn");
+    });
+  });
+
+  describe("I3/I6: o prompt prefere correções; todo achado tem topic", () => {
+    it("pt e en: preferir correção, ops em sequência, exemplo auto com moveToDay e exemplo ask, topic em todo achado", async () => {
+      for (const [locale, words] of [
+        ["pt", ["Prefira uma correção sempre que uma operação resolve", "aplicadas em sequência", "topic: em todo achado", '\\"action\\":\\"ask\\"']],
+        ["en", ["Prefer a fix whenever an operation solves", "applied in sequence", "topic: on every finding", '\\"action\\":\\"ask\\"']],
+      ] as const) {
+        const model = structModel([]);
+        await runReview({ trip: lodgingTrip(), model, searchModel: searchModel(), locale, dismissed: [] });
+        const sys = JSON.stringify(model.doGenerateCalls[0].prompt[0]);
+        for (const w of words) expect(sys).toContain(w);
+        expect(sys).toContain('\\"action\\":\\"auto\\"');
+        expect(sys).toContain('\\"fix\\":[{\\"kind\\":\\"moveToDay\\"');
+      }
+      expect(CHECKLIST.pt).toContain('Em todo achado, preencha "topic"');
+      expect(CHECKLIST.en).toContain('On every finding, fill in "topic"');
+    });
+
+    it("mesma topic e mesmo alvo com outra redação dão o mesmo id; topic é normalizada", async () => {
+      const run = (f: unknown) => runReview({ trip: lodgingTrip(), model: structModel([f]), searchModel: searchModel(), locale: "pt", dismissed: [] });
+      const [a] = await run(finding({ topic: "belem-fechada-segunda" }));
+      const [b] = await run(finding({ topic: "belem-fechada-segunda", message: "Segunda é dia de folga da Torre de Belém (dia 2)." }));
+      expect(a.id).toBe(b.id);
+      const [c] = await run(finding({ topic: "Belém Fechada Segunda" }));
+      expect(c.topic).toBe("belem-fechada-segunda");
+      expect(c.id).toBe(a.id);
+    });
+  });
+
+  describe("I4: fontes legíveis", () => {
+    const REDIRECT = "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AbC123";
+    const notes = "Kunsthaus fecha às segundas (https://www.kunsthaus.ch/en/visit/). Outro site: https://naoesta.example/x.";
+
+    it("URL das notas do mesmo site que o título da fonte entra no lugar do redirect; site sem fonte não vale", () => {
+      const r = reviewSources(
+        [
+          { url: REDIRECT, title: "kunsthaus.ch" },
+          { url: "https://vertexaisearch.cloud.google.com/grounding-api-redirect/Zz", title: "sbb.ch" },
+        ],
+        notes,
+      );
+      expect(r.listed.map((s) => s.url)).toEqual(["https://www.kunsthaus.ch/en/visit/", "https://vertexaisearch.cloud.google.com/grounding-api-redirect/Zz"]);
+      expect(r.listed[0].title).toBe("kunsthaus.ch");
+      expect(r.readable.get(REDIRECT)).toBe("https://www.kunsthaus.ch/en/visit/");
+      expect(r.allowed.has("https://naoesta.example/x")).toBe(false);
+    });
+
+    it("o achado que cita o redirect sai com a URL legível; as fontes vão dentro do bloco de dados", async () => {
+      const search = new MockLanguageModelV4({
+        doGenerate: {
+          content: [
+            { type: "text", text: notes },
+            { type: "source", sourceType: "url", id: "s0", url: REDIRECT, title: "kunsthaus.ch" },
+          ],
+          finishReason: finish,
+          usage,
+          warnings: [],
+        },
+      });
+      const model = structModel([
+        finding({ source: { url: REDIRECT, title: "kunsthaus.ch" } }),
+        finding({ day: 3, message: "Sintra.", source: { url: "https://www.kunsthaus.ch/en/visit/", title: "Kunsthaus" } }),
+        finding({ day: 4, message: "Ribeira.", source: { url: "https://naoesta.example/x", title: "x" } }),
+      ]);
+      const out = await runReview({ trip: lodgingTrip(), model, searchModel: search, locale: "pt", dismissed: [] });
+      expect(out.find((f) => f.day === 2)?.source).toEqual({ url: "https://www.kunsthaus.ch/en/visit/", title: "kunsthaus.ch" });
+      expect(out.find((f) => f.day === 3)?.source?.url).toBe("https://www.kunsthaus.ch/en/visit/");
+      expect(out.find((f) => f.day === 4)?.source).toBeUndefined();
+
+      const msgs = model.doGenerateCalls[0].prompt;
+      const user = JSON.stringify(msgs[msgs.length - 1]);
+      const sourcesAt = user.indexOf("Fontes da pesquisa");
+      expect(sourcesAt).toBeGreaterThan(-1);
+      // a lista vem antes do fecho do bloco das notas
+      expect(user.indexOf('\\"\\"\\"', sourcesAt)).toBeGreaterThan(sourcesAt);
+      expect(user).not.toContain(REDIRECT);
+    });
+
+    it(`passa até ${MAX_SOURCES} fontes da busca ao passo 2`, async () => {
+      expect(MAX_SOURCES).toBe(50);
+      const many = Array.from({ length: 45 }, (_, i) => ({ url: `https://example.com/p${i}`, title: `Fonte ${i}` }));
+      const model = structModel([]);
+      await runReview({ trip: lodgingTrip(), model, searchModel: searchModel(many), locale: "pt", dismissed: [] });
+      expect(promptText(model)).toContain("https://example.com/p44");
     });
   });
 });

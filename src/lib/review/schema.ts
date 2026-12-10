@@ -13,7 +13,7 @@ const findingShape = {
   action: z.enum(["auto", "ask", "warn"]),
   message: z.string().min(1).max(400),
   day: z.number().int().min(1).max(14).optional(),
-  /** Chave curta que o modelo dá ao achado sem dia/base/lugar (ex.: "etias", "passport-validity"): mantém o id estável. */
+  /** Chave curta do assunto que o modelo dá a todo achado (ex.: "etias", "museu-x-fechado-segunda"): mantém o id estável. */
   topic: z.string().regex(/^[a-z0-9-]{1,40}$/).optional(),
   baseId: z.string().max(80).optional(),
   placeId: z.string().max(80).optional(),
