@@ -1,7 +1,7 @@
 import { mkdtempSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { MAX_VERSIONS, createTripStore, isTripId, newTripId, withTripLock } from "./store";
 import { TripSchema, tripVersion, type Trip } from "./schema";
 
@@ -179,6 +179,34 @@ describe("versão, histórico e trava", () => {
     await holder;
     expect(await claim).toBe(1);
     expect(await store.get("claimAAAAA")).toMatchObject({ title: "Editada", ownerId: "user-1" });
+  });
+
+  it("popVersion avisa no console (id e arquivo) ao pular uma versão corrompida (M-g)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "trips-corrupt-"));
+    const store = createTripStore(dir);
+    await store.pushVersion({ ...trip("corruptAAA"), title: "boa" }, { source: "ui", label: "x" });
+    writeFileSync(join(dir, "versions", "corruptAAA", "5.json"), "{ not json", "utf8");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const popped = await store.popVersion("corruptAAA");
+      expect(popped?.trip.title).toBe("boa");
+      expect(warn).toHaveBeenCalledTimes(1);
+      const text = warn.mock.calls[0].map(String).join(" ");
+      expect(text).toContain("corruptAAA");
+      expect(text).toContain("5.json");
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("list leva a versão de cada viagem (sem version = 0) (M-f)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "trips-listv-"));
+    const store = createTripStore(dir);
+    await store.save({ ...trip("listvAAAAA"), version: 3 });
+    await store.save(trip("listvBBBBB"));
+    const byId = new Map((await store.list()).map((t) => [t.id, t.version]));
+    expect(byId.get("listvAAAAA")).toBe(3);
+    expect(byId.get("listvBBBBB")).toBe(0);
   });
 
   it("schema aceita viagem sem version e item lodging; tripVersion padrão 0", () => {

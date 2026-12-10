@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { mkdir, readdir, readFile, rename, rm, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { dataPath } from "../data-dir";
-import { TripSchema, type Trip } from "./schema";
+import { TripSchema, tripVersion, type Trip } from "./schema";
 import { tripSubtitle } from "./view";
 import { localeOrDefault, type Locale } from "@/lib/i18n/locale";
 
@@ -30,6 +30,8 @@ export type TripSummary = {
   placedStops: number;
   coverImage?: string;
   createdAt: string;
+  /** Versão atual (sem `version` = 0): a tela a manda como `baseVersion` ao renomear. */
+  version: number;
 };
 
 /** Quantas versões anteriores ficam guardadas por viagem. */
@@ -125,6 +127,7 @@ export function createTripStore(dir: string) {
             placedStops,
             ...(coverImage ? { coverImage } : {}),
             createdAt: t.createdAt,
+            version: tripVersion(t),
           };
         });
     },
@@ -152,8 +155,11 @@ export function createTripStore(dir: string) {
           const parsed = TripSchema.safeParse(raw.trip);
           await unlink(file);
           if (parsed.success) return { trip: parsed.data, label: typeof raw.label === "string" ? raw.label : "" };
-        } catch {
-          // arquivo corrompido: ignora e tenta a anterior
+          console.warn(`[trips] versão inválida descartada: viagem ${id}, arquivo ${n}.json`);
+        } catch (e) {
+          // arquivo corrompido: descarta (se der) e tenta a anterior
+          console.warn(`[trips] versão ilegível descartada: viagem ${id}, arquivo ${n}.json`, e);
+          await unlink(file).catch(() => undefined);
         }
       }
       return null;

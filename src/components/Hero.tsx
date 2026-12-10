@@ -65,14 +65,26 @@ export function Hero({ initialTrips }: { initialTrips?: TripSummary[] }) {
     if (!clean || busyId) return;
     setBusyId(id);
     try {
+      // a versão que a lista mostra: se a viagem mudou em outra aba, o servidor responde 409 e nada muda
+      const baseVersion = savedTrips.find((t) => t.id === id)?.version;
       const res = await fetch(`/api/trips/${id}`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ kind: "renameTrip", title: clean }),
+        body: JSON.stringify({ kind: "renameTrip", title: clean, ...(baseVersion !== undefined ? { baseVersion } : {}) }),
       });
       if (res.ok) {
-        setSavedTrips((prev) => prev.map((t) => (t.id === id ? { ...t, destination: clean } : t)));
+        const saved = (await res.json().catch(() => null)) as { version?: number } | null;
+        setSavedTrips((prev) =>
+          prev.map((t) => (t.id === id ? { ...t, destination: clean, ...(typeof saved?.version === "number" ? { version: saved.version } : {}) } : t)),
+        );
         setEditingId(null);
+      } else if (res.status === 409) {
+        // outra aba mexeu na viagem: recarrega a lista (título e versão atuais) e deixa a edição aberta para tentar de novo
+        const listRes = await fetch("/api/trips");
+        if (listRes.ok) {
+          const data = (await listRes.json()) as { trips?: TripSummary[] };
+          if (Array.isArray(data.trips)) setSavedTrips(data.trips);
+        }
       }
     } finally {
       setBusyId(null);
