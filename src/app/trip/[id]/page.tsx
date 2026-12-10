@@ -42,7 +42,8 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
   }
 
   if (canEditTrip(trip, user)) {
-    return <TripView initialTrip={trip} />;
+    // pelo link compartilhado a página mostra a viagem, sem a conversa
+    return <TripView initialTrip={trip} chat={!share} />;
   }
   if (canReadTrip(trip, user, share)) {
     const safeTrip = { ...trip };

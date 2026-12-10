@@ -155,6 +155,17 @@ export const pt = {
     stop: "Parar",
     send: "Enviar",
   },
+  tripChat: {
+    title: "Conversa",
+    close: "Fechar conversa",
+    welcome: "Peça qualquer mudança: trocar hotel, mudar noites, refazer um dia…",
+    loading: "Carregando a conversa",
+    loadFailed: "Não consegui carregar a conversa.",
+    placeholder: "Peça uma mudança…",
+    pageBusy: "Esperando a alteração da página terminar…",
+    changed: "A conversa alterou a viagem.",
+    reloadFailed: "A conversa mudou a viagem, mas não consegui carregar a versão nova. Recarregue a página.",
+  },
   notebook: {
     title: "Caderno da viagem",
     count: (known: number, total: number) => `${known} de ${total}`,

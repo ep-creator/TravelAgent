@@ -157,6 +157,17 @@ export const en: Dict = {
     stop: "Stop",
     send: "Send",
   },
+  tripChat: {
+    title: "Chat",
+    close: "Close chat",
+    welcome: "Ask for any change: swap the hotel, change nights, redo a day…",
+    loading: "Loading the conversation",
+    loadFailed: "Couldn't load the conversation.",
+    placeholder: "Ask for a change…",
+    pageBusy: "Waiting for the page change to finish…",
+    changed: "The chat changed the trip.",
+    reloadFailed: "The chat changed the trip, but I couldn't load the new version. Reload the page.",
+  },
   notebook: {
     title: "Trip notebook",
     count: (known: number, total: number) => `${known} of ${total}`,

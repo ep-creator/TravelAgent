@@ -4,7 +4,6 @@ import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { toolNote } from "@/lib/chat/notes";
 import { readiness } from "@/lib/chat/readiness";
 import type { MapPoint } from "@/lib/map/points";
 import { focusOf } from "@/lib/map/focus";
@@ -16,21 +15,12 @@ import { missingForItinerary, REQUIRED_FOR_ITINERARY, type TravelerProfile } fro
 import type { Place } from "@/lib/tools/places";
 import { FrameCard } from "./frame/FrameCard";
 import { UsageFooter } from "./frame/UsageFooter";
-import { Markdown } from "./Markdown";
+import { ChatMessages, friendlyError } from "./ChatMessages";
 import { ProfileCard } from "./ProfileCard";
 import { placeParts } from "@/lib/profile-rows";
 import { RouteDots } from "./RouteDots";
 import { SiteHeader } from "./SiteHeader";
 import { useLocale, useT } from "@/lib/i18n/client";
-
-/** Erros do servidor chegam como texto ou como JSON {"error": "..."}; mostra só a frase. */
-function friendlyError(message: string, fallback: string): string {
-  try {
-    const parsed = JSON.parse(message) as { error?: unknown };
-    if (typeof parsed.error === "string") return parsed.error;
-  } catch {}
-  return message || fallback;
-}
 
 /** Os lugares da busca mais recente, para virar pinos no mapa. */
 function latestPlaces(messages: AgentUIMessage[]): Place[] {
@@ -43,8 +33,6 @@ function latestPlaces(messages: AgentUIMessage[]): Place[] {
   }
   return [];
 }
-
-const NOTE_TOOLS = new Set(["tool-geocode", "tool-getClimate", "tool-searchPlaces", "tool-suggestDestinations"]);
 
 const MAP_SLOT = "chat-map chat-map-mobile";
 const NOTEBOOK_PAD = 380;
@@ -242,65 +230,22 @@ export function Concierge({
               </p>
             )}
 
-            <div aria-live="polite" className="flex flex-col gap-5 sm:gap-6">
-              {messages.map((m, mi) =>
-                m.role === "user" ? (
-                  <div key={m.id} className="msg-in max-w-[88%] self-end whitespace-pre-wrap rounded-[18px] rounded-br-md bg-soft px-4 py-2.5 text-[15px] leading-relaxed sm:max-w-[82%] sm:px-[18px] sm:py-3 sm:text-[16px]">
-                    {m.parts.map((p, i) => (p.type === "text" ? <span key={i}>{p.text}</span> : null))}
-                  </div>
-                ) : (
-                  <div key={m.id} className="msg-in flex max-w-[96%] flex-col gap-3">
-                    {m.parts.map((p, i) => {
-                      if (p.type === "text") {
-                        return p.text ? (
-                          <div key={i} className="font-serif text-[18px] leading-[1.45] text-ink sm:text-[21px]">
-                            <Markdown text={p.text} />
-                          </div>
-                        ) : null;
-                      }
-                      if (NOTE_TOOLS.has(p.type) && "state" in p && p.state === "output-available") {
-                        const note = toolNote(p.type.slice(5), p.output, locale);
-                        if (!note) return null;
-                        return (
-                          <p key={i} className="note flex items-start gap-2 text-[13px] leading-snug text-muted">
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="mt-px flex-none" aria-hidden="true">
-                              <path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z" />
-                              <circle cx="12" cy="9.5" r="2.4" />
-                            </svg>
-                            <span>{note}</span>
-                          </p>
-                        );
-                      }
-                      if ((p.type === "tool-proposeFrame" || p.type === "tool-adjustFrame") && p.state === "output-available" && p.output.ok) {
-                        const active = p.toolCallId === activeCard;
-                        return (
-                          <div key={i} className="msg-in">
-                            <FrameCard frame={active && frame ? frame : p.output.frame} profile={profile} active={active} onSend={send} onPeek={active ? onPeek : noPeek} />
-                          </div>
-                        );
-                      }
-                      if (p.type === "tool-suggestReplies" && p.state === "output-available" && p.output.options.length > 0 && mi === messages.length - 1 && !busy) {
-                        return (
-                          <div key={i} className="chips-in flex flex-wrap gap-2 pt-1 text-[15px]">
-                            {p.output.options.map((o) => (
-                              <button
-                                key={o}
-                                type="button"
-                                onClick={() => send(o)}
-                                className="btn-press min-h-11 rounded-full border border-line-strong px-4 hover:border-ink hover:bg-soft"
-                              >
-                                {o}
-                              </button>
-                            ))}
-                          </div>
-                        );
-                      }
-                      return null;
-                    })}
-                  </div>
-                ),
-              )}
-            </div>
+            <ChatMessages
+              messages={messages}
+              busy={busy}
+              onSend={send}
+              renderPart={(p, i) => {
+                if ((p.type === "tool-proposeFrame" || p.type === "tool-adjustFrame") && p.state === "output-available" && p.output.ok) {
+                  const active = p.toolCallId === activeCard;
+                  return (
+                    <div key={i} className="msg-in">
+                      <FrameCard frame={active && frame ? frame : p.output.frame} profile={profile} active={active} onSend={send} onPeek={active ? onPeek : noPeek} />
+                    </div>
+                  );
+                }
+                return undefined;
+              }}
+            />
 
             {/* com esqueleto o mapa mostra as bases, não estes lugares */}
             {places.length > 0 && !busy && !frame && (

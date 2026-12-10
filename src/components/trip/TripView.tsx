@@ -9,6 +9,7 @@ import { focusOf } from "@/lib/map/focus";
 import type { MapPoint } from "@/lib/map/points";
 import { useMapMode } from "@/lib/map/view";
 import { monthName } from "@/lib/chat/notes";
+import type { TurnEffect } from "@/lib/chat/turn";
 import { placeParts } from "@/lib/profile-rows";
 import type { Place } from "@/lib/tools/places";
 import { currencyOf, estimateBudget, formatRange, peopleOf } from "@/lib/trip/budget";
@@ -35,6 +36,7 @@ import type { RefineMode } from "./RefineDrawer";
 const AddStopForm = dynamic(() => import("./AddStopForm").then((m) => m.AddStopForm), { ssr: false });
 const RefineDrawer = dynamic(() => import("./RefineDrawer").then((m) => m.RefineDrawer), { ssr: false });
 const SwapPanel = dynamic(() => import("./SwapPanel").then((m) => m.SwapPanel), { ssr: false });
+const TripChat = dynamic(() => import("./TripChat").then((m) => m.TripChat), { ssr: false });
 
 
 type Tab = "roteiro" | "visao";
@@ -53,7 +55,10 @@ function basePoints(trip: Trip): MapPoint[] {
   return (trip.frame?.bases ?? []).map((b, i) => ({ id: `base:${b.id}`, name: b.name, latitude: b.latitude, longitude: b.longitude, label: String(i + 1) }));
 }
 
-export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip; readOnly?: boolean }) {
+/**
+ * `chat`: mostra a gaveta da conversa (desligada no link compartilhado; nunca aparece em `readOnly`).
+ */
+export function TripView({ initialTrip, readOnly = false, chat = true }: { initialTrip: Trip; readOnly?: boolean; chat?: boolean }) {
   const router = useRouter();
   const locale = useLocale();
   const t = useT();
@@ -79,6 +84,15 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
   const [refineMode, setRefineMode] = useState<RefineMode | null>(null);
   const [addingStop, setAddingStop] = useState(false);
   const [patching, setPatching] = useState(false);
+  // a gaveta da conversa monta no primeiro clique e fica montada (a resposta continua com ela fechada)
+  const [chatOpen, setChatOpen] = useState(false);
+  const [chatMounted, setChatMounted] = useState(false);
+  const showChat = chat && !readOnly;
+  const toggleChat = () => {
+    setChatMounted(true);
+    setChatOpen((v) => !v);
+    setMobileMenuOpen(false);
+  };
   const [toast, setToast] = useState<{ msg: string; canUndo?: boolean } | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
@@ -109,6 +123,14 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
   }, []);
   const writeLock = useMemo(() => ({ begin: beginWrite, end: endWrite }), [beginWrite, endWrite]);
 
+  /** Busca a versão gravada da viagem e põe na tela (lança se a carga falhar). */
+  const loadLatest = useCallback(async () => {
+    const res = await fetch(`/api/trips/${trip.id}`, { cache: "no-store" });
+    if (!res.ok) throw new Error(String(res.status));
+    setTrip((await res.json()) as Trip);
+    setZoomTo(undefined);
+  }, [trip.id]);
+
   /**
    * Conflito (a viagem mudou em outra aba): carrega a versão atual e mostra a mensagem do servidor
    * ("carreguei a versão mais recente"); se a carga falhar, diz isso em vez de fingir que recarregou.
@@ -116,16 +138,36 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
   const reloadOnConflict = useCallback(
     async (message: string) => {
       try {
-        const res = await fetch(`/api/trips/${trip.id}`, { cache: "no-store" });
-        if (!res.ok) throw new Error(String(res.status));
-        setTrip((await res.json()) as Trip);
-        setZoomTo(undefined);
+        await loadLatest();
         showToast(message, { ms: 6000 });
       } catch {
         showToast(tx.conflictReloadFailed, { ms: 8000 });
       }
     },
-    [trip.id, showToast, tx.conflictReloadFailed],
+    [loadLatest, showToast, tx.conflictReloadFailed],
+  );
+
+  /**
+   * Fim de uma resposta da agente na gaveta (ainda sob a trava de escrita): conflito segue o caminho da página;
+   * uma gravação que deu certo recarrega a viagem, e uma mudança oferece o desfazer do servidor.
+   */
+  const onChatTurn = useCallback(
+    async (effect: TurnEffect) => {
+      if (effect.conflict !== undefined) {
+        await reloadOnConflict(effect.conflict || tx.saveFailed);
+        return;
+      }
+      if (!effect.reload) return;
+      try {
+        await loadLatest();
+      } catch {
+        showToast(t.tripChat.reloadFailed, { ms: 8000 });
+        return;
+      }
+      if (effect.last === "change") showToast(effect.labels.join(" ") || t.tripChat.changed, { ms: 6500, canUndo: true });
+      else if (effect.last === "undo") showToast(tx.undone);
+    },
+    [reloadOnConflict, loadLatest, showToast, tx.saveFailed, tx.undone, t.tripChat],
   );
 
   /**
@@ -397,9 +439,16 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
             </>
           ) : (
             <>
-              <Link href="/chat" prefetch={false} className="btn-press hidden min-h-11 items-center rounded-full border border-line-strong px-4 hover:bg-soft md:inline-flex">
-                {tx.chat}
-              </Link>
+              {showChat && (
+                <button
+                  type="button"
+                  aria-expanded={chatOpen}
+                  onClick={toggleChat}
+                  className={`btn-press hidden min-h-11 items-center rounded-full border px-4 md:inline-flex ${chatOpen ? "border-ink bg-soft" : "border-line-strong hover:bg-soft"}`}
+                >
+                  {tx.chat}
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setRefineMode({ scope: "trip" })}
@@ -470,9 +519,16 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
         </SiteHeader>
         {!readOnly && mobileMenuOpen && (
           <div id="trip-mobile-actions" className="flex flex-wrap items-center gap-2 border-b border-line bg-surface px-4 py-3 text-sm md:hidden">
-            <Link href="/chat" prefetch={false} className="btn-press inline-flex min-h-10 items-center rounded-full border border-line-strong px-3.5 hover:bg-soft">
-              {tx.chat}
-            </Link>
+            {showChat && (
+              <button
+                type="button"
+                aria-expanded={chatOpen}
+                onClick={toggleChat}
+                className="btn-press inline-flex min-h-10 items-center rounded-full border border-line-strong px-3.5 hover:bg-soft"
+              >
+                {tx.chat}
+              </button>
+            )}
             <button
               type="button"
               disabled={managingTrip}
@@ -888,6 +944,10 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
             await reloadOnConflict(message);
           }}
         />
+      )}
+
+      {showChat && chatMounted && (
+        <TripChat tripId={trip.id} open={chatOpen} onClose={() => setChatOpen(false)} pageBusy={patching} writeLock={writeLock} onTurn={onChatTurn} />
       )}
 
       {toast && (

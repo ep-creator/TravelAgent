@@ -1,0 +1,234 @@
+"use client";
+
+import { useChat } from "@ai-sdk/react";
+import { DefaultChatTransport } from "ai";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { turnEffect, type TurnEffect } from "@/lib/chat/turn";
+import type { AgentUIMessage } from "@/lib/frame/client";
+import { useT } from "@/lib/i18n/client";
+import { ChatMessages, friendlyError } from "../ChatMessages";
+import { RouteDots } from "../RouteDots";
+import type { WriteLock } from "./SwapPanel";
+
+/**
+ * A conversa da viagem pronta, numa gaveta da página (à direita no computador, tela cheia no celular).
+ * O servidor guarda o histórico: carrega do GET e cada pedido leva só a mensagem nova.
+ * Enquanto a agente responde, a conversa segura a trava de escrita da página (os botões de edição ficam
+ * desligados); ao fim da resposta, `onTurn` recebe o efeito sobre a viagem (recarregar, conflito, desfazer)
+ * e só então a trava é solta. Uma escrita da página em andamento (`pageBusy`) desliga o envio.
+ */
+export function TripChat({
+  tripId,
+  open,
+  onClose,
+  pageBusy,
+  writeLock,
+  onTurn,
+}: {
+  tripId: string;
+  open: boolean;
+  onClose: () => void;
+  pageBusy: boolean;
+  writeLock: WriteLock;
+  onTurn: (effect: TurnEffect) => Promise<void>;
+}) {
+  const tx = useT().tripChat;
+  const tc = useT().chat;
+  const transport = useMemo(
+    () =>
+      new DefaultChatTransport<AgentUIMessage>({
+        api: `/api/trips/${tripId}/chat`,
+        prepareSendMessagesRequest: ({ messages }) => ({ body: { message: messages.at(-1) } }),
+      }),
+    [tripId],
+  );
+
+  // a trava é desta conversa entre o envio e o fim do recarregamento da viagem
+  const holdingRef = useRef(false);
+  const [holding, setHolding] = useState(false);
+  const release = () => {
+    if (!holdingRef.current) return;
+    holdingRef.current = false;
+    setHolding(false);
+    writeLock.end();
+  };
+  const take = () => {
+    if (holdingRef.current || !writeLock.begin()) return false;
+    holdingRef.current = true;
+    setHolding(true);
+    return true;
+  };
+
+  const { messages, setMessages, sendMessage, status, error, regenerate, stop } = useChat<AgentUIMessage>({
+    id: `trip-${tripId}`,
+    transport,
+    // chamado ao fim de toda resposta (inteira, cortada pelo Parar ou com erro)
+    onFinish: async ({ message }) => {
+      try {
+        await onTurn(turnEffect(message));
+      } finally {
+        release();
+      }
+    },
+  });
+  const busy = status === "submitted" || status === "streaming";
+
+  // o histórico vem do servidor; viagem antiga (sem conversa) devolve lista vazia
+  const [load, setLoad] = useState<"loading" | "ready" | "failed">("loading");
+  const [loadTry, setLoadTry] = useState(0);
+  useEffect(() => {
+    const ctrl = new AbortController();
+    fetch(`/api/trips/${tripId}/chat`, { cache: "no-store", signal: ctrl.signal })
+      .then(async (res) => {
+        if (!res.ok) throw new Error(String(res.status));
+        const body = (await res.json()) as { messages?: AgentUIMessage[] };
+        setMessages(body.messages ?? []);
+        setLoad("ready");
+      })
+      .catch(() => {
+        if (!ctrl.signal.aborted) setLoad("failed");
+      });
+    return () => ctrl.abort();
+  }, [tripId, setMessages, loadTry]);
+
+  // fechar a página no meio de uma resposta não deixa a trava presa
+  useEffect(
+    () => () => {
+      if (holdingRef.current) writeLock.end();
+    },
+    [writeLock],
+  );
+
+  const [input, setInput] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const nearBottomRef = useRef(true);
+  const onChatScroll = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    nearBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+  };
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!open || !el || !nearBottomRef.current) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el.scrollTo({ top: el.scrollHeight, behavior: reduce ? "auto" : "smooth" });
+  }, [messages, status, open]);
+  useEffect(() => {
+    if (open) inputRef.current?.focus();
+  }, [open]);
+
+  // a página está gravando (botão, troca, ajuste): a conversa espera
+  const blocked = pageBusy && !holding;
+  const canSend = load === "ready" && !busy && !holding && !pageBusy;
+
+  const send = (text: string) => {
+    const t = text.trim();
+    if (!t || !canSend || !take()) return;
+    nearBottomRef.current = true;
+    void sendMessage({ text: t });
+    setInput("");
+  };
+  const retry = () => {
+    if (!canSend || !take()) return;
+    void regenerate();
+  };
+
+  return (
+    <aside
+      aria-labelledby="trip-chat-title"
+      onKeyDown={(e) => {
+        if (e.key === "Escape") onClose();
+      }}
+      className={`drawer pointer-events-auto fixed inset-0 z-40 flex-col bg-surface md:left-auto md:w-[440px] md:border-l md:border-line md:shadow-2xl print:hidden ${open ? "flex" : "hidden"}`}
+    >
+      <div className="flex flex-none items-center justify-between gap-4 border-b border-line px-4 py-3 sm:px-6">
+        <h2 id="trip-chat-title" className="font-serif text-[24px] leading-tight">
+          {tx.title}
+        </h2>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label={tx.close}
+          className="btn-press grid h-11 w-11 flex-none place-items-center rounded-full border border-line-strong hover:bg-soft"
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+            <path d="M6 6l12 12M18 6L6 18" />
+          </svg>
+        </button>
+      </div>
+
+      <div ref={scrollRef} onScroll={onChatScroll} className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6">
+        {load === "loading" && <RouteDots label={tx.loading} />}
+        {load === "failed" && (
+          <div role="alert" className="rounded-2xl border border-line-strong bg-bg p-4 text-sm">
+            <p>{tx.loadFailed}</p>
+            <button
+              type="button"
+              onClick={() => {
+                setLoad("loading");
+                setLoadTry((n) => n + 1);
+              }}
+              className="mt-2 font-semibold underline underline-offset-4"
+            >
+              {tc.retry}
+            </button>
+          </div>
+        )}
+        {load === "ready" && messages.length === 0 && !busy && <p className="font-serif text-[17px] leading-[1.45] text-ink-2">{tx.welcome}</p>}
+
+        <ChatMessages messages={messages} busy={busy || blocked} onSend={send} compact />
+
+        {status === "submitted" && <RouteDots label={tc.thinking} />}
+        {error && !busy && (
+          <div role="alert" className="rounded-2xl border border-line-strong bg-bg p-4 text-sm">
+            <p>{friendlyError(error.message, tc.replyFailed)}</p>
+            <button type="button" disabled={!canSend} onClick={retry} className="mt-2 font-semibold underline underline-offset-4 disabled:opacity-50">
+              {tc.retry}
+            </button>
+          </div>
+        )}
+      </div>
+
+      <div className="flex-none border-t border-line px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 sm:px-6">
+        {blocked && (
+          <p className="mb-2 text-xs text-muted" aria-live="polite">
+            {tx.pageBusy}
+          </p>
+        )}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            send(input);
+          }}
+          className="flex items-center gap-2 rounded-full border border-line-strong bg-bg p-1.5 pl-4 focus-within:border-ink focus-within:ring-2 focus-within:ring-accent/30"
+        >
+          <label htmlFor="trip-chat-msg" className="sr-only">
+            {tc.yourAnswer}
+          </label>
+          <input
+            id="trip-chat-msg"
+            ref={inputRef}
+            name="message"
+            value={input}
+            onChange={(e) => setInput(e.target.value)}
+            disabled={blocked || load !== "ready"}
+            maxLength={2000}
+            autoComplete="off"
+            placeholder={tx.placeholder}
+            className="min-w-0 flex-1 bg-transparent py-2.5 text-base text-ink outline-none placeholder:text-muted disabled:opacity-50"
+          />
+          {busy ? (
+            <button type="button" onClick={() => stop()} className="btn-press min-h-11 rounded-full border border-line-strong px-5 font-semibold hover:bg-soft">
+              {tc.stop}
+            </button>
+          ) : (
+            <button type="submit" disabled={!canSend || !input.trim()} className="btn-press btn-lift min-h-11 rounded-full bg-ink px-5 font-semibold text-bg disabled:opacity-50">
+              {tc.send}
+            </button>
+          )}
+        </form>
+      </div>
+    </aside>
+  );
+}
