@@ -398,7 +398,8 @@ export const pt = {
       area: (name: string) => `Bairro escolhido: ${name}.`,
       carOn: (base: string) => `Carro incluído em ${base}.`,
       carOff: (base: string) => `Carro removido em ${base}.`,
-      nights: (base: string, nights: string) => `${base}: ${nights}.`,
+      /** `others`: as outras bases que pagaram ou receberam a noite, já como " (Lisboa: 2)". */
+      nights: (base: string, nights: string, others = "") => `${base}: ${nights}${others}.`,
       flight: "Voo trocado.",
     },
   },

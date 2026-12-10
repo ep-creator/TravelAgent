@@ -7,6 +7,7 @@ import { planSingleBase } from "@/lib/frame/single-base";
 import { frameBudget } from "@/lib/frame/budget";
 import type { TripFrame } from "@/lib/frame/schema";
 import { chosenOf } from "../dayview";
+import { nightShifts, nightShiftsText, type NightShift } from "../night-limits";
 import { applyTripEdit, type TripEdit } from "../edit";
 import { reconcileLodging } from "../lodging";
 import { refineTrip, type RefineRequest } from "../refine";
@@ -25,8 +26,12 @@ export type OpContext = {
   onProgress?: (e: { op: number; message: string }) => void;
 };
 
+/** O que o rótulo sabe além da operação: o setNights leva as outras bases cujas noites mudaram junto. */
+type LabelExtra = { others?: NightShift[] };
+type Labelled = TripOp & LabelExtra;
+
 /** Um rótulo por tipo de operação: operação nova sem rótulo não compila. */
-type LabelFns = { [K in TripOp["kind"]]: (o: Extract<TripOp, { kind: K }>) => string };
+type LabelFns = { [K in TripOp["kind"]]: (o: Extract<TripOp, { kind: K }> & LabelExtra) => string };
 
 const LABELS: Record<Locale, LabelFns> = {
   pt: {
@@ -48,7 +53,7 @@ const LABELS: Record<Locale, LabelFns> = {
     setFlight: () => "Voo trocado.",
     setStayType: () => "Tipo de hospedagem trocado.",
     pinHotel: (o) => `Hotel escolhido: ${o.name}.`,
-    setNights: (o) => `${o.base}: ${o.nights} ${o.nights === 1 ? "noite" : "noites"}.`,
+    setNights: (o) => `${o.base}: ${o.nights} ${o.nights === 1 ? "noite" : "noites"}${nightShiftsText(o.others)}.`,
     removeBase: (o) => `Base ${o.base} removida.`,
     addBase: (o) => `Base ${o.name} adicionada.`,
     replaceBase: (o) => `Base ${o.base} trocada por ${o.name}.`,
@@ -75,7 +80,7 @@ const LABELS: Record<Locale, LabelFns> = {
     setFlight: () => "Flight changed.",
     setStayType: () => "Lodging type changed.",
     pinHotel: (o) => `Hotel chosen: ${o.name}.`,
-    setNights: (o) => `${o.base}: ${o.nights} ${o.nights === 1 ? "night" : "nights"}.`,
+    setNights: (o) => `${o.base}: ${o.nights} ${o.nights === 1 ? "night" : "nights"}${nightShiftsText(o.others)}.`,
     removeBase: (o) => `Base ${o.base} removed.`,
     addBase: (o) => `Base ${o.name} added.`,
     replaceBase: (o) => `Base ${o.base} replaced by ${o.name}.`,
@@ -252,8 +257,8 @@ function touchedItem(trip: Trip, op: TripOp): Item | undefined {
   }
 }
 
-function labelOf<K extends TripOp["kind"]>(op: Extract<TripOp, { kind: K }>, locale: Locale): string {
-  return (LABELS[locale][op.kind] as LabelFns[K])(op);
+function labelOf(op: Labelled, locale: Locale): string {
+  return (LABELS[locale][op.kind] as (o: Labelled) => string)(op);
 }
 
 /**
@@ -277,7 +282,7 @@ export async function applyOps(
   for (let i = 0; i < ops.length; i++) {
     checkAbort();
     const op = ops[i];
-    let labelled: TripOp = op;
+    let labelled: Labelled = op;
     ctx.onProgress?.({ op: i, message: T.progress(i + 1, ops.length) });
     // check-in é gerado pelo código a partir do hotel: só sai, não se edita
     if (touchedItem(current, op)?.role === "lodging") throw new TripOpError(T.lodgingLocked);
@@ -330,8 +335,12 @@ export async function applyOps(
       op.kind === "frameCustom"
     ) {
       // o rótulo diz o nome da base (não o id digitado); resolvido antes, porque removeBase tira a base do esqueleto
-      if (op.kind === "setNights" || op.kind === "removeBase" || op.kind === "replaceBase") labelled = { ...op, base: resolveBase(current, op.base).base.name };
+      const named = op.kind === "setNights" || op.kind === "removeBase" || op.kind === "replaceBase" ? resolveBase(current, op.base).base : undefined;
+      if (named && (op.kind === "removeBase" || op.kind === "replaceBase")) labelled = { ...op, base: named.name };
+      const beforeBases = current.frame?.bases ?? [];
       current = await applyStructuralOp(current, op, i, ctx);
+      // noites: o rótulo diz também quem pagou (ou recebeu) a noite
+      if (named && op.kind === "setNights") labelled = { ...op, base: named.name, others: nightShifts(beforeBases, current.frame?.bases ?? [], named.id) };
     } else if (op.kind === "swapDays") {
       // os itens trocam de dia com o check-in e o café junto: devolve cada um ao seu dia
       current = reconcileLodging(applyTripEdit(current, op), { days: [op.dayA, op.dayB] });

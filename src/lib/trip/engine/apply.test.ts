@@ -701,7 +701,7 @@ describe("applyOps: operações estruturais", () => {
     const days = t.days.map((d) => (d.base === "porto" ? { ...d, base: "porto-2" } : d));
     const trip = { ...t, frame, days };
     const nights = await applyOps(trip, [{ kind: "setNights", base: "porto-2", nights: 3 }], ctx());
-    expect(nights.changes[0].label).toBe("Porto: 3 noites.");
+    expect(nights.changes[0].label).toBe("Porto: 3 noites (Lisboa: 2).");
     const removed = await applyOps(trip, [{ kind: "removeBase", base: "porto-2" }], ctx());
     expect(removed.changes[0].label).toBe("Base Porto removida.");
     expect(removed.trip.frame?.status).toBe("approved");
@@ -776,8 +776,8 @@ describe("applyOps: operações estruturais", () => {
       return o;
     };
     const pt = await applyOps(deepFreeze(structuredClone(trip)), [{ kind: "setNights", base: "lisboa", nights: 2 }], ctx());
-    expect(pt.changes).toEqual([{ kind: "setNights", label: "Lisboa: 2 noites." }]);
+    expect(pt.changes).toEqual([{ kind: "setNights", label: "Lisboa: 2 noites (Porto: 3)." }]);
     const en = await applyOps({ ...trip, lang: "en" }, [{ kind: "setNights", base: "lisboa", nights: 2 }], ctx());
-    expect(en.changes[0].label).toBe("Lisboa: 2 nights.");
+    expect(en.changes[0].label).toBe("Lisboa: 2 nights (Porto: 3).");
   });
 });

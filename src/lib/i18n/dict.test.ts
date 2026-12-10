@@ -45,3 +45,17 @@ describe("dictionaries", () => {
     expect(getDict("en").rules.hint).toBe("Rules written here guide the planning.");
   });
 });
+
+describe("aviso das noites (M8)", () => {
+  it("diz a base mudada e, entre parênteses, as que pagaram ou receberam a noite (pt e en)", async () => {
+    const { nightShifts, nightShiftsText } = await import("@/lib/trip/night-limits");
+    const before = [{ id: "lisboa", name: "Lisboa", nights: 3 }, { id: "porto", name: "Porto", nights: 2 }];
+    const after = [{ id: "lisboa", name: "Lisboa", nights: 2 }, { id: "porto", name: "Porto", nights: 3 }];
+    const others = nightShiftsText(nightShifts(before, after, "porto"));
+    const pt = getDict("pt");
+    const en = getDict("en");
+    expect(pt.logistics.done.nights("Porto", pt.frame.nights(3), others)).toBe("Porto: 3 noites (Lisboa: 2).");
+    expect(en.logistics.done.nights("Porto", en.frame.nights(3), others)).toBe("Porto: 3 nights (Lisboa: 2).");
+    expect(pt.logistics.done.nights("Porto", pt.frame.nights(3))).toBe("Porto: 3 noites.");
+  });
+});

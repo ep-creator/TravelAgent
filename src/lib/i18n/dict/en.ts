@@ -400,7 +400,8 @@ export const en: Dict = {
       area: (name: string) => `Neighborhood chosen: ${name}.`,
       carOn: (base: string) => `Car added in ${base}.`,
       carOff: (base: string) => `Car removed in ${base}.`,
-      nights: (base: string, nights: string) => `${base}: ${nights}.`,
+      /** `others`: as outras bases que pagaram ou receberam a noite, já como " (Lisboa: 2)". */
+      nights: (base: string, nights: string, others = "") => `${base}: ${nights}${others}.`,
       flight: "Flight changed.",
     },
   },

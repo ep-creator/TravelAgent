@@ -8,7 +8,7 @@ import { checkTrip, type Finding } from "@/lib/trip/checks";
 import { chosenOf, formatDuration } from "@/lib/trip/dayview";
 import type { TripOp } from "@/lib/trip/engine/ops";
 import { staysSearchUrl } from "@/lib/trip/links";
-import { nightLimits } from "@/lib/trip/night-limits";
+import { nightLimits, nightShifts, nightShiftsText } from "@/lib/trip/night-limits";
 import { parkingStateOf } from "@/lib/trip/parking";
 import type { Range, Trip } from "@/lib/trip/schema";
 import { effectiveRules, ruleText } from "@/lib/trip/traveler-rules";
@@ -298,7 +298,12 @@ export function Logistics({
               const limits = nightLimits(frame.bases, b.id);
               const nightsKey = `nights:${b.id}`;
               const setNights = (nights: number) =>
-                void run({ kind: "setNights", base: b.id, nights }, tx.done.nights(b.name, tf.nights(nights)), { long: true, key: nightsKey });
+                void run(
+                  { kind: "setNights", base: b.id, nights },
+                  // o aviso diz também de qual base saiu (ou para qual foi) a noite
+                  (next) => tx.done.nights(b.name, tf.nights(nights), nightShiftsText(nightShifts(frame.bases, next.frame?.bases ?? [], b.id))),
+                  { long: true, key: nightsKey },
+                );
               const searchUrl = staysSearchUrl(
                 {
                 city: area ? `${area.name}, ${b.name}` : b.name,
