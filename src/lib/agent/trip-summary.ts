@@ -1,7 +1,7 @@
 import type { TripFrame } from "@/lib/frame/schema";
 import { frameSummary } from "@/lib/frame/summary";
 import type { Locale } from "@/lib/i18n/locale";
-import { checkTrip } from "@/lib/trip/checks";
+import { checkTrip, WEEKDAY, weekdayKeyOf } from "@/lib/trip/checks";
 import type { Trip } from "@/lib/trip/schema";
 import { effectiveRules, ruleLines } from "@/lib/trip/traveler-rules";
 
@@ -101,5 +101,92 @@ export function readyTripSummary(trip: Trip, locale: Locale): string {
     `${W.days}:\n${days.join("\n")}`,
     ...(rules.length ? [`${W.rules}:\n${ruleLines(rules, locale).join("\n")}`] : []),
     findings.length ? `${W.findings}:\n${findings.map((f) => `- (${W.severity[f.severity]}) ${line(f.message, MAX_FINDING)}`).join("\n")}` : W.noFindings,
+  ].join("\n\n");
+}
+
+/** Teto de lugares (id: nome) no bloco do revisor. */
+const MAX_PLACES = 40;
+/** Teto de notas do viajante (os fatos que ele já contou) no bloco do revisor. */
+const MAX_FACTS = 10;
+
+const REVIEW_WORDS = {
+  pt: {
+    origin: "Origem",
+    party: "Grupo",
+    adults: (n: number) => `${n} ${n === 1 ? "adulto" : "adultos"}`,
+    children: (n: number, ages: number[]) => `${n} ${n === 1 ? "criança" : "crianças"}${ages.length ? ` (idades ${ages.join(", ")})` : ""}`,
+    partyType: { solo: "sozinho", couple: "casal", friends: "amigos", family: "família" },
+    driving: { yes: "vai dirigir", no: "não vai dirigir", "if-worth": "dirige se valer a pena" },
+    dates: "Datas dos dias (data e dia da semana)",
+    exampleDates: "Datas de exemplo (a pessoa ainda não fixou as datas): não conclua nada pelo dia da semana.",
+    bases: "Bases (id: nome)",
+    places: "Lugares da viagem (id: nome)",
+    facts: "O que o viajante já contou",
+  },
+  en: {
+    origin: "Origin",
+    party: "Group",
+    adults: (n: number) => `${n} ${n === 1 ? "adult" : "adults"}`,
+    children: (n: number, ages: number[]) => `${n} ${n === 1 ? "child" : "children"}${ages.length ? ` (ages ${ages.join(", ")})` : ""}`,
+    partyType: { solo: "solo", couple: "couple", friends: "friends", family: "family" },
+    driving: { yes: "will drive", no: "won't drive", "if-worth": "drives if worth it" },
+    dates: "Day dates (date and weekday)",
+    exampleDates: "Example dates (the person hasn't fixed the dates yet): draw no conclusion from the weekday.",
+    bases: "Bases (id: name)",
+    places: "Trip places (id: name)",
+    facts: "What the traveler has already told us",
+  },
+} satisfies Record<Locale, unknown>;
+
+/** Data ISO do dia n a partir do início; null com data inválida. */
+function dayIso(startIso: string, n: number): string | null {
+  const m = startIso.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return null;
+  return new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + n - 1)).toISOString().slice(0, 10);
+}
+
+/**
+ * O bloco de dados do revisor "viajante experiente": o mesmo retrato da viagem pronta (readyTripSummary) mais o que o
+ * revisor precisa e a conversa não: origem, grupo com idades, quem dirige, a data e o dia da semana de cada dia, os ids
+ * das bases e dos lugares (para citar no achado) e as notas do viajante. Tudo achatado numa linha por item.
+ */
+export function reviewTripSummary(trip: Trip, locale: Locale): string {
+  const W = REVIEW_WORDS[locale];
+  const p = trip.profile;
+  const frame = trip.frame;
+
+  const people = frame?.people;
+  const adults = people?.adults ?? (p.party?.size !== undefined ? p.party.size - (p.party.children ?? 0) : undefined);
+  const ages = (people?.childrenAges ?? p.party?.childrenAges ?? []).filter((a) => Number.isFinite(a)).map((a) => Math.round(a));
+  const kids = people?.children ?? p.party?.children ?? ages.length;
+  const party = [
+    ...(p.party?.type ? [W.partyType[p.party.type]] : []),
+    ...(adults !== undefined && adults > 0 ? [W.adults(adults)] : []),
+    ...(kids > 0 ? [W.children(kids, ages)] : []),
+    ...(p.driving ? [W.driving[p.driving]] : []),
+    ...(p.party?.notes ? [line(p.party.notes, MAX_FINDING)] : []),
+  ];
+
+  const start = frame?.dates.start ?? p.when?.startDate;
+  const dates = start
+    ? trip.days.flatMap((d) => {
+        const iso = dayIso(start, d.n);
+        const wd = weekdayKeyOf(start, d.n);
+        return iso && wd ? [`- ${WORDS[locale].day} ${d.n}: ${iso} (${WEEKDAY[locale][wd]})`] : [];
+      })
+    : [];
+
+  const bases = frame?.bases.map((b) => `- ${line(b.id, MAX_TITLE)}: ${line(b.name, MAX_TITLE)}`) ?? [];
+  const places = trip.places.slice(0, MAX_PLACES).map((pl) => `- ${line(pl.id, MAX_TITLE)}: ${line(pl.name, MAX_TITLE)}`);
+  const facts = (p.notes ?? []).slice(0, MAX_FACTS).map((n) => `- ${line(n, MAX_FINDING)}`);
+
+  return [
+    ...(p.origin ? [`${W.origin}: ${line(p.origin, MAX_TITLE)}`] : []),
+    ...(party.length ? [`${W.party}: ${party.join(", ")}`] : []),
+    ...(dates.length ? [`${W.dates}:\n${dates.join("\n")}${frame?.dates.example ? `\n${W.exampleDates}` : ""}`] : []),
+    ...(bases.length ? [`${W.bases}:\n${bases.join("\n")}`] : []),
+    ...(places.length ? [`${W.places}:\n${places.join("\n")}`] : []),
+    ...(facts.length ? [`${W.facts}:\n${facts.join("\n")}`] : []),
+    readyTripSummary(trip, locale),
   ].join("\n\n");
 }

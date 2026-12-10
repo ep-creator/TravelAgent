@@ -27,8 +27,8 @@ export type Finding = {
 const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
 const same = (a: string, b: string) => fold(a) === fold(b);
 
-const WEEKDAY_KEYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const;
-const WEEKDAY = {
+export const WEEKDAY_KEYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const;
+export const WEEKDAY = {
   pt: { sun: "domingo", mon: "segunda", tue: "terça", wed: "quarta", thu: "quinta", fri: "sexta", sat: "sábado" },
   en: { sun: "Sunday", mon: "Monday", tue: "Tuesday", wed: "Wednesday", thu: "Thursday", fri: "Friday", sat: "Saturday" },
 } satisfies Record<Locale, Record<(typeof WEEKDAY_KEYS)[number], string>>;
@@ -71,7 +71,7 @@ const idOf = (check: Finding["check"], f: { baseId?: string; day?: number; place
   `${check}:${f.baseId ?? ""}:${f.day ?? ""}:${f.placeId ?? ""}`;
 
 /** Dia da semana ("sun"…"sat") do dia n da viagem; null com data inválida. */
-function weekdayKeyOf(startIso: string, n: number): (typeof WEEKDAY_KEYS)[number] | null {
+export function weekdayKeyOf(startIso: string, n: number): (typeof WEEKDAY_KEYS)[number] | null {
   const m = startIso.match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (!m) return null;
   return WEEKDAY_KEYS[new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + n - 1)).getUTCDay()];
