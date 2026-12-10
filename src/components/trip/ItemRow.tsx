@@ -92,8 +92,12 @@ export function ItemRow({
   const swapAction = lodging ? undefined : onSwap;
   const editAction = lodging ? undefined : onEdit;
   const moveAction = lodging ? undefined : onMove;
+  const moveDayAction = lodging ? undefined : onMoveDay;
   const nearNote = mealNote(day, i, locale);
   const total = totalItems ?? day.items.length;
+  // um vizinho também não troca de lugar com o check-in: sem seta para o lado dele
+  const canMoveUp = !!moveAction && i > 0 && day.items[i - 1]?.role !== "lodging";
+  const canMoveDown = !!moveAction && i < total - 1 && day.items[i + 1]?.role !== "lodging";
 
   if (editing) {
     return (
@@ -103,8 +107,8 @@ export function ItemRow({
             e.preventDefault();
             const cleanTitle = title.trim();
             if (!cleanTitle || busy) return;
-            if (targetDay !== day.n && onMoveDay) {
-              onMoveDay(targetDay, slot);
+            if (targetDay !== day.n && moveDayAction) {
+              moveDayAction(targetDay, slot);
               setEditing(false);
               return;
             }
@@ -153,7 +157,7 @@ export function ItemRow({
                 </option>
               ))}
             </select>
-            {days && days.length > 1 && onMoveDay && (
+            {days && days.length > 1 && moveDayAction && (
               <select
                 aria-label={tx.moveToDay}
                 value={targetDay}
@@ -384,7 +388,7 @@ export function ItemRow({
                 {tx.edit}
               </button>
             )}
-            {moveAction && i > 0 && (
+            {moveAction && canMoveUp && (
               <button
                 type="button"
                 disabled={busy}
@@ -397,7 +401,7 @@ export function ItemRow({
                 </svg>
               </button>
             )}
-            {moveAction && i < total - 1 && (
+            {moveAction && canMoveDown && (
               <button
                 type="button"
                 disabled={busy}

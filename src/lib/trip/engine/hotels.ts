@@ -52,18 +52,16 @@ const nameWords = (s: string) => fold(s).replace(/[^\p{L}\p{N}]+/gu, " ").split(
 /**
  * Compara nomes por palavras inteiras, sem ordem: tira ligações, palavras genéricas de hospedagem e o nome da cidade
  * da base, e exige que toda palavra pedida que sobrou esteja no nome do candidato. Devolve quantas palavras o candidato
- * tem a mais (0 = o mesmo conjunto) ou -1 se falta alguma. Pedido só com palavras genéricas ("Hotel Lisboa" em Lisboa)
- * compara as palavras todas, menos as ligações.
+ * tem a mais (0 = o mesmo conjunto) ou -1 se falta alguma. Pedido sem palavra distintiva ("Hotel", "Pousada", "Hotel
+ * Lisboa" em Lisboa) não casa com nada: devolve null.
  */
-function nameMatcher(wanted: string, city: string): (candidate: string) => number {
+function nameMatcher(wanted: string, city: string): ((candidate: string) => number) | null {
   const cityWords = new Set(nameWords(city));
   const strict = (s: string) => new Set(nameWords(s).filter((w) => !FILLER_WORDS.has(w) && !LODGING_WORDS.has(w) && !cityWords.has(w)));
-  const loose = (s: string) => new Set(nameWords(s).filter((w) => !FILLER_WORDS.has(w)));
-  const norm = strict(wanted).size ? strict : loose;
-  const want = norm(wanted);
+  const want = strict(wanted);
+  if (!want.size) return null;
   return (candidate) => {
-    if (!want.size) return -1;
-    const have = norm(candidate);
+    const have = strict(candidate);
     for (const w of want) if (!have.has(w)) return -1;
     return have.size - want.size;
   };
@@ -151,11 +149,13 @@ export async function searchHotels(trip: Trip, q: { base: string; query?: string
  * (hotel, pousada…) e a cidade da base não contam, e toda palavra pedida que sobra tem de estar no nome achado; vence o
  * mesmo conjunto de palavras, depois o com menos palavras a mais. Primeiro no Google Hotels; sem resultado que case, o
  * geocódigo de "nome, base" (com o mesmo teste de nome) vira uma estadia estimada com o nome e as coordenadas achados;
- * nada → TripOpError. A busca não filtra por café nem estacionamento: quem pede o hotel pelo nome o quer, mesmo sem eles.
+ * nada → TripOpError (pedido sem palavra distintiva falha antes de buscar). A busca não filtra por café nem estacionamento: quem pede o hotel pelo nome o quer, mesmo sem eles.
  */
 export async function findHotelByName(trip: Trip, baseId: string, name: string, ctx: OpContext): Promise<Stay> {
   const { base, index } = resolveBase(trip, baseId);
   const match = nameMatcher(name, base.name);
+  // pedido só com palavras genéricas ou o nome da cidade ("Hotel", "Pousada"): nada a casar, sem gastar busca
+  if (!match) throw new TripOpError(frameText(trip).notFound(name, base.name));
   const q = stayQuery(trip, base, index, { query: name, limit: NAME_SEARCH_LIMIT });
   const res = await findStays({ ...q, breakfast: undefined, parking: undefined }, serpCtx(trip, ctx));
   const hit = bestByName(res.stays.filter((st) => nearBase(base, st)), match);

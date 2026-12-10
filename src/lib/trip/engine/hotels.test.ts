@@ -107,8 +107,18 @@ describe("findHotelByName", () => {
   const named = (...names: string[]) => ({ properties: names.map((name) => ({ name, rate_per_night: { extracted_lowest: 300 } })) });
 
   it("exato vence o que só contém o pedido, mesmo vindo depois de um não relacionado", async () => {
-    const f = routedFetch({ google: named("Pousada Sol", "Hotel Lisboa Plaza", "Hotel Lisboa") });
-    expect((await findHotelByName(lodgingTrip(), "lisboa", "Hotel Lisboa", ctxOf(f))).name).toBe("Hotel Lisboa");
+    const f = routedFetch({ google: named("Pousada Sol", "Hotel Splendide Plaza", "Hotel Splendide") });
+    expect((await findHotelByName(lodgingTrip(), "lisboa", "Hotel Splendide", ctxOf(f))).name).toBe("Hotel Splendide");
+  });
+
+  it("pedido só com palavras genéricas ou a cidade da base não casa e nem busca", async () => {
+    const lugano = lodgingTrip();
+    lugano.frame!.bases[0].name = "Lugano";
+    for (const [trip, name] of [[lodgingTrip(), "Hotel"], [lodgingTrip(), "Pousada"], [lugano, "Hotel Lugano"], [lodgingTrip(), "  de  "]] as const) {
+      const f = routedFetch({ google: named("Hotel Lugano Centro", "Hotel Splendide"), geocode: {} });
+      await expect(findHotelByName(trip, "lisboa", name, ctxOf(f))).rejects.toBeInstanceOf(TripOpError);
+      expect(f).not.toHaveBeenCalled();
+    }
   });
 
   it("nome curto contido no pedido (Hotel, Ibis) não é escolhido", async () => {
