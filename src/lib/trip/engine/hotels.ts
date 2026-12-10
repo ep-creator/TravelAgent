@@ -137,11 +137,15 @@ const serpCtx = (trip: Trip, ctx: OpContext) => ({
   locale: localeOrDefault(trip.lang),
 });
 
-/** Hotéis para a base (só lê; não altera a viagem). `query` troca o bairro por um texto livre. */
+/**
+ * Hotéis para a base (só lê; não altera a viagem). `query` troca o bairro por um texto livre. Só devolve o que o
+ * `pinHotel` aceitaria pelo mesmo nome: perto da base (até 50 km) e com nome que distingue o hotel (não só "Hotel" ou
+ * a cidade). Assim, todo hotel oferecido na tela pode ser fixado.
+ */
 export async function searchHotels(trip: Trip, q: { base: string; query?: string }, ctx: OpContext): Promise<Stay[]> {
   const { base, index } = resolveBase(trip, q.base);
   const res = await findStays(stayQuery(trip, base, index, q.query ? { query: q.query } : {}), serpCtx(trip, ctx));
-  return res.stays;
+  return res.stays.filter((st) => nearBase(base, st) && nameMatcher(st.name, base.name) !== null);
 }
 
 /**

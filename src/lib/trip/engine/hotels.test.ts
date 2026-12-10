@@ -34,9 +34,10 @@ describe("searchHotels", () => {
   it("usa as datas reais da base e não altera a viagem", async () => {
     const trip = lodgingTrip();
     const before = JSON.stringify(trip);
-    const f = routedFetch({ google: luganodante });
+    const inPorto = { properties: [{ ...luganodante.properties[0], name: "Hotel Luganodante Porto", gps_coordinates: { latitude: 41.145, longitude: -8.61 } }] };
+    const f = routedFetch({ google: inPorto });
     const stays = await searchHotels(trip, { base: "Porto" }, ctxOf(f));
-    expect(stays.map((s) => s.name)).toEqual(["Hotel Luganodante Lisboa"]);
+    expect(stays.map((s) => s.name)).toEqual(["Hotel Luganodante Porto"]);
     const u = new URL(urls(f).find((x) => x.includes("serpapi"))!);
     expect(u.searchParams.get("check_in_date")).toBe("2026-11-13"); // Lisboa tem 3 noites a partir de 11/10
     expect(u.searchParams.get("check_out_date")).toBe("2026-11-15");
@@ -63,6 +64,25 @@ describe("searchHotels", () => {
     const f = routedFetch({ google: luganodante });
     await searchHotels(lodgingTrip(), { base: "lisboa", query: "perto do Rossio" }, ctxOf(f));
     expect(new URL(urls(f)[0]).searchParams.get("q")).toBe("perto do Rossio, Lisboa");
+  });
+
+  it("só oferece o que o pinHotel aceitaria: longe da base ou de nome genérico fica de fora; o nome oferecido, fixado, dá certo (I4)", async () => {
+    const at = (name: string, latitude: number, longitude: number) => ({ name, gps_coordinates: { latitude, longitude }, rate_per_night: { extracted_lowest: 300 } });
+    const google = {
+      properties: [
+        at("Hotel Luganodante Lisboa", 38.714, -9.135),
+        at("Hotel Luganodante Lisboa São Paulo", -23.55, -46.63),
+        at("Hotel Lisboa", 38.715, -9.136),
+        at("Pousada", 38.716, -9.137),
+      ],
+    };
+    const f = routedFetch({ google, geocode: {} });
+    const stays = await searchHotels(lodgingTrip(), { base: "lisboa", query: "Luganodante" }, ctxOf(f));
+    expect(stays.map((s) => s.name)).toEqual(["Hotel Luganodante Lisboa"]);
+    const { applyOps } = await import("./apply");
+    const out = await applyOps(lodgingTrip(), [{ kind: "pinHotel", base: "lisboa", name: stays[0].name }], ctxOf(f));
+    expect(out.trip.frame?.bases[0].areas[0].stays[0].name).toBe("Hotel Luganodante Lisboa");
+    expect(out.changes[0].label).toBe("Hotel escolhido: Hotel Luganodante Lisboa.");
   });
 
   it("base inexistente → TripOpError; sem esqueleto → TripOpError", async () => {
