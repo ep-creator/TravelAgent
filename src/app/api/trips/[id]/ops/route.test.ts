@@ -114,6 +114,8 @@ describe("POST /api/trips/[id]/ops", () => {
     const en = await post({ baseVersion: 0, ops: [{ kind: "removeItem", day: 1, index: 0 }] }, ID, { cookie: "ta_lang=en" });
     expect(en.status).toBe(400);
     expect((await en.json()).error).toBe("This trip isn't ready yet; continue in the chat.");
+    // tela velha (a viagem virou rascunho em outra aba): o conflito vem antes, para ela recarregar e ir à conversa
+    expect((await post({ baseVersion: 3, ops: [{ kind: "setNights", base: "lisboa", nights: 2 }] })).status).toBe(409);
     // um lote misto também é recusado inteiro
     expect((await post({ baseVersion: 0, ops: [{ kind: "renameTrip", title: "A" }, { kind: "setCar", base: "lisboa", use: true }] })).status).toBe(400);
     expect((await defaultTripStore().get(ID))?.version).toBeUndefined();

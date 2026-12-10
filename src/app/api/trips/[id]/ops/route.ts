@@ -40,6 +40,11 @@ export async function POST(req: Request, ctx: RouteContext<"/api/trips/[id]/ops"
   if (!body.success) return Response.json({ error: msg(req).invalidOps }, { status: 400 });
   const { baseVersion, ops } = body.data;
 
+  // checagem barata antes de abrir o fluxo; o `runOps` confere de novo sob a trava. Antes do estágio: uma tela velha
+  // (a viagem virou rascunho em outra aba) recebe o conflito, recarrega e segue para a conversa
+  const current = tripVersion(trip);
+  if (current !== baseVersion) return Response.json({ error: msg(req).tripConflict, version: current }, { status: 409 });
+
   // rascunho (entrevista, esqueleto): sem dias, só o nome e as regras mudam pela tela; o resto segue na conversa
   if (tripStage(trip) !== "ready" && ops.some((op) => !DRAFT_OPS.has(op.kind))) {
     return Response.json({ error: msg(req).notReady }, { status: 400 });
@@ -61,10 +66,6 @@ export async function POST(req: Request, ctx: RouteContext<"/api/trips/[id]/ops"
   if (needsModel && !process.env.GOOGLE_GENERATIVE_AI_API_KEY) {
     return Response.json({ error: msg(req).noApiKey }, { status: 500 });
   }
-
-  // checagem barata antes de abrir o fluxo; o `runOps` confere de novo sob a trava
-  const current = tripVersion(trip);
-  if (current !== baseVersion) return Response.json({ error: msg(req).tripConflict, version: current }, { status: 409 });
 
   const locale = localeFromRequest(req);
   const stream = ndjsonStream(
