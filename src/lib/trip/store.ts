@@ -203,6 +203,8 @@ export function createTripStore(dir: string) {
         shareToken: null,
         ...(nextOwner ? { ownerId: nextOwner } : {}),
       };
+      // a cópia começa sem revisão (nem o teto diário da original)
+      delete copy.review;
       await this.save(copy);
       return copy;
     },

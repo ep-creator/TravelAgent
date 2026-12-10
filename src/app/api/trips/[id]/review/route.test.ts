@@ -1,0 +1,121 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { defaultTripStore } from "@/lib/trip/store";
+import { lodgingTrip } from "@/lib/trip/engine/__fixtures__/trip";
+import { findingId } from "@/lib/review/policy";
+import type { ReviewFinding } from "@/lib/review/schema";
+import { runReview } from "@/lib/review/run";
+import { GET, POST } from "./route";
+import { POST as DISMISS } from "./dismiss/route";
+
+vi.mock("@/lib/review/run", () => ({ runReview: vi.fn() }));
+vi.mock("@/lib/agent/model", () => ({ plannerModel: () => ({}) }));
+const mockRun = vi.mocked(runReview);
+
+const ID = "abcdefghij";
+const ctx = { params: Promise.resolve({ id: ID }) };
+let cwd: string;
+let ip = 0;
+
+const f = { category: "documents", severity: "high", action: "warn", message: "Passaporte com 6 meses de validade." } as ReviewFinding;
+const finding: ReviewFinding = { ...f, id: findingId(f) };
+
+const url = `http://localhost/api/trips/${ID}/review`;
+const post = (path = "", body?: unknown, headers: Record<string, string> = {}) =>
+  new Request(url + path, { method: "POST", headers: { "x-forwarded-for": `10.9.0.${++ip}`, ...headers }, body: body === undefined ? undefined : JSON.stringify(body) });
+
+beforeEach(async () => {
+  cwd = await mkdtemp(join(tmpdir(), "review-route-"));
+  vi.spyOn(process, "cwd").mockReturnValue(cwd);
+  vi.stubEnv("GOOGLE_GENERATIVE_AI_API_KEY", "test");
+  mockRun.mockReset();
+  mockRun.mockResolvedValue([finding]);
+  await defaultTripStore().save(lodgingTrip());
+});
+afterEach(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await rm(cwd, { recursive: true, force: true });
+});
+
+describe("GET /api/trips/[id]/review", () => {
+  it("viagem antiga: findings vazio e at nulo", async () => {
+    const res = await GET(new Request(url), ctx);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ findings: [], at: null });
+  });
+
+  it("depois de uma revisão devolve os achados guardados", async () => {
+    await POST(post(), ctx);
+    const body = (await (await GET(new Request(url), ctx)).json()) as { findings: ReviewFinding[]; at: string };
+    expect(body.findings).toEqual([finding]);
+    expect(body.at).toMatch(/^\d{4}-\d\d-\d\dT/);
+  });
+
+  it("viagem que não existe: 404", async () => {
+    const res = await GET(new Request(url), { params: Promise.resolve({ id: "zzzzzzzzzz" }) });
+    expect(res.status).toBe(404);
+  });
+});
+
+describe("POST /api/trips/[id]/review", () => {
+  it("devolve achados e o que foi aplicado", async () => {
+    const res = await POST(post(), ctx);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ findings: [finding], applied: [] });
+  });
+
+  it("rascunho: 400", async () => {
+    await defaultTripStore().save({ ...lodgingTrip(), stage: "frame", days: [] });
+    const res = await POST(post(), ctx);
+    expect(res.status).toBe(400);
+    expect(mockRun).not.toHaveBeenCalled();
+  });
+
+  it("sem acesso (viagem inexistente): 404", async () => {
+    const res = await POST(post(), { params: Promise.resolve({ id: "zzzzzzzzzz" }) });
+    expect(res.status).toBe(404);
+  });
+
+  it("sem chave de IA: 500 sem chamar o modelo", async () => {
+    vi.stubEnv("GOOGLE_GENERATIVE_AI_API_KEY", "");
+    const res = await POST(post(), ctx);
+    expect(res.status).toBe(500);
+    expect(mockRun).not.toHaveBeenCalled();
+  });
+
+  it("4ª revisão do dia: 429 traduzido (pt e en) e o modelo não é chamado de novo", async () => {
+    for (let i = 0; i < 3; i++) expect((await POST(post(), ctx)).status).toBe(200);
+    const pt = await POST(post(), ctx);
+    expect(pt.status).toBe(429);
+    expect(await pt.json()).toEqual({ error: "Já revisei esta viagem 3 vezes hoje; tente amanhã." });
+    const en = await POST(post("", undefined, { cookie: "ta_lang=en" }), ctx);
+    expect(en.status).toBe(429);
+    expect(await en.json()).toEqual({ error: "I've already reviewed this trip 3 times today; try tomorrow." });
+    expect(mockRun).toHaveBeenCalledTimes(3);
+  });
+
+  it("erro do modelo: 502 amigável", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    mockRun.mockRejectedValue(new Error("boom"));
+    const res = await POST(post(), ctx);
+    expect(res.status).toBe(502);
+    expect(typeof ((await res.json()) as { error: string }).error).toBe("string");
+  });
+});
+
+describe("POST /api/trips/[id]/review/dismiss", () => {
+  it("dispensa o achado: 200 e ele sai da lista", async () => {
+    await POST(post(), ctx);
+    const res = await DISMISS(post("/dismiss", { id: finding.id }), ctx);
+    expect(res.status).toBe(200);
+    expect(((await (await GET(new Request(url), ctx)).json()) as { findings: unknown[] }).findings).toEqual([]);
+  });
+
+  it("corpo inválido: 400; viagem inexistente: 404", async () => {
+    expect((await DISMISS(post("/dismiss", { id: "" }), ctx)).status).toBe(400);
+    expect((await DISMISS(post("/dismiss", { id: "x" }), { params: Promise.resolve({ id: "zzzzzzzzzz" }) })).status).toBe(404);
+  });
+});

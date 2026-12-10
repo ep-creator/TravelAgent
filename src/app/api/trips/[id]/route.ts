@@ -20,6 +20,7 @@ export async function GET(req: Request, ctx: RouteContext<"/api/trips/[id]">) {
     // Nunca vaza token de compartilhamento para visitante
     const rest = { ...trip };
     delete rest.shareToken;
+    delete rest.review;
     return Response.json(rest);
   }
   return Response.json(trip);

@@ -75,7 +75,7 @@ export function runOps(o: {
 /**
  * Restaura a versão anterior inteira. O conteúdo restaurado é salvo com `versão atual + 1` (os números só crescem,
  * então um push futuro nunca sobrescreve um arquivo do histórico) e a desfeita não entra no histórico: não há refazer.
- * Os metadados de acesso (link de compartilhamento, dono) ficam os atuais. Numa viagem pronta, a versão anterior de
+ * Os metadados (link de compartilhamento, dono, revisão) ficam os atuais. Numa viagem pronta, a versão anterior de
  * outro estágio (a de antes da montagem) não é restaurada: conta como nada a desfazer, e ela fica no histórico.
  */
 export function undoTrip(o: { store: TripStore; tripId: string; baseVersion: number }): Promise<{ trip: Trip; label: string }> {
@@ -89,6 +89,7 @@ export function undoTrip(o: { store: TripStore; tripId: string; baseVersion: num
       ...popped.trip,
       id: o.tripId,
       shareToken: current.shareToken,
+      review: current.review,
       ownerId: current.ownerId,
       version: tripVersion(current) + 1,
     };
@@ -114,8 +115,10 @@ export function rememberPlaces(o: { store: TripStore; tripId: string; places: Pl
   });
 }
 
-/** Metadados de acesso (link de compartilhamento) sob a mesma trava (o patch pode ser função da viagem lida dentro dela); não mexe na versão nem no histórico. */
-export function updateTripMeta(o: { store: TripStore; tripId: string; patch: Partial<Pick<Trip, "shareToken">> | ((current: Trip) => Partial<Pick<Trip, "shareToken">>) }): Promise<Trip> {
+type MetaPatch = Partial<Pick<Trip, "shareToken" | "review">>;
+
+/** Metadados (link de compartilhamento, revisão) sob a mesma trava (o patch pode ser função da viagem lida dentro dela); não mexe na versão nem no histórico. */
+export function updateTripMeta(o: { store: TripStore; tripId: string; patch: MetaPatch | ((current: Trip) => MetaPatch) }): Promise<Trip> {
   return withTripLock(o.tripId, async () => {
     const trip = await o.store.get(o.tripId);
     if (!trip) throw new TripOpError(TEXT[localeOrDefault(undefined)].notFound);

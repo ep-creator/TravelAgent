@@ -1,5 +1,6 @@
 import { ADJ } from "@/lib/frame/adjust.text";
 import { OPS_TEXT } from "@/lib/trip/engine/ops.text";
+import { REVIEW_TEXT } from "@/lib/review/service.text";
 import { SINGLE_BASE_TEXT } from "@/lib/frame/single-base.text";
 import type { Locale } from "./locale";
 import { localeFromRequest } from "./request";
@@ -25,6 +26,8 @@ const PT = {
   oneLongOp: "Uma operação demorada por vez.",
   nothingToUndo: "Não há o que desfazer.",
   notReady: "Esta viagem ainda não está pronta; continue na conversa.",
+  reviewCap: REVIEW_TEXT.pt.cap,
+  reviewBusy: REVIEW_TEXT.pt.busy,
   hotelsFailed: "Não consegui buscar hotéis agora. Tente de novo.",
   authDisabled: "Autenticação desativada.",
   badOrigin: "Origem inválida.",
@@ -61,6 +64,8 @@ const EN: typeof PT = {
   oneLongOp: "One long operation at a time.",
   nothingToUndo: "Nothing to undo.",
   notReady: "This trip isn't ready yet; continue in the chat.",
+  reviewCap: REVIEW_TEXT.en.cap,
+  reviewBusy: REVIEW_TEXT.en.busy,
   hotelsFailed: "Couldn't find hotels right now. Try again.",
   authDisabled: "Authentication is turned off.",
   badOrigin: "Invalid origin.",

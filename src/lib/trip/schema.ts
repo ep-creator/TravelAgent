@@ -2,6 +2,7 @@ import { z } from "zod";
 import { TravelerProfileSchema } from "@/lib/profile";
 import { PlaceSchema } from "@/lib/tools/places";
 import { TripFrameSchema } from "@/lib/frame/schema";
+import type { ReviewFinding } from "@/lib/review/schema";
 import { RangeSchema } from "./range";
 
 export { RangeSchema, type Range } from "./range";
@@ -91,6 +92,22 @@ export const OverviewSchema = z.object({
 export const TRIP_STAGES = ["interview", "frame", "ready"] as const;
 export type TripStage = (typeof TRIP_STAGES)[number];
 
+/**
+ * Estado da revisão "viajante experiente" (metadado: não gera versão nem histórico). Os achados são validados com
+ * `ReviewFindingSchema` ao ler (review/service.ts); aqui só o formato, para não importar o motor de operações
+ * (que importa este arquivo) e criar um ciclo.
+ */
+export const ReviewStateSchema = z.object({
+  findings: z.array(z.custom<ReviewFinding>((v) => !!v && typeof v === "object" && !Array.isArray(v))).max(20),
+  /** ISO do fim da última revisão ("" quando só houve dispensa). */
+  at: z.string(),
+  /** Ids dispensados (os 200 mais recentes). */
+  dismissed: z.array(z.string().max(120)).max(200),
+  /** Revisões do dia (data UTC AAAA-MM-DD): o teto diário. */
+  runs: z.object({ date: z.string(), count: z.number().int().min(0) }),
+});
+export type ReviewState = z.infer<typeof ReviewStateSchema>;
+
 export const TripSchema = z.object({
   id: z.string().regex(/^[A-Za-z0-9_-]{10}$/),
   createdAt: z.string(),
@@ -114,6 +131,8 @@ export const TripSchema = z.object({
   version: z.number().int().min(0).optional(),
   /** Estágio da viagem; ausente (viagens antigas) = `ready`. */
   stage: z.enum(TRIP_STAGES).optional(),
+  /** Última revisão do viajante experiente; viagens antigas não têm. */
+  review: ReviewStateSchema.optional(),
 }).superRefine((trip, ctx) => {
   if ((trip.stage ?? "ready") === "ready" && trip.days.length < 1) {
     ctx.addIssue({ code: "too_small", origin: "array", minimum: 1, inclusive: true, path: ["days"], message: "days precisa de ao menos 1 item" });

@@ -48,6 +48,7 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
   if (canReadTrip(trip, user, share)) {
     const safeTrip = { ...trip };
     delete safeTrip.shareToken;
+    delete safeTrip.review;
     return <TripView initialTrip={safeTrip} readOnly />;
   }
   if (isAuthEnabled() && !user) {

@@ -376,3 +376,20 @@ describe("desfazer não atravessa a montagem (I1a)", () => {
     expect(u.trip.profile.pacing).toBeUndefined();
   });
 });
+
+describe("review como metadado", () => {
+  const review = { findings: [], at: "2026-12-10T10:00:00.000Z", dismissed: ["a"], runs: { date: "2026-12-10", count: 1 } };
+
+  it("updateTripMeta grava review sem versão nova nem histórico, e o desfazer não o desfaz", async () => {
+    const store = await setup();
+    await updateTripMeta({ store, tripId: ID, patch: { review } });
+    const saved = await store.get(ID);
+    expect(saved?.review).toEqual(review);
+    expect(saved?.version).toBeUndefined();
+    expect(await store.versionCount(ID)).toBe(0);
+
+    await run(store, 0, [rename("Novo")]);
+    const u = await undoTrip({ store, tripId: ID, baseVersion: 1 });
+    expect(u.trip.review).toEqual(review);
+  });
+});
