@@ -119,6 +119,7 @@ export const en: Dict = {
     yourTrips: "Your trips",
     showLess: "Show less",
     showAll: (n: number) => `Show all (${n})`,
+    draft: "draft",
     newName: "New trip name",
     cancel: "Cancel",
     save: "Save",

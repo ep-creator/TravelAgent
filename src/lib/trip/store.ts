@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import { mkdir, readdir, readFile, rename, rm, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { dataPath } from "../data-dir";
-import { TripSchema, tripVersion, type Trip } from "./schema";
+import { TripSchema, tripStage, tripVersion, type Trip, type TripStage } from "./schema";
 import { tripSubtitle } from "./view";
 import { localeOrDefault, type Locale } from "@/lib/i18n/locale";
 
@@ -32,6 +32,8 @@ export type TripSummary = {
   createdAt: string;
   /** Versão atual (sem `version` = 0): a tela a manda como `baseVersion` ao renomear. */
   version: number;
+  /** Estágio (sem `stage` = ready); rascunhos abrem na conversa. */
+  stage: TripStage;
 };
 
 /** Quantas versões anteriores ficam guardadas por viagem. */
@@ -128,6 +130,7 @@ export function createTripStore(dir: string) {
             ...(coverImage ? { coverImage } : {}),
             createdAt: t.createdAt,
             version: tripVersion(t),
+            stage: tripStage(t),
           };
         });
     },

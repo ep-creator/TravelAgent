@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { MAX_VERSIONS, createTripStore, isTripId, newTripId, withTripLock } from "./store";
-import { TripSchema, tripVersion, type Trip } from "./schema";
+import { TripSchema, tripStage, tripVersion, type Trip } from "./schema";
 
 const trip = (id: string): Trip => ({
   id,
@@ -215,5 +215,37 @@ describe("versão, histórico e trava", () => {
     const parsed = TripSchema.parse(t);
     expect(tripVersion(parsed)).toBe(0);
     expect(tripVersion({ ...parsed, version: 3 })).toBe(3);
+  });
+});
+
+describe("estágio da viagem", () => {
+  const draft = (extra: Partial<Trip> = {}): unknown => ({ ...trip("abcdefghij"), days: [], ...extra });
+
+  it("rascunho em entrevista aceita days vazio", () => {
+    const parsed = TripSchema.safeParse(draft({ stage: "interview" }));
+    expect(parsed.success).toBe(true);
+    expect(parsed.success && tripStage(parsed.data)).toBe("interview");
+  });
+  it("frame aceita days vazio", () => {
+    expect(TripSchema.safeParse(draft({ stage: "frame" })).success).toBe(true);
+  });
+  it("ready com days vazio falha", () => {
+    expect(TripSchema.safeParse(draft({ stage: "ready" })).success).toBe(false);
+  });
+  it("sem estágio (viagem antiga = pronta) com days vazio falha", () => {
+    expect(TripSchema.safeParse(draft()).success).toBe(false);
+    expect(tripStage(trip("abcdefghij"))).toBe("ready");
+  });
+  it("list devolve o rascunho com stage e 0 dias", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "trips-"));
+    const store = createTripStore(dir);
+    await store.save(draft({ stage: "interview" }) as Trip);
+    await store.save(trip("klmnopqrst"));
+    const list = await store.list();
+    const d = list.find((t) => t.id === "abcdefghij")!;
+    expect(d.stage).toBe("interview");
+    expect(d.daysCount).toBe(0);
+    expect(d.coverImage).toBeUndefined();
+    expect(list.find((t) => t.id === "klmnopqrst")!.stage).toBe("ready");
   });
 });

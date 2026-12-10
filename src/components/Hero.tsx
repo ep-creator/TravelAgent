@@ -266,7 +266,7 @@ export function Hero({ initialTrips }: { initialTrips?: TripSummary[] }) {
                         </div>
                       </form>
                     ) : (
-                      <Link href={`/trip/${t.id}`} className="group flex items-center gap-3.5">
+                      <Link href={t.stage === "ready" ? `/trip/${t.id}` : `/chat/${t.id}`} className="group flex items-center gap-3.5">
                         <div className="flex h-16 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-soft text-muted">
                           {t.coverImage ? (
                             <PlacePhoto src={t.coverImage} alt="" className="h-full w-full object-cover" />
@@ -279,9 +279,15 @@ export function Hero({ initialTrips }: { initialTrips?: TripSummary[] }) {
                         </div>
                         <div className="min-w-0 flex-1">
                           <p className="truncate font-semibold text-[15px] text-ink group-hover:text-accent">{t.destination}</p>
-                          <p className="mt-0.5 text-xs tabular-nums text-ink-2">
-                            {tx.days(t.daysCount)} · {tx.stops(t.placedStops)}
-                          </p>
+                          {t.stage === "ready" ? (
+                            <p className="mt-0.5 text-xs tabular-nums text-ink-2">
+                              {tx.days(t.daysCount)} · {tx.stops(t.placedStops)}
+                            </p>
+                          ) : (
+                            <p className="mt-0.5">
+                              <span className="rounded-full border border-line-strong px-2 py-0.5 text-[11px] text-ink-2">{tx.draft}</span>
+                            </p>
+                          )}
                           <p className="mt-0.5 line-clamp-1 text-xs text-muted">{t.subtitle}</p>
                         </div>
                       </Link>

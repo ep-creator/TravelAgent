@@ -117,6 +117,7 @@ export const pt = {
     yourTrips: "Suas viagens",
     showLess: "Ver menos",
     showAll: (n: number) => `Ver todas (${n})`,
+    draft: "rascunho",
     newName: "Novo nome da viagem",
     cancel: "Cancelar",
     save: "Salvar",

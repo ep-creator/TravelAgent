@@ -88,6 +88,9 @@ export const OverviewSchema = z.object({
   essentials: EssentialsSchema.optional(),
 });
 
+export const TRIP_STAGES = ["interview", "frame", "ready"] as const;
+export type TripStage = (typeof TRIP_STAGES)[number];
+
 export const TripSchema = z.object({
   id: z.string().regex(/^[A-Za-z0-9_-]{10}$/),
   createdAt: z.string(),
@@ -98,7 +101,8 @@ export const TripSchema = z.object({
   climate: ClimateSchema.nullable(),
   coverImage: z.url({ protocol: /^https?$/ }).optional().catch(undefined),
   places: z.array(PlaceSchema),
-  days: z.array(DaySchema).min(1),
+  /** Vazio só fora de `ready` (rascunho em entrevista ou com esqueleto, ainda sem roteiro). */
+  days: z.array(DaySchema),
   overview: OverviewSchema,
   /** Viagens antigas não têm custos: a tela some com o orçamento. */
   costs: CostsSchema.optional(),
@@ -108,8 +112,16 @@ export const TripSchema = z.object({
   lang: z.enum(["pt", "en"]).optional(),
   /** Versão do conteúdo, incrementada a cada edição pelo motor; ausente (viagens antigas) = 0. */
   version: z.number().int().min(0).optional(),
+  /** Estágio da viagem; ausente (viagens antigas) = `ready`. */
+  stage: z.enum(TRIP_STAGES).optional(),
+}).superRefine((trip, ctx) => {
+  if ((trip.stage ?? "ready") === "ready" && trip.days.length < 1) {
+    ctx.addIssue({ code: "too_small", origin: "array", minimum: 1, inclusive: true, path: ["days"], message: "days precisa de ao menos 1 item" });
+  }
 });
 export type Trip = z.infer<typeof TripSchema>;
+
+export const tripStage = (trip: { stage?: TripStage }): TripStage => trip.stage ?? "ready";
 
 export const tripVersion = (trip: Trip): number => trip.version ?? 0;
 
