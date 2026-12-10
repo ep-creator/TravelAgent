@@ -4,6 +4,13 @@ import type { ReviewFinding } from "./schema";
 /** Lista fechada do que o revisor pode aplicar sozinho: não toca escolhas do viajante (em updateItem, só slot/time). */
 export const AUTO_OPS: ReadonlySet<string> = new Set(["moveItem", "moveToDay", "swapDays", "swapStop", "updateItem"]);
 
+/**
+ * O que o revisor nunca propõe (nem como pergunta): tirar regra da pessoa, refazer a viagem mais barata ou o esqueleto
+ * por texto livre, renomear a viagem e reescrever o título/resumo de um dia. A correção ou a opção que trouxer uma delas
+ * sai inteira (as operações dependem umas das outras); sem correção, o achado vira `warn`.
+ */
+export const FORBIDDEN_OPS: ReadonlySet<string> = new Set(["removeRule", "cheaper", "frameCustom", "renameTrip", "updateDay"]);
+
 /** Categorias em que um achado sem ligação com um dia/base/item ainda faz sentido. */
 const GENERIC_OK: ReadonlySet<string> = new Set(["documents", "health", "money"]);
 
@@ -23,7 +30,10 @@ function normalize(s: string): string {
   return s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
 }
 
-/** Id estável: categoria:base:dia:lugar + hash curto da mensagem normalizada. */
+/**
+ * Id estável: categoria:base:dia:lugar + o assunto (`topic`, que o prompt pede em todo achado): outra redação da
+ * mesma mensagem dá o mesmo id. Só sem assunto vale o hash curto da mensagem normalizada.
+ */
 export function findingId(f: Pick<ReviewFinding, "category" | "day" | "baseId" | "placeId" | "message"> & { topic?: string }): string {
   const key = f.topic ? `t-${f.topic}` : shortHash(normalize(f.message));
   const id = `${f.category}:${f.baseId ?? ""}:${f.day ?? ""}:${f.placeId ?? ""}:${key}`;
@@ -58,13 +68,27 @@ function opIsAuto(op: Op, trip?: Trip): boolean {
   return true;
 }
 
+const allowedOps = (ops: readonly Op[]) => ops.every((op) => !FORBIDDEN_OPS.has(op.kind));
+
+/** Tira do achado a correção e as opções com operação proibida (sem elas, o campo some). */
+function withoutForbidden(f: ReviewFinding): ReviewFinding {
+  const out = { ...f };
+  if (out.fix && !allowedOps(out.fix)) delete out.fix;
+  if (out.options) {
+    const kept = out.options.filter((o) => allowedOps(o.ops));
+    if (kept.length) out.options = kept;
+    else delete out.options;
+  }
+  return out;
+}
+
 /** Garante em código a política auto/ask/warn, o anti-ruído e o teto de achados por rodada. */
 export function enforcePolicy(findings: ReviewFinding[], o: { dismissed: string[]; max?: number; trip?: Trip }): ReviewFinding[] {
   const dismissed = new Set(o.dismissed);
   const seen = new Set<string>();
   const out: ReviewFinding[] = [];
   for (const raw of findings) {
-    const f: ReviewFinding = { ...raw, id: findingId(raw) };
+    const f: ReviewFinding = withoutForbidden({ ...raw, id: findingId(raw) });
     if (dismissed.has(f.id) || seen.has(f.id)) continue;
     if (f.day === undefined && !f.baseId && !f.placeId && !GENERIC_OK.has(f.category)) continue;
     const hasFix = (f.fix?.length ?? 0) > 0 || (f.options?.length ?? 0) > 0;
@@ -75,4 +99,39 @@ export function enforcePolicy(findings: ReviewFinding[], o: { dismissed: string[
   }
   out.sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity]);
   return out.slice(0, o.max ?? 8);
+}
+
+/** Os dias que uma operação automática mexe (as duas pontas de uma troca ou mudança de dia). */
+function touchedDays(op: Op): number[] {
+  switch (op.kind) {
+    case "swapDays":
+      return [op.dayA, op.dayB];
+    case "moveToDay":
+      return [op.fromDay, op.toDay];
+    case "moveItem":
+    case "updateItem":
+    case "swapStop":
+    case "removeItem":
+    case "addItem":
+      return [op.day];
+    default:
+      return [];
+  }
+}
+
+/**
+ * Quais achados `auto` entram no lote automático: os já aplicados sozinhos numa revisão anterior (`autoApplied`: a
+ * pessoa pode ter desfeito) e os que mexem num dia já mexido por outro do lote (os índices de um mudariam sob o
+ * outro) não entram e viram `ask`. A ordem é a da política (por severidade): o primeiro de cada dia ganha.
+ */
+export function autoBatch(findings: ReviewFinding[], o: { autoApplied?: readonly string[] } = {}): ReviewFinding[] {
+  const before = new Set(o.autoApplied ?? []);
+  const taken = new Set<number>();
+  return findings.map((f) => {
+    if (f.action !== "auto") return f;
+    const days = (f.fix ?? []).flatMap(touchedDays);
+    if (before.has(f.id) || days.some((d) => taken.has(d))) return { ...f, action: "ask" };
+    for (const d of days) taken.add(d);
+    return f;
+  });
 }

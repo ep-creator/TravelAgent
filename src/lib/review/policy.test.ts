@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CHECKLIST } from "./checklist.text";
 import type { Trip } from "@/lib/trip/schema";
-import { enforcePolicy, findingId } from "./policy";
+import { autoBatch, enforcePolicy, findingId, FORBIDDEN_OPS } from "./policy";
 import { REVIEW_CATEGORIES, type ReviewFinding } from "./schema";
 
 const base = (over: Partial<ReviewFinding> = {}): ReviewFinding => ({
@@ -131,5 +131,76 @@ describe("CHECKLIST", () => {
     }
     expect(CHECKLIST.pt).toContain("topic");
     expect(CHECKLIST.en).toContain("topic");
+  });
+});
+
+describe("M-a: operações que o revisor nunca propõe", () => {
+  it("removeRule, cheaper, frameCustom, renameTrip e updateDay estão na lista", () => {
+    expect([...FORBIDDEN_OPS].sort()).toEqual(["cheaper", "frameCustom", "removeRule", "renameTrip", "updateDay"]);
+  });
+  it("correção com op proibida sai inteira: sem correção, o achado vira warn", () => {
+    for (const fix of [
+      [{ kind: "removeRule", id: "r1" }],
+      [{ kind: "cheaper" }],
+      [{ kind: "frameCustom", instruction: "mais barato" }],
+      [{ kind: "renameTrip", title: "x" }],
+      [{ kind: "moveItem", day: 1, index: 0, toIndex: 1 }, { kind: "updateDay", day: 1, title: "x" }],
+    ] as ReviewFinding["fix"][]) {
+      const [f] = enforcePolicy([base({ message: JSON.stringify(fix), fix })], { dismissed: [] });
+      expect(f.fix).toBeUndefined();
+      expect(f.action).toBe("warn");
+    }
+  });
+  it("opção com op proibida sai; as outras ficam", () => {
+    const [f] = enforcePolicy(
+      [
+        base({
+          action: "ask",
+          options: [
+            { label: "a", ops: [{ kind: "cheaper" }] },
+            { label: "b", ops: [{ kind: "setCar", base: "a", use: false }] },
+          ],
+        }),
+      ],
+      { dismissed: [] },
+    );
+    expect(f.options?.map((o) => o.label)).toEqual(["b"]);
+    expect(f.action).toBe("ask");
+    const [g] = enforcePolicy([base({ action: "ask", options: [{ label: "a", ops: [{ kind: "removeRule", id: "r1" }] }] })], { dismissed: [] });
+    expect(g.options).toBeUndefined();
+    expect(g.action).toBe("warn");
+  });
+});
+
+describe("autoBatch (I5, I9)", () => {
+  const auto = (message: string, fix: ReviewFinding["fix"]) => ({ ...base({ message, fix }), id: message });
+
+  it("dois auto no mesmo dia: o primeiro fica auto, o segundo vira ask", () => {
+    const out = autoBatch([
+      auto("a", [{ kind: "updateItem", day: 1, index: 0, patch: { slot: "afternoon" } }]),
+      auto("b", [{ kind: "moveItem", day: 1, index: 1, toIndex: 0 }]),
+      auto("c", [{ kind: "moveItem", day: 3, index: 1, toIndex: 0 }]),
+    ]);
+    expect(out.map((f) => f.action)).toEqual(["auto", "ask", "auto"]);
+  });
+
+  it("swapDays e moveToDay mexem nos dois dias", () => {
+    const out = autoBatch([
+      auto("a", [{ kind: "swapDays", dayA: 1, dayB: 2 }]),
+      auto("b", [{ kind: "moveToDay", fromDay: 3, index: 0, toDay: 2 }]),
+      auto("c", [{ kind: "swapStop", day: 4, index: 0, placeId: "p", why: "" }]),
+      auto("d", [{ kind: "moveToDay", fromDay: 5, index: 0, toDay: 4 }]),
+    ]);
+    expect(out.map((f) => f.action)).toEqual(["auto", "ask", "auto", "ask"]);
+  });
+
+  it("achado já corrigido sozinho antes (autoApplied) não volta a ser aplicado: vira ask", () => {
+    const out = autoBatch([auto("a", [{ kind: "moveItem", day: 1, index: 1, toIndex: 0 }])], { autoApplied: ["a"] });
+    expect(out[0].action).toBe("ask");
+  });
+
+  it("ask e warn passam como vieram", () => {
+    const ask = { ...base({ action: "ask", fix: [{ kind: "moveItem", day: 1, index: 1, toIndex: 0 }] }), id: "x" };
+    expect(autoBatch([ask])).toEqual([ask]);
   });
 });
