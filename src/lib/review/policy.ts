@@ -1,3 +1,4 @@
+import type { Trip } from "@/lib/trip/schema";
 import type { ReviewFinding } from "./schema";
 
 /** Lista fechada do que o revisor pode aplicar sozinho: não toca escolhas do viajante (em updateItem, só slot/time). */
@@ -23,15 +24,33 @@ function normalize(s: string): string {
 }
 
 /** Id estável: categoria:base:dia:lugar + hash curto da mensagem normalizada. */
-export function findingId(f: Pick<ReviewFinding, "category" | "day" | "baseId" | "placeId" | "message">): string {
-  return `${f.category}:${f.baseId ?? ""}:${f.day ?? ""}:${f.placeId ?? ""}:${shortHash(normalize(f.message))}`;
+export function findingId(f: Pick<ReviewFinding, "category" | "day" | "baseId" | "placeId" | "message"> & { topic?: string }): string {
+  const key = f.topic ? `t-${f.topic}` : shortHash(normalize(f.message));
+  const id = `${f.category}:${f.baseId ?? ""}:${f.day ?? ""}:${f.placeId ?? ""}:${key}`;
+  return id.length <= 120 ? id : `${id.slice(0, 100)}:${shortHash(id)}`.slice(0, 120);
 }
 
 type Op = NonNullable<ReviewFinding["fix"]>[number];
 
 /** Uma op pode ser aplicada sozinha? Na lista fechada; updateItem só muda slot/time. */
-function opIsAuto(op: Op): boolean {
+function opIsAuto(op: Op, trip?: Trip): boolean {
   if (!AUTO_OPS.has(op.kind)) return false;
+  if (trip) {
+    const baseOf = (n: number) => trip.days.find((d) => d.n === n)?.base;
+    if (op.kind === "moveToDay") {
+      const a = baseOf(op.fromDay);
+      return a !== undefined && a === baseOf(op.toDay);
+    }
+    if (op.kind === "swapDays") {
+      const a = baseOf(op.dayA);
+      return a !== undefined && a === baseOf(op.dayB);
+    }
+    if (op.kind === "swapStop") {
+      const a = baseOf(op.day);
+      const place = trip.places.find((pl) => pl.id === op.placeId);
+      return a !== undefined && place?.baseId === a;
+    }
+  }
   if (op.kind === "updateItem") {
     const patch = op.patch as Record<string, unknown>;
     return Object.entries(patch).every(([k, v]) => v === undefined || k === "slot" || k === "time");
@@ -40,7 +59,7 @@ function opIsAuto(op: Op): boolean {
 }
 
 /** Garante em código a política auto/ask/warn, o anti-ruído e o teto de achados por rodada. */
-export function enforcePolicy(findings: ReviewFinding[], o: { dismissed: string[]; max?: number }): ReviewFinding[] {
+export function enforcePolicy(findings: ReviewFinding[], o: { dismissed: string[]; max?: number; trip?: Trip }): ReviewFinding[] {
   const dismissed = new Set(o.dismissed);
   const seen = new Set<string>();
   const out: ReviewFinding[] = [];
@@ -50,7 +69,7 @@ export function enforcePolicy(findings: ReviewFinding[], o: { dismissed: string[
     if (f.day === undefined && !f.baseId && !f.placeId && !GENERIC_OK.has(f.category)) continue;
     const hasFix = (f.fix?.length ?? 0) > 0 || (f.options?.length ?? 0) > 0;
     if (f.action !== "warn" && !hasFix) f.action = "warn";
-    else if (f.action === "auto" && ((f.options?.length ?? 0) > 0 || !f.fix!.every(opIsAuto))) f.action = "ask";
+    else if (f.action === "auto" && ((f.options?.length ?? 0) > 0 || !f.fix!.every((x) => opIsAuto(x, o.trip)))) f.action = "ask";
     seen.add(f.id);
     out.push(f);
   }

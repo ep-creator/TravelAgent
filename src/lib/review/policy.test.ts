@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { CHECKLIST } from "./checklist.text";
+import type { Trip } from "@/lib/trip/schema";
 import { enforcePolicy, findingId } from "./policy";
-import type { ReviewFinding } from "./schema";
+import { REVIEW_CATEGORIES, type ReviewFinding } from "./schema";
 
 const base = (over: Partial<ReviewFinding> = {}): ReviewFinding => ({
   id: "x",
@@ -63,7 +64,49 @@ describe("enforcePolicy", () => {
   });
 });
 
+const trip = {
+  days: [{ n: 1, base: "a" }, { n: 2, base: "a" }, { n: 3, base: "b" }],
+  places: [{ id: "p1", baseId: "a" }, { id: "p2", baseId: "b" }],
+} as unknown as Trip;
+const act = (fix: ReviewFinding["fix"]) => enforcePolicy([base({ fix })], { dismissed: [], trip })[0].action;
+
+describe("enforcePolicy com a viagem (mesma base)", () => {
+  it("moveToDay", () => {
+    expect(act([{ kind: "moveToDay", fromDay: 1, index: 0, toDay: 3 }])).toBe("ask");
+    expect(act([{ kind: "moveToDay", fromDay: 1, index: 0, toDay: 2 }])).toBe("auto");
+  });
+  it("swapDays", () => {
+    expect(act([{ kind: "swapDays", dayA: 1, dayB: 3 }])).toBe("ask");
+    expect(act([{ kind: "swapDays", dayA: 1, dayB: 2 }])).toBe("auto");
+  });
+  it("swapStop (lugar desconhecido conta como outra base)", () => {
+    expect(act([{ kind: "swapStop", day: 1, index: 0, placeId: "p2", why: "" }])).toBe("ask");
+    expect(act([{ kind: "swapStop", day: 1, index: 0, placeId: "zz", why: "" }])).toBe("ask");
+    expect(act([{ kind: "swapStop", day: 1, index: 0, placeId: "p1", why: "" }])).toBe("auto");
+  });
+});
+
+describe("regras extras", () => {
+  it("fix misto vira ask; options sem fix vira ask", () => {
+    const [a] = enforcePolicy([base({ fix: [{ kind: "moveItem", day: 1, index: 0, toIndex: 1 }, { kind: "setCar", base: "a", use: false }] })], { dismissed: [] });
+    expect(a.action).toBe("ask");
+    const [b] = enforcePolicy([base({ options: [{ label: "x", ops: [{ kind: "moveItem", day: 1, index: 0, toIndex: 1 }] }] })], { dismissed: [] });
+    expect(b.action).toBe("ask");
+  });
+  it("time null segue auto; tip null vira ask", () => {
+    expect(act([{ kind: "updateItem", day: 1, index: 0, patch: { time: null } }])).toBe("auto");
+    expect(act([{ kind: "updateItem", day: 1, index: 0, patch: { tip: null } }])).toBe("ask");
+  });
+});
+
 describe("findingId", () => {
+  it("mesmo topic com outra redação dá o mesmo id", () => {
+    const a = findingId({ category: "documents", message: "Precisa de ETIAS", topic: "etias" });
+    expect(a).toBe(findingId({ category: "documents", message: "Registre o ETIAS antes", topic: "etias" }));
+  });
+  it("baseId longo continua com no máximo 120", () => {
+    expect(findingId({ category: "car", baseId: "b".repeat(80), placeId: "p".repeat(80), day: 3, message: "x" }).length).toBeLessThanOrEqual(120);
+  });
   it("é igual para a mesma mensagem com espaços, caixa e acentos diferentes", () => {
     const a = findingId({ category: "car", day: 3, message: "Estacionamento  Já reservado?" });
     const b = findingId({ category: "car", day: 3, message: " estacionamento já   reservado? " });
@@ -76,7 +119,11 @@ describe("findingId", () => {
 
 describe("CHECKLIST", () => {
   it("existe em pt e en", () => {
-    expect(CHECKLIST.pt).toContain("documents");
-    expect(CHECKLIST.en).toContain("documents");
+    for (const c of REVIEW_CATEGORIES) {
+      expect(CHECKLIST.pt).toContain(c);
+      expect(CHECKLIST.en).toContain(c);
+    }
+    expect(CHECKLIST.pt).toContain("topic");
+    expect(CHECKLIST.en).toContain("topic");
   });
 });

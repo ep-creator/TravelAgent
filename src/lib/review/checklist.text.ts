@@ -9,8 +9,8 @@ export const CHECKLIST: Record<Locale, string> = {
 - bookings (Reservas com antecedência): ingressos que esgotam (Última Ceia, Alhambra, Sagrada Família...), entrada com hora marcada.
 - car (Carro): estacionamento do hotel, ZTL, cidades sem carro, vinheta ou pedágio, balsa com carro (reserva), taxa de devolução em outra cidade ou país, pneu de inverno ou corrente.
 - logistics (Logística): check-in versus horário de chegada, guarda-volumes em dia de troca de base, sem mala no carro em parada turística, aeroporto até o hotel.
-- health e money (Outros): altitude, vacinas, lugares só com dinheiro, taxa turística.
-Regras: cite sempre o dia, a base ou o item da viagem (aviso genérico sem ligação com esta viagem é proibido, exceto documentos, saúde e dinheiro). Verifique na web o que muda (horários, fechamentos, feriados, exigências) e traga a fonte. Não repita o que a pessoa já dispensou.`,
+- health, money e other (Outros): altitude, vacinas, lugares só com dinheiro, taxa turística.
+Regras: cite sempre o dia, a base ou o item da viagem (aviso genérico sem ligação com esta viagem é proibido, exceto documentos, saúde e dinheiro). Verifique na web o que muda (horários, fechamentos, feriados, exigências) e traga a fonte. Em achado sem dia, base nem item, preencha "topic": uma chave curta em minúsculas com hífens (ex.: "etias", "passport-validity"), sempre a mesma para o mesmo assunto. Não repita o que a pessoa já dispensou.`,
   en: `Check the trip, category by category, and only report what applies to THIS trip:
 - documents: visa or electronic authorization (ETIAS, ESTA, UK ETA), passport valid for 6 months, Schengen 90/180 rule, international driving permit (Italy, Austria, Japan...), mandatory insurance.
 - age (Age/height): minimum age to rent a car and the young-driver fee, child seats, attractions with minimum age or height, family rooms.
@@ -18,6 +18,6 @@ Regras: cite sempre o dia, a base ou o item da viagem (aviso genérico sem liga�
 - bookings (Advance bookings): tickets that sell out (The Last Supper, Alhambra, Sagrada Familia...), timed entry.
 - car: hotel parking, ZTL, car-free towns, vignette or tolls, car ferry (reservation), drop-off fee in another city or country, winter tires or chains.
 - logistics: check-in versus arrival time, luggage storage on base-change days, no luggage left in the car at tourist stops, airport to hotel.
-- health and money (Other): altitude, vaccines, cash-only places, tourist tax.
-Rules: always cite the day, base or item of the trip (a generic warning not tied to this trip is forbidden, except documents, health and money). Check the web for what changes (hours, closures, holidays, entry requirements) and bring the source. Do not repeat what the person already dismissed.`,
+- health, money and other (Other): altitude, vaccines, cash-only places, tourist tax.
+Rules: always cite the day, base or item of the trip (a generic warning not tied to this trip is forbidden, except documents, health and money). Check the web for what changes (hours, closures, holidays, entry requirements) and bring the source. For a finding with no day, base or item, fill in "topic": a short lowercase key with hyphens (e.g. "etias", "passport-validity"), always the same for the same subject. Do not repeat what the person already dismissed.`,
 };
