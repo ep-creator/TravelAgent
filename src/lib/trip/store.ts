@@ -203,11 +203,14 @@ export function createTripStore(dir: string) {
         .filter(isTripId);
       let claimed = 0;
       for (const id of ids) {
-        const trip = await this.get(id);
-        if (trip && !trip.ownerId) {
+        // sob a trava da viagem: lê e grava sem atropelar uma operação em curso
+        const took = await withTripLock(id, async () => {
+          const trip = await this.get(id);
+          if (!trip || trip.ownerId) return false;
           await this.save({ ...trip, ownerId });
-          claimed++;
-        }
+          return true;
+        });
+        if (took) claimed++;
       }
       return claimed;
     },

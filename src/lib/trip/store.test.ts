@@ -159,6 +159,28 @@ describe("versão, histórico e trava", () => {
     expect(order.indexOf("b1:start")).toBeLessThan(order.indexOf("a1:end"));
   });
 
+  it("claimUnowned grava sob a trava: não perde a edição de quem a segura (M-b)", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "trips-claim-"));
+    const store = createTripStore(dir);
+    await store.save(trip("claimAAAAA"));
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    let read!: () => void;
+    const readDone = new Promise<void>((r) => (read = r));
+    const holder = withTripLock("claimAAAAA", async () => {
+      const t = (await store.get("claimAAAAA"))!;
+      read();
+      await gate;
+      await store.save({ ...t, title: "Editada" });
+    });
+    await readDone;
+    const claim = store.claimUnowned("user-1");
+    setTimeout(release, 50);
+    await holder;
+    expect(await claim).toBe(1);
+    expect(await store.get("claimAAAAA")).toMatchObject({ title: "Editada", ownerId: "user-1" });
+  });
+
   it("schema aceita viagem sem version e item lodging; tripVersion padrão 0", () => {
     const t = trip("abcdefghij");
     t.days[0].items.push({ slot: "morning", placeId: null, title: "Hotel", note: "", walkMinFromPrev: null, role: "lodging" });

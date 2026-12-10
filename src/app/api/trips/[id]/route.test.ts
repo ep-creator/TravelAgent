@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { defaultTripStore } from "@/lib/trip/store";
+import { defaultTripStore, withTripLock } from "@/lib/trip/store";
 import type { Trip } from "@/lib/trip/schema";
 import { DELETE, GET, PATCH, POST } from "./route";
 
@@ -115,6 +115,29 @@ describe("/api/trips/[id]", () => {
 
     const missingRes = await GET(new Request("http://localhost/api/trips/AbCdEf1234"), ctx("AbCdEf1234"));
     expect(missingRes.status).toBe(404);
+  });
+});
+
+describe("DELETE e a trava da viagem (M-b)", () => {
+  it("DELETE espera a operação que segura a trava: a viagem não ressuscita", async () => {
+    const store = defaultTripStore();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    let read!: () => void;
+    const readDone = new Promise<void>((r) => (read = r));
+    // como o runOps: lê a viagem sob a trava, trabalha e salva a versão nova
+    const holder = withTripLock("AbCdEf1234", async () => {
+      const t = (await store.get("AbCdEf1234"))!;
+      read();
+      await gate;
+      await store.save({ ...t, title: "Editada" });
+    });
+    await readDone;
+    const del = DELETE(new Request("http://localhost/api/trips/AbCdEf1234", { method: "DELETE" }), ctx("AbCdEf1234"));
+    setTimeout(release, 50);
+    await holder;
+    expect((await del).status).toBe(200);
+    expect(await store.get("AbCdEf1234")).toBeNull();
   });
 });
 

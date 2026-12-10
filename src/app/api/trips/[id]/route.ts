@@ -6,7 +6,7 @@ import { TripEditSchema } from "@/lib/trip/edit";
 import { opErrorResponse } from "@/lib/trip/engine/http";
 import { runOps } from "@/lib/trip/engine/service";
 import { tripVersion } from "@/lib/trip/schema";
-import { defaultTripStore } from "@/lib/trip/store";
+import { defaultTripStore, withTripLock } from "@/lib/trip/store";
 import { msg } from "@/lib/i18n/api";
 import { localeFromRequest } from "@/lib/i18n/request";
 
@@ -92,7 +92,8 @@ export async function DELETE(req: Request, ctx: RouteContext<"/api/trips/[id]">)
   const store = defaultTripStore();
   const orig = await store.get(id);
   if (!orig || !canEditTrip(orig, auth.user)) return Response.json({ error: msg(req).tripNotFound }, { status: 404 });
-  const ok = await store.remove(id);
+  // sob a trava: uma operação em curso termina antes, e o `save` dela não ressuscita a viagem
+  const ok = await withTripLock(id, () => store.remove(id));
   if (!ok) return Response.json({ error: msg(req).tripNotFound }, { status: 404 });
   return Response.json({ ok: true });
 }
