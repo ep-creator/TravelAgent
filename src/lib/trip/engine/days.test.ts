@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { exampleFrame } from "@/lib/frame/__fixtures__/frame";
 import type { TripFrame } from "@/lib/frame/schema";
+import { reconcileLodging } from "../lodging";
 import { dayPlan, type PlannedDay } from "../days";
 import type { Day, Item, Trip } from "../schema";
 import { lodgingTrip } from "./__fixtures__/trip";
@@ -86,6 +87,22 @@ describe("reconcileDays", () => {
     expect(titles(out)).toEqual(["a-1", "a-2", "gerado-3", "gerado-4", "c-5", "c-6"]);
   });
 
+  it("base intacta com check-in e café tirados à mão não é tocada; dias gerados e bases deslocadas ganham o deles", async () => {
+    const trip0 = reconcileLodging(tripOf(frameOf(["a", 3], ["b", 2], ["c", 1])));
+    const isGen = (i: Item) => i.role === "lodging" || (i.role === "meal" && /caf|break/i.test(i.title));
+    expect(trip0.days[0].items.some((i) => i.role === "lodging")).toBe(true);
+    expect(trip0.days[2].items.some(isGen)).toBe(true);
+    const trip: Trip = {
+      ...trip0,
+      days: trip0.days.map((d) => (d.n === 1 || d.n === 3 ? { ...d, items: d.items.filter((i) => !isGen(i)) } : d)),
+    };
+    const out = await reconcileDays(trip, frameOf(["a", 3], ["b", 1], ["c", 2]), ctx);
+    expect(out.days.slice(0, 3)).toEqual(trip.days.slice(0, 3));
+    expect(out.days[0].items.some((i) => i.role === "lodging")).toBe(false);
+    expect(out.days[4].items.some((i) => i.role === "lodging")).toBe(true);
+    expect(out.days[5].items.some((i) => i.role === "meal")).toBe(true);
+  });
+
   it("nada mudou no plano: dias idênticos e modelo não chamado", async () => {
     const trip = tripOf(frameOf(["a", 3], ["b", 2]));
     const out = await reconcileDays(trip, trip.frame!, {});
@@ -108,8 +125,8 @@ describe("reconcileDays", () => {
       return { days: o.planned.map((p) => ({ n: p.n, type: p.type, base: p.base, title: "x", summary: "", items: [] })), places: [] };
     });
     const onProgress = vi.fn();
-    await reconcileDays(trip, next, { ...ctx, onProgress });
-    expect(onProgress).toHaveBeenCalledWith({ op: 0, message: expect.any(String) });
+    await reconcileDays(trip, next, { ...ctx, onProgress }, 3);
+    expect(onProgress).toHaveBeenCalledWith({ op: 3, message: expect.any(String) });
     const o = generateDaysMock.mock.calls[0][0];
     expect(o.frame).toBe(next);
     expect(o.existing.days.map((d: Day) => d.n)).toEqual([1, 2, 3, 4, 6]);
