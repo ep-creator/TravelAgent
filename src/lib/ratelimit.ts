@@ -29,11 +29,16 @@ export function createRateLimiter(o: { limit: number; windowMs: number; now?: ()
 }
 
 export function clientKey(req: Request, userId?: string) {
+  return clientKeyOf(req.headers, userId);
+}
+
+/** A mesma chave a partir dos cabeçalhos (páginas do servidor, que não têm o `Request`). */
+export function clientKeyOf(headers: Pick<Headers, "get">, userId?: string) {
   if (userId) return `user:${userId}`;
   return (
-    req.headers.get("cf-connecting-ip")?.trim() ||
-    req.headers.get("x-real-ip")?.trim() ||
-    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    headers.get("cf-connecting-ip")?.trim() ||
+    headers.get("x-real-ip")?.trim() ||
+    headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
     "local"
   );
 }

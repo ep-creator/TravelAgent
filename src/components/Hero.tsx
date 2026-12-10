@@ -44,7 +44,7 @@ export function Hero({ initialTrips }: { initialTrips?: TripSummary[] }) {
 
   useEffect(() => {
     setMapView({ mode: "horizon" });
-    router.prefetch("/chat");
+    // /chat cria um rascunho a cada visita: nada de pré-carregar
     let active = true;
     if (initialTrips === undefined) {
       fetch("/api/trips")
@@ -58,7 +58,7 @@ export function Hero({ initialTrips }: { initialTrips?: TripSummary[] }) {
       active = false;
       clearTimeout(leaveTimer.current);
     };
-  }, [router, initialTrips]);
+  }, [initialTrips]);
 
   const renameSavedTrip = async (id: string) => {
     const clean = editingTitle.trim();

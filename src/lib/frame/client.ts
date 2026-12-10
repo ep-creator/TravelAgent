@@ -33,15 +33,17 @@ const NONE = Symbol("sem esqueleto");
 /**
  * O esqueleto corrente: o último `output.frame` com `ok: true` entre propor, ajustar e aprovar.
  * Um `frameReset` posterior (o perfil mudou) vale como "sem esqueleto"; um proposeFrame depois dele volta a valer.
+ * Sem nenhum dos dois na conversa, vale `fallback` (o esqueleto guardado na viagem).
  */
-export function latestFrame(messages: AgentUIMessage[]): TripFrame | null {
+export function latestFrame(messages: AgentUIMessage[], fallback: TripFrame | null = null): TripFrame | null {
   const found = lastOf<TripFrame | typeof NONE>(messages, (part) => {
     if (isReset(part)) return NONE;
     if (!FRAME_TOOLS.has(part.type) || !("state" in part) || part.state !== "output-available") return undefined;
     const out = part.output as { ok?: boolean; frame?: TripFrame };
     return out.ok && out.frame ? out.frame : undefined;
   });
-  return found === undefined || found === NONE ? null : found;
+  if (found === undefined) return fallback;
+  return found === NONE ? null : found;
 }
 
 /** O id da última chamada de proposeFrame/adjustFrame que deu certo (só o cartão dela fica aberto); nenhum depois de um reset. */
@@ -57,14 +59,15 @@ export function activeFrameCard(messages: AgentUIMessage[]): string | undefined 
 /**
  * O perfil mais recente: o último resultado de updateTravelerProfile, ou o perfil que um
  * adjustFrame bem-sucedido devolveu (troca do tipo de hospedagem), o que vier depois.
+ * Sem nenhum na conversa, vale `fallback` (o perfil guardado na viagem).
  */
-export function latestProfile(messages: AgentUIMessage[]): TravelerProfile {
+export function latestProfile(messages: AgentUIMessage[], fallback: TravelerProfile = emptyProfile()): TravelerProfile {
   return (
     lastOf(messages, (part) => {
       if (part.type === "tool-updateTravelerProfile" && part.state === "output-available") return part.output.profile;
       if (part.type === "tool-adjustFrame" && part.state === "output-available" && part.output.ok) return part.output.profile;
       return undefined;
-    }) ?? emptyProfile()
+    }) ?? fallback
   );
 }
 

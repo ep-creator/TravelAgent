@@ -60,6 +60,12 @@ describe("reset do esqueleto (frameReset)", () => {
     const again = { ...tool("proposeFrame", { ok: true, frame: v2 }), toolCallId: "p2" };
     expect(activeFrameCard([msg("a", [propose]), msg("b", [reset, again])])).toBe("p2");
   });
+
+  it("latestFrame: sem esqueleto na conversa vale o da viagem; um reset na conversa ganha dele", () => {
+    expect(latestFrame([msg("a", [{ type: "text", text: "oi" }])], v2)?.version).toBe(2);
+    expect(latestFrame([msg("a", [tool("proposeFrame", { ok: true, frame: v1 })])], v2)?.version).toBe(1);
+    expect(latestFrame([msg("b", [reset])], v2)).toBeNull();
+  });
 });
 
 describe("flightFacts", () => {
@@ -107,6 +113,11 @@ describe("latestProfile", () => {
 
   it("sem nada → perfil vazio", () => {
     expect(latestProfile([])).toEqual({ inferred: [] });
+  });
+
+  it("sem perfil na conversa vale o da viagem; o da conversa ganha dele", () => {
+    expect(latestProfile([], p2)).toEqual(p2);
+    expect(latestProfile([msg("a", [tool("updateTravelerProfile", { profile: p1, missing: [] })])], p2)).toEqual(p1);
   });
 
   it("vale o perfil de adjustFrame (ok: true) quando é o mais recente", () => {

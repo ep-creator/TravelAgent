@@ -3,10 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { takeHandoff } from "@/lib/chat/handoff";
 import { focusOf } from "@/lib/map/focus";
 import { useMapMode } from "@/lib/map/view";
-import type { TripFrame } from "@/lib/frame/schema";
 import type { TravelerProfile } from "@/lib/profile";
 import { frameRequired } from "@/lib/trip/body";
 import { useLocale, useT } from "@/lib/i18n/client";
@@ -20,13 +18,14 @@ type Event = ({ type: "progress" } & ProgressEvent) | { type: "done"; id: string
 const initial = (): Record<ProgressStep, StepState> =>
   Object.fromEntries(PROGRESS_STEPS.map((s) => [s, { status: "waiting" }])) as Record<ProgressStep, StepState>;
 
-export function TripBuilder() {
+/**
+ * A montagem do roteiro de um rascunho: o servidor usa o perfil, o esqueleto aprovado e a conversa guardados e grava
+ * os dias na mesma viagem. Sem viagem para montar (`tripId` nulo), mostra o caminho de volta à conversa.
+ */
+export function TripBuilder({ tripId, destination }: { tripId: string | null; destination?: TravelerProfile["destination"] }) {
   const router = useRouter();
   const locale = useLocale();
   const tx = useT().build;
-  const userTextsRef = useRef<string[]>([]);
-  const frameRef = useRef<TripFrame | undefined>(undefined);
-  const [profile, setProfile] = useState<TravelerProfile | null | undefined>(undefined);
   const [steps, setSteps] = useState(initial);
   const [error, setError] = useState<string | null>(null);
   // sem esqueleto aprovado, tentar de novo não adianta: só voltar à conversa
@@ -36,20 +35,16 @@ export function TripBuilder() {
   useMapMode({
     mode: "panel",
     slot: "trip-map trip-map-mobile",
-    focus: profile?.destination ? focusOf(profile.destination) : undefined,
+    focus: destination ? focusOf(destination) : undefined,
   });
 
   const run = useCallback(
-    async (p: TravelerProfile, userTexts: string[], frame: TripFrame | undefined) => {
+    async (id: string) => {
       setError(null);
       setNeedsFrame(false);
       setSteps(initial());
       try {
-        const res = await fetch("/api/trips", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ profile: p, userTexts, frame }),
-        });
+        const res = await fetch(`/api/trips/${id}/build`, { method: "POST" });
         if (!res.ok || !res.body) {
           const body = (await res.json().catch(() => ({}))) as { error?: string };
           if (res.status === 400 && body.error === frameRequired(locale)) setNeedsFrame(true);
@@ -70,20 +65,18 @@ export function TripBuilder() {
     [router, locale, tx.failed],
   );
 
-  // lê o perfil guardado pela conversa e começa (uma vez, mesmo no StrictMode)
+  // começa a montagem (uma vez, mesmo no StrictMode)
   useEffect(() => {
+    if (!tripId) return;
     const t = setTimeout(() => {
-      const h = takeHandoff();
-      setProfile(h?.profile ?? null);
-      userTextsRef.current = h?.userTexts ?? [];
-      frameRef.current = h?.frame;
-      if (h && !started.current) {
-        started.current = true;
-        void run(h.profile, h.userTexts, h.frame);
-      }
+      if (started.current) return;
+      started.current = true;
+      void run(tripId);
     }, 0);
     return () => clearTimeout(t);
-  }, [run]);
+  }, [run, tripId]);
+
+  const chatHref = tripId ? `/chat/${tripId}` : "/chat";
 
   return (
     <div className="flex h-dvh flex-col">
@@ -95,11 +88,11 @@ export function TripBuilder() {
       </div>
       <div className="flex min-h-0 flex-1">
         <section id="main-content" className="pointer-events-auto flex w-full flex-col gap-8 overflow-y-auto bg-bg px-8 py-10 lg:w-[560px] lg:flex-none lg:border-r lg:border-line lg:px-14">
-          {profile === null ? (
+          {!tripId ? (
             <div className="flex flex-col gap-4">
               <h1 className="font-serif text-[44px] leading-none">{tx.nothingTitle}</h1>
               <p className="text-ink-2">{tx.nothing}</p>
-              <Link href="/chat" className="btn-press inline-flex min-h-11 w-fit items-center rounded-full bg-ink px-5 font-semibold text-bg">
+              <Link href="/chat" prefetch={false} className="btn-press inline-flex min-h-11 w-fit items-center rounded-full bg-ink px-5 font-semibold text-bg">
                 {tx.goToChat}
               </Link>
             </div>
@@ -108,7 +101,7 @@ export function TripBuilder() {
               <div>
                 <h1 className="font-serif text-[52px] leading-[0.95] tracking-tight">{tx.heading}</h1>
                 <p className="mt-4 max-w-[42ch] text-[17px] leading-relaxed text-ink-2">
-                  {profile?.destination ? `${profile.destination.name}. ` : ""}
+                  {destination ? `${destination.name}. ` : ""}
                   {tx.intro}
                 </p>
               </div>
@@ -151,14 +144,14 @@ export function TripBuilder() {
                     {!needsFrame && (
                       <button
                         type="button"
-                        onClick={() => profile && run(profile, userTextsRef.current, frameRef.current)}
+                        onClick={() => void run(tripId)}
                         className="btn-press min-h-11 rounded-full bg-ink px-5 font-semibold text-bg"
                       >
                         {tx.retry}
                       </button>
                     )}
                     <Link
-                      href="/chat"
+                      href={chatHref}
                       className={`btn-press inline-flex min-h-11 items-center rounded-full px-5 ${needsFrame ? "bg-ink font-semibold text-bg" : "border border-line-strong"}`}
                     >
                       {tx.backToChat}

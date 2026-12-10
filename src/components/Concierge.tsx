@@ -4,16 +4,15 @@ import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { stashHandoff } from "@/lib/chat/handoff";
 import { toolNote } from "@/lib/chat/notes";
 import { readiness } from "@/lib/chat/readiness";
-import { clearChatSession, loadChatSession, saveChatSession } from "@/lib/chat/session";
 import type { MapPoint } from "@/lib/map/points";
 import { focusOf } from "@/lib/map/focus";
 import { useMapMode } from "@/lib/map/view";
 import { activeFrameCard, isFraming, latestFrame, latestProfile, type AgentUIMessage } from "@/lib/frame/client";
 import { frameMapView, type FramePeek } from "@/lib/frame/map";
-import { emptyProfile, missingForItinerary, REQUIRED_FOR_ITINERARY } from "@/lib/profile";
+import type { TripFrame } from "@/lib/frame/schema";
+import { missingForItinerary, REQUIRED_FOR_ITINERARY, type TravelerProfile } from "@/lib/profile";
 import type { Place } from "@/lib/tools/places";
 import { FrameCard } from "./frame/FrameCard";
 import { UsageFooter } from "./frame/UsageFooter";
@@ -52,17 +51,41 @@ const NOTEBOOK_PAD = 380;
 // cartões recolhidos (versões anteriores) não mexem no mapa
 const noPeek = () => {};
 
-export function Concierge({ initialQuery }: { initialQuery: string }) {
+/** Chaves da conversa de antes (guardada na aba); a conversa agora vive com a viagem, no servidor. */
+const OLD_SESSION_KEYS = ["ta:chat-session:v1", "ta:pending-profile"];
+
+export function Concierge({
+  tripId,
+  initialMessages,
+  initialQuery,
+  initialProfile,
+  initialFrame,
+}: {
+  tripId: string;
+  initialMessages: AgentUIMessage[];
+  initialQuery: string;
+  initialProfile: TravelerProfile;
+  initialFrame: TripFrame | null;
+}) {
   const router = useRouter();
   const locale = useLocale();
   const tx = useT().chat;
-  const transport = useMemo(() => new DefaultChatTransport<AgentUIMessage>({ api: "/api/chat" }), []);
-  const { messages, setMessages, sendMessage, status, error, regenerate, stop } = useChat<AgentUIMessage>({ transport });
+  // o servidor guarda o histórico e monta o contexto: o pedido leva só a mensagem nova
+  const transport = useMemo(
+    () =>
+      new DefaultChatTransport<AgentUIMessage>({
+        api: `/api/trips/${tripId}/chat`,
+        prepareSendMessagesRequest: ({ messages }) => ({ body: { message: messages.at(-1) } }),
+      }),
+    [tripId],
+  );
+  const { messages, sendMessage, status, error, regenerate, stop } = useChat<AgentUIMessage>({ id: tripId, messages: initialMessages, transport });
 
-  // O perfil vive no cliente e vai junto em cada requisição (ainda sem banco).
-  const profile = useMemo(() => latestProfile(messages), [messages]);
-  // o esqueleto também vive no cliente: o cartão ativo mostra este (já com a aprovação, se houver)
-  const frame = useMemo(() => latestFrame(messages), [messages]);
+  // perfil e esqueleto exibidos: os resultados das ferramentas (cada um já gravado na viagem pelo motor);
+  // sem nenhum na conversa, os guardados na viagem
+  const profile = useMemo(() => latestProfile(messages, initialProfile), [messages, initialProfile]);
+  // o cartão ativo mostra este esqueleto (já com a aprovação, se houver)
+  const frame = useMemo(() => latestFrame(messages, initialFrame), [messages, initialFrame]);
   const activeCard = useMemo(() => activeFrameCard(messages), [messages]);
   const places = useMemo(() => latestPlaces(messages), [messages]);
   const points: MapPoint[] = places.map((p, i) => ({ id: p.id, name: p.name, latitude: p.latitude, longitude: p.longitude, label: String(i + 1) }));
@@ -87,33 +110,24 @@ export function Concierge({ initialQuery }: { initialQuery: string }) {
         },
   );
 
-  // Primeira mensagem vinda da tela inicial; caso contrário, retoma a conversa salva na aba.
+  // a conversa guardada na aba (versões anteriores) não vale mais: some na primeira carga
+  useEffect(() => {
+    try {
+      for (const key of OLD_SESSION_KEYS) sessionStorage.removeItem(key);
+    } catch {}
+  }, []);
+
+  // Primeira mensagem vinda da tela inicial (uma vez, mesmo no StrictMode); a conversa guardada já veio do servidor.
   const sentInitial = useRef(false);
-  const restored = useRef(false);
   useEffect(() => {
     if (!initialQuery || sentInitial.current) return;
     const t = setTimeout(() => {
       sentInitial.current = true;
-      clearChatSession();
-      sendMessage({ text: initialQuery }, { body: { profile: emptyProfile() } });
-      window.history.replaceState(null, "", "/chat"); // um F5 não reenvia
+      sendMessage({ text: initialQuery });
+      window.history.replaceState(null, "", `/chat/${tripId}`); // um F5 não reenvia
     }, 0);
     return () => clearTimeout(t);
-  }, [initialQuery, sendMessage]);
-
-  useEffect(() => {
-    if (initialQuery || restored.current) return;
-    const t = setTimeout(() => {
-      restored.current = true;
-      const saved = loadChatSession();
-      if (saved.length > 0) setMessages(saved);
-    }, 0);
-    return () => clearTimeout(t);
-  }, [initialQuery, setMessages]);
-
-  useEffect(() => {
-    if (status === "ready" && messages.length > 0) saveChatSession(messages);
-  }, [status, messages]);
+  }, [initialQuery, sendMessage, tripId]);
 
   const [input, setInput] = useState("");
   const [confirmReset, setConfirmReset] = useState(false);
@@ -135,11 +149,12 @@ export function Concierge({ initialQuery }: { initialQuery: string }) {
     if (!t || busy) return;
     nearBottomRef.current = true;
     setConfirmReset(false);
-    sendMessage({ text: t }, { body: { profile, frame: frame ?? undefined } });
+    sendMessage({ text: t });
     setInput("");
   };
 
-  const resetChat = () => {
+  // a conversa é desta viagem: recomeçar é abrir outra viagem (o rascunho atual continua em "Minhas viagens")
+  const startNewTrip = () => {
     if (frame && !confirmReset) {
       setConfirmReset(true);
       clearTimeout(confirmTimer.current);
@@ -147,11 +162,8 @@ export function Concierge({ initialQuery }: { initialQuery: string }) {
       return;
     }
     clearTimeout(confirmTimer.current);
-    clearChatSession();
-    setMessages([]);
-    setActiveId(undefined);
-    setPeeked(null);
     setConfirmReset(false);
+    router.push("/chat");
   };
 
   useEffect(() => {
@@ -164,13 +176,8 @@ export function Concierge({ initialQuery }: { initialQuery: string }) {
   const ready = readiness(profile, locale);
   const totalReq = REQUIRED_FOR_ITINERARY.length;
   const doneReq = totalReq - missingForItinerary(profile).length;
-  const buildTrip = () => {
-    const userTexts = messages
-      .filter((m) => m.role === "user")
-      .flatMap((m) => m.parts.flatMap((part) => (part.type === "text" ? [part.text] : [])));
-    stashHandoff({ profile, userTexts, frame: frame ?? undefined });
-    router.push("/trip/new");
-  };
+  // o roteiro é montado no servidor, na mesma viagem, a partir do perfil, do esqueleto e da conversa guardados
+  const buildTrip = () => router.push(`/trip/new?trip=${tripId}`);
   const canBuild = ready.ready && frame?.status === "approved";
   const readyText = !ready.ready || !frame ? ready.text : canBuild ? tx.frameApproved : tx.frameDraft;
   const framing = isFraming(messages);
@@ -183,12 +190,12 @@ export function Concierge({ initialQuery }: { initialQuery: string }) {
           {messages.length > 0 && !busy && (
             <button
               type="button"
-              onClick={resetChat}
+              onClick={startNewTrip}
               className={`btn-press min-h-11 rounded-full border px-4 text-sm ${
                 confirmReset ? "border-warn text-warn" : "border-line-strong text-ink-2 hover:border-ink hover:text-ink"
               }`}
             >
-              {confirmReset ? tx.confirmReset : tx.newChat}
+              {confirmReset ? tx.confirmReset : tx.startNewTrip}
             </button>
           )}
         </SiteHeader>
@@ -324,7 +331,7 @@ export function Concierge({ initialQuery }: { initialQuery: string }) {
             {error && (
               <div role="alert" className="rounded-2xl border border-line-strong bg-surface p-4 text-sm">
                 <p>{friendlyError(error.message, tx.replyFailed)}</p>
-                <button type="button" onClick={() => regenerate({ body: { profile, frame: frame ?? undefined } })} className="mt-2 font-semibold underline underline-offset-4">
+                <button type="button" onClick={() => regenerate()} className="mt-2 font-semibold underline underline-offset-4">
                   {tx.retry}
                 </button>
               </div>

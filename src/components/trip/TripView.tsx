@@ -397,7 +397,7 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
             </>
           ) : (
             <>
-              <Link href="/chat" className="btn-press hidden min-h-11 items-center rounded-full border border-line-strong px-4 hover:bg-soft md:inline-flex">
+              <Link href="/chat" prefetch={false} className="btn-press hidden min-h-11 items-center rounded-full border border-line-strong px-4 hover:bg-soft md:inline-flex">
                 {tx.chat}
               </Link>
               <button
@@ -470,7 +470,7 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
         </SiteHeader>
         {!readOnly && mobileMenuOpen && (
           <div id="trip-mobile-actions" className="flex flex-wrap items-center gap-2 border-b border-line bg-surface px-4 py-3 text-sm md:hidden">
-            <Link href="/chat" className="btn-press inline-flex min-h-10 items-center rounded-full border border-line-strong px-3.5 hover:bg-soft">
+            <Link href="/chat" prefetch={false} className="btn-press inline-flex min-h-10 items-center rounded-full border border-line-strong px-3.5 hover:bg-soft">
               {tx.chat}
             </Link>
             <button
