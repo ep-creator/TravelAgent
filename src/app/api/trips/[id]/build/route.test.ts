@@ -10,6 +10,7 @@ import { emptyProfile, mergeProfile } from "@/lib/profile";
 import { exampleFrame } from "@/lib/frame/__fixtures__/frame";
 import type { TripFrame } from "@/lib/frame/schema";
 import { draftTrip } from "@/lib/agent/__fixtures__/trip";
+import { tripLimiter } from "@/lib/ratelimit";
 
 // a montagem é simulada: a rota só precisa do que ela devolve (dias, lugares, visão geral, clima)
 const built = vi.hoisted(() => ({
@@ -184,6 +185,52 @@ describe("POST /api/trips/[id]/build", () => {
     const evs = await events(await post());
     expect(evs.at(-1)).toMatchObject({ type: "done", id: ID, trip: { stage: "ready", version: 1 } });
     expect((await defaultTripStore().get(ID))!.days[0].title).toBe("Antes");
+  });
+
+  it("a montagem falha (modelo, buscas): evento de erro, a viagem continua no esqueleto, sem versão nova nem histórico", async () => {
+    await save(approved());
+    built.before = async () => {
+      throw new Error("modelo caiu");
+    };
+    const res = await post();
+    expect(res.status).toBe(200);
+    const evs = await events(res);
+    expect(evs.at(-1)).toMatchObject({ type: "error", message: expect.any(String) });
+    expect(evs.some((e) => e.type === "done")).toBe(false);
+    const saved = (await defaultTripStore().get(ID))!;
+    expect(tripStage(saved)).toBe("frame");
+    expect(tripVersion(saved)).toBe(0);
+    expect(saved.days).toEqual([]);
+    expect(await defaultTripStore().versionCount(ID)).toBe(0);
+    // terminou (com erro): pode tentar de novo
+    built.before = undefined;
+    expect((await events(await post())).at(-1)).toMatchObject({ type: "done", id: ID });
+  });
+
+  it("uma montagem por viagem: a segunda, ao mesmo tempo, recebe 409 traduzido sem gastar o limite", async () => {
+    await save(approved());
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    let entered!: () => void;
+    const started = new Promise<void>((r) => (entered = r));
+    built.before = async () => {
+      entered();
+      await gate;
+    };
+    const first = await post();
+    await started;
+    const check = vi.spyOn(tripLimiter, "check");
+    const second = await post();
+    expect(second.status).toBe(409);
+    expect(await second.json()).toEqual({ error: "Esta viagem já está sendo montada." });
+    const en = await post(ID, { cookie: "ta_lang=en" });
+    expect(await en.json()).toEqual({ error: "This trip is already being built." });
+    expect(check).not.toHaveBeenCalled();
+    release();
+    expect((await events(first)).at(-1)).toMatchObject({ type: "done", id: ID });
+    expect(built.calls).toHaveLength(1);
+    // terminada, a viagem está pronta: um novo pedido é recusado pelo estágio, não pela trava
+    expect((await post()).status).toBe(400);
   });
 
   it("viagem inexistente ou de outra pessoa: 404", async () => {

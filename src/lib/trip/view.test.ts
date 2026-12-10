@@ -50,4 +50,13 @@ describe("tripSubtitle", () => {
     expect(tripSubtitle({ ...trip, days: [...trip.days, { ...trip.days[0], n: 2 }] })).toBe("Para um casal, 2 dias em novembro, sem pressa.");
     expect(tripSubtitle({ ...trip, profile: { inferred: [], when: { days: 1 } } })).toBe("1 dia.");
   });
+
+  it("rascunho (sem dias montados): os dias pedidos no perfil; sem eles, só o resto (ou nada)", () => {
+    const draft = { ...trip, stage: "frame" as const, days: [] };
+    expect(tripSubtitle({ ...draft, profile: { ...trip.profile, when: { days: 3, month: "março" } } })).toBe("Para um casal, 3 dias em março, sem pressa.");
+    expect(tripSubtitle({ ...draft, profile: { ...trip.profile, when: { days: 3, month: "March" } } }, "en")).toBe("For a couple, 3 days in March, at a slow pace.");
+    expect(tripSubtitle({ ...draft, profile: { inferred: [], party: { type: "couple", size: 2 } } })).toBe("Para um casal.");
+    expect(tripSubtitle({ ...draft, stage: "interview", profile: { inferred: [] } })).toBe("");
+    expect(tripSubtitle({ ...draft, stage: "interview", profile: { inferred: [] } }, "en")).toBe("");
+  });
 });

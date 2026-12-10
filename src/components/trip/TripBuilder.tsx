@@ -30,6 +30,9 @@ export function TripBuilder({ tripId, destination }: { tripId: string | null; de
   const [error, setError] = useState<string | null>(null);
   // sem esqueleto aprovado, tentar de novo não adianta: só voltar à conversa
   const [needsFrame, setNeedsFrame] = useState(false);
+  // outra aba (ou um recarregar) já está montando esta viagem: tentar de novo recarrega a página, que abre a viagem
+  // quando ela ficar pronta
+  const [elsewhere, setElsewhere] = useState(false);
   const started = useRef(false);
 
   useMapMode({
@@ -42,12 +45,14 @@ export function TripBuilder({ tripId, destination }: { tripId: string | null; de
     async (id: string) => {
       setError(null);
       setNeedsFrame(false);
+      setElsewhere(false);
       setSteps(initial());
       try {
         const res = await fetch(`/api/trips/${id}/build`, { method: "POST" });
         if (!res.ok || !res.body) {
           const body = (await res.json().catch(() => ({}))) as { error?: string };
           if (res.status === 400 && body.error === frameRequired(locale)) setNeedsFrame(true);
+          if (res.status === 409) setElsewhere(true);
           throw new Error(body.error ?? tx.failed);
         }
         let doneId: string | null = null;
@@ -144,7 +149,7 @@ export function TripBuilder({ tripId, destination }: { tripId: string | null; de
                     {!needsFrame && (
                       <button
                         type="button"
-                        onClick={() => void run(tripId)}
+                        onClick={() => (elsewhere ? router.refresh() : void run(tripId))}
                         className="btn-press min-h-11 rounded-full bg-ink px-5 font-semibold text-bg"
                       >
                         {tx.retry}

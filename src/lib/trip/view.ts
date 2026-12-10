@@ -1,6 +1,6 @@
 import type { MapPoint } from "@/lib/map/points";
 import type { PlaceKind } from "@/lib/tools/places";
-import type { Trip } from "./schema";
+import { tripStage, type Trip } from "./schema";
 import type { Locale } from "@/lib/i18n/locale";
 
 /** Pinos do dia: só paradas com lugar conhecido, numeradas na ordem em que acontecem. */
@@ -22,20 +22,21 @@ const PACING = { slow: "sem pressa", balanced: "num ritmo equilibrado", intense:
 const PARTY_EN = { solo: "For a solo traveler", couple: "For a couple", friends: "For a group of friends", family: "For the family" } as const;
 const PACING_EN = { slow: "at a slow pace", balanced: "at a balanced pace", intense: "making the most of it" } as const;
 
+/**
+ * Uma frase sobre a viagem. Pronta: os dias do roteiro montado. Rascunho (sem dias ainda): os dias pedidos no
+ * perfil; sem eles, a frase fica sem a parte dos dias (e pode ficar vazia: a lista mostra só o selo).
+ */
 export function tripSubtitle(trip: Trip, locale: Locale = "pt"): string {
   const p = trip.profile;
-  const days = trip.days.length;
-  if (locale === "en") {
-    const when = p.when?.month ? ` in ${p.when.month}` : "";
-    const parts = [p.party ? PARTY_EN[p.party.type] : null, `${days} ${days === 1 ? "day" : "days"}${when}`, p.pacing ? PACING_EN[p.pacing] : null].filter(
-      Boolean,
-    ) as string[];
-    return parts.join(", ") + ".";
-  }
-  const when = p.when?.month ? ` em ${p.when.month}` : "";
-  const parts = [p.party ? PARTY[p.party.type] : null, `${days} ${days === 1 ? "dia" : "dias"}${when}`, p.pacing ? PACING[p.pacing] : null].filter(
+  const days = tripStage(trip) === "ready" ? trip.days.length : p.when?.days;
+  const en = locale === "en";
+  const month = p.when?.month ? (en ? `in ${p.when.month}` : `em ${p.when.month}`) : "";
+  const count = days === undefined ? "" : en ? `${days} ${days === 1 ? "day" : "days"}` : `${days} ${days === 1 ? "dia" : "dias"}`;
+  const when = [count, month].filter(Boolean).join(" ");
+  const parts = [p.party ? (en ? PARTY_EN : PARTY)[p.party.type] : null, when || null, p.pacing ? (en ? PACING_EN : PACING)[p.pacing] : null].filter(
     Boolean,
   ) as string[];
+  if (!parts.length) return "";
   const s = parts.join(", ");
   return s.charAt(0).toUpperCase() + s.slice(1) + ".";
 }

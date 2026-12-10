@@ -288,7 +288,7 @@ export function Hero({ initialTrips }: { initialTrips?: TripSummary[] }) {
                               <span className="rounded-full border border-line-strong px-2 py-0.5 text-[11px] text-ink-2">{tx.draft}</span>
                             </p>
                           )}
-                          <p className="mt-0.5 line-clamp-1 text-xs text-muted">{t.subtitle}</p>
+                          {t.subtitle && <p className="mt-0.5 line-clamp-1 text-xs text-muted">{t.subtitle}</p>}
                         </div>
                       </Link>
                     )}
