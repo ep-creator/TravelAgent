@@ -15,7 +15,7 @@ import { carAllowed, FrameError, maxBases, same } from "./rules";
 import { parkingNeed } from "@/lib/trip/traveler-rules";
 import type { Leg, TripFrame } from "./schema";
 
-/** Prazo de `proposeFrame`: 150 s (2,5 min) para a planejadora + 15 s reservados para as buscas, dentro de maxDuration 240 s do /api/chat. */
+/** Prazo de `proposeFrame`: 150 s (2,5 min) para a planejadora + 15 s reservados para as buscas, dentro de maxDuration 240 s da conversa (/api/trips/[id]/chat). */
 export const FRAME_DEADLINE_MS = 165_000;
 /** Teto de buscas na SerpApi para propor um esqueleto. */
 export const FRAME_SEARCH_LIMIT = 20;

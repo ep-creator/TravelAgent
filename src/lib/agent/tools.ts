@@ -25,6 +25,8 @@ import { frameSummary } from "@/lib/frame/summary";
 import { localizeError } from "@/lib/i18n/api";
 import type { Locale } from "@/lib/i18n/locale";
 import { describedIn } from "@/lib/i18n/schema";
+import type { Trip } from "@/lib/trip/schema";
+import type { TripStore } from "@/lib/trip/store";
 
 /** Minúsculas e sem acentos, para comparar atalhos. */
 const normalize = (t: string) => t.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().trim();
@@ -154,17 +156,19 @@ const DestinationIdeasSchema = z.object({
     .max(3),
 });
 
+/** A viagem da conversa, lida do servidor, e o store por onde as mudanças dela passam (`runOps`). */
+export type TripContext = { trip: Trip; tripStore: TripStore };
+
 /**
- * As ferramentas recebem o perfil atual da conversa. O perfil vive no cliente
- * (fase 1, sem banco) e volta a cada requisição; o servidor só o valida e mescla.
+ * As ferramentas partem do perfil e do esqueleto da viagem guardada (nunca do que o cliente manda).
+ * Dentro do turno, perfil e esqueleto evoluem em memória a cada ferramenta que dá certo.
  */
 export function buildTools(
-  initialProfile: TravelerProfile,
+  { trip }: TripContext,
   fetchImpl: typeof fetch = fetch,
   now: Date = new Date(),
   deps: {
     planner?: LanguageModel;
-    frame?: TripFrame;
     userTexts?: string[];
     /** Parar: a planejadora e as buscas do esqueleto param. */
     signal?: AbortSignal;
@@ -180,12 +184,12 @@ export function buildTools(
   const locale = deps.locale ?? "pt";
   const T = TEXT[locale];
   const { NO_FRAME, FRAME_FAILED, ADJUST_FAILED, OLD_FORMAT, APPROVED_NOW, CALL_PROPOSE, FRAME_STALE } = T;
-  let profile = initialProfile;
+  let profile: TravelerProfile = trip.profile;
   // buscas do esqueleto no turno inteiro; cada chamada ainda tem o seu teto (vale o menor)
   const turnBudget = deps.turnBudget ?? new SearchBudget(TURN_SEARCH_LIMIT);
   const frameDeps = { fetchImpl, now, signal: deps.signal, cacheDir: deps.cacheDir, usageFile: deps.usageFile };
   // o esqueleto corrente do turno: cada ferramenta que der certo o troca, para os ajustes se acumularem
-  let frame = deps.frame;
+  let frame: TripFrame | undefined = trip.frame;
   const userTexts = deps.userTexts ?? [];
   // as ferramentas do esqueleto rodam em fila: chamadas paralelas no mesmo passo veem o resultado da anterior
   let queue: Promise<unknown> = Promise.resolve();
@@ -203,7 +207,7 @@ export function buildTools(
 
   /**
    * O modelo recebe só o resumo do esqueleto (ou o erro); o frame inteiro fica para a interface.
-   * Também roda sobre resultados de turnos anteriores, que voltam do cliente: por isso confere o formato,
+   * Também roda sobre resultados de turnos anteriores, guardados na conversa: por isso confere o formato,
    * e um esqueleto já substituído vira uma linha.
    */
   const frameToModel = ({ toolCallId, output }: { toolCallId: string; output: unknown }) => {
@@ -213,7 +217,7 @@ export function buildTools(
     const parsed = TripFrameSchema.safeParse(o.frame);
     if (!parsed.success) return text(OLD_FORMAT);
     if (frame && parsed.data.version < frame.version) return text(T.replaced(parsed.data.version));
-    // sem esqueleto corrente, um resultado antigo é de um esqueleto descartado (o cliente manda o corrente)
+    // sem esqueleto corrente, um resultado antigo é de um esqueleto descartado (a viagem guarda o corrente)
     if (!frame || (discarded !== undefined && parsed.data.version <= discarded)) return text(T.discarded(parsed.data.version));
     const summary = frameSummary(parsed.data, profile);
     return text(approvedNow.has(toolCallId) ? `${APPROVED_NOW}\n${summary}` : summary);

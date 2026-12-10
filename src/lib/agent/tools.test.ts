@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MockLanguageModelV4 } from "ai/test";
 import { buildTools } from "./tools";
+import { tripCtx } from "./__fixtures__/trip";
 import { emptyProfile, mergeProfile, ProfilePatchSchema, type ProfilePatch, type TravelerProfile } from "@/lib/profile";
 import { missingText } from "@/lib/chat/readiness";
 import { exampleFrame } from "@/lib/frame/__fixtures__/frame";
@@ -19,14 +20,14 @@ describe("updateTravelerProfile + geocode", () => {
   it("o tipo do destino vem do geocode mesmo se o modelo não copiar", async () => {
     const fetchMock = (async () =>
       new Response(JSON.stringify({ results: [{ id: 1, name: "Toscana", latitude: 43.45, longitude: 11.13, country: "Itália", feature_code: "ADM1" }] }))) as unknown as typeof fetch;
-    const tools = buildTools(emptyProfile(), fetchMock);
+    const tools = buildTools(tripCtx(emptyProfile()), fetchMock);
     await tools.geocode.execute!({ query: "Toscana" }, ctx);
     const out = (await tools.updateTravelerProfile.execute!({ destination: { name: "Toscana", latitude: 43.45, longitude: 11.13 } }, ctx)) as { profile: { destination?: { kind?: string } } };
     expect(out.profile.destination?.kind).toBe("region");
   });
 
   it("não inventa tipo para coordenada que não veio do geocode", async () => {
-    const tools = buildTools(emptyProfile(), (async () => new Response("{}")) as unknown as typeof fetch);
+    const tools = buildTools(tripCtx(emptyProfile()), (async () => new Response("{}")) as unknown as typeof fetch);
     const out = (await tools.updateTravelerProfile.execute!({ destination: { name: "X", latitude: 1, longitude: 2 } }, ctx)) as { profile: { destination?: { kind?: string } } };
     expect(out.profile.destination?.kind).toBeUndefined();
   });
@@ -34,7 +35,7 @@ describe("updateTravelerProfile + geocode", () => {
   it("mantém o kind 'region' do geocode mesmo se o modelo arredondar coordenadas (0,04°) ou enviar kind 'city'", async () => {
     const fetchMock = (async () =>
       new Response(JSON.stringify({ results: [{ id: 1, name: "Alpes Suíços", latitude: 46.661, longitude: 8.744, country: "Suíça", feature_code: "MTS" }] }))) as unknown as typeof fetch;
-    const tools = buildTools(emptyProfile(), fetchMock);
+    const tools = buildTools(tripCtx(emptyProfile()), fetchMock);
     await tools.geocode.execute!({ query: "Alpes Suíços" }, ctx);
     const out = (await tools.updateTravelerProfile.execute!({ destination: { name: "Alpes Suíços", latitude: 46.7, longitude: 8.7, kind: "city" } }, ctx)) as { profile: { destination?: { kind?: string } } };
     expect(out.profile.destination?.kind).toBe("region");
@@ -50,7 +51,7 @@ describe("updateTravelerProfile: hospedagem e crianças", () => {
   });
 
   it("breakfast sozinho completa o par sobre um type já registrado", async () => {
-    const tools = buildTools(emptyProfile(), nofetch);
+    const tools = buildTools(tripCtx(emptyProfile()), nofetch);
     await tools.updateTravelerProfile.execute!({ lodging: { type: "hotel" } }, ctx);
     const out = (await tools.updateTravelerProfile.execute!({ lodging: { breakfast: "required" } }, ctx)) as Out;
     expect(out.profile.lodging).toEqual({ type: "hotel", breakfast: "required" });
@@ -58,14 +59,14 @@ describe("updateTravelerProfile: hospedagem e crianças", () => {
   });
 
   it("breakfast sozinho sobre perfil vazio devolve erro em texto, sem lançar, e não muda o perfil", async () => {
-    const tools = buildTools(emptyProfile(), nofetch);
+    const tools = buildTools(tripCtx(emptyProfile()), nofetch);
     const out = (await tools.updateTravelerProfile.execute!({ lodging: { breakfast: "required" } }, ctx)) as Out;
     expect(out.error).toContain("registre também o tipo de hospedagem");
     expect(out.profile.lodging).toBeUndefined();
   });
 
   it("childrenAges é substituído, nunca acumulado, e gêmeos [5, 5] ficam [5, 5]", async () => {
-    const tools = buildTools(emptyProfile(), nofetch);
+    const tools = buildTools(tripCtx(emptyProfile()), nofetch);
     await tools.updateTravelerProfile.execute!({ party: { type: "family", size: 3, children: 1, childrenAges: [5] } }, ctx);
     const dois = (await tools.updateTravelerProfile.execute!({ party: { type: "family", size: 4, children: 2, childrenAges: [5, 5] } }, ctx)) as Out;
     expect(dois.profile.party?.childrenAges).toEqual([5, 5]);
@@ -75,7 +76,7 @@ describe("updateTravelerProfile: hospedagem e crianças", () => {
 });
 
 describe("suggestReplies", () => {
-  const tools = buildTools(emptyProfile(), (async () => new Response("{}")) as unknown as typeof fetch);
+  const tools = buildTools(tripCtx(emptyProfile()), (async () => new Response("{}")) as unknown as typeof fetch);
   const schema = tools.suggestReplies.inputSchema as { safeParse: (v: unknown) => { success: boolean } };
 
   it("aceita um atalho só e lista vazia", async () => {
@@ -134,25 +135,25 @@ describe("ferramentas do esqueleto", () => {
 
   it("proposeFrame com perfil incompleto diz o que falta", async () => {
     const p = mergeProfile(emptyProfile(), { destination: complete.destination });
-    const tools = buildTools(p, osm, new Date(), { planner: plannerMock() });
+    const tools = buildTools(tripCtx(p), osm, new Date(), { planner: plannerMock() });
     const out = (await tools.proposeFrame.execute!({}, ctx)) as Out;
     expect(out).toEqual({ ok: false, error: `Ainda falta saber ${missingText(p)}.` });
   });
 
   it("proposeFrame com esqueleto já existente manda usar adjustFrame", async () => {
-    const tools = buildTools(complete, osm, new Date(), { planner: plannerMock(), frame: exampleFrame() });
+    const tools = buildTools(tripCtx(complete, exampleFrame()), osm, new Date(), { planner: plannerMock() });
     expect(await tools.proposeFrame.execute!({}, ctx)).toEqual({ ok: false, error: "Já existe um esqueleto; use adjustFrame." });
   });
 
   it("adjustFrame e approveFrame sem esqueleto mandam usar proposeFrame", async () => {
-    const tools = buildTools(complete, osm, new Date(), { planner: plannerMock() });
+    const tools = buildTools(tripCtx(complete), osm, new Date(), { planner: plannerMock() });
     const error = "Ainda não há esqueleto; use proposeFrame.";
     expect(await tools.adjustFrame.execute!({ change: { kind: "cheaper" } }, ctx)).toEqual({ ok: false, error });
     expect(await tools.approveFrame.execute!({}, ctx)).toEqual({ ok: false, error });
   });
 
   it("proposeFrame com planejadora simulada e sem chave: ok, e o modelo recebe só o resumo", async () => {
-    const tools = buildTools(complete, osm, new Date("2026-10-06T12:00:00Z"), { planner: plannerMock(), userTexts: ["quero museus"] });
+    const tools = buildTools(tripCtx(complete), osm, new Date("2026-10-06T12:00:00Z"), { planner: plannerMock(), userTexts: ["quero museus"] });
     const out = (await tools.proposeFrame.execute!({}, ctx)) as Out;
     expect(out.ok).toBe(true);
     expect(out.frame?.bases.map((b) => b.name)).toEqual(["Lisboa"]);
@@ -167,14 +168,14 @@ describe("ferramentas do esqueleto", () => {
   });
 
   it("o erro vai ao modelo como texto", async () => {
-    const tools = buildTools(complete, osm, new Date(), { planner: plannerMock() });
+    const tools = buildTools(tripCtx(complete), osm, new Date(), { planner: plannerMock() });
     const model = await tools.adjustFrame.toModelOutput!({ toolCallId: "t", input: { change: { kind: "cheaper" } }, output: { ok: false, error: "Ainda não há esqueleto; use proposeFrame." } as never });
     expect(model).toEqual({ type: "text", value: "Ainda não há esqueleto; use proposeFrame." });
   });
 
   it("FrameChangeError vira erro em texto e o frame não se perde", async () => {
     const frame = exampleFrame();
-    const tools = buildTools(complete, osm, new Date(), { planner: plannerMock(), frame });
+    const tools = buildTools(tripCtx(complete, frame), osm, new Date(), { planner: plannerMock() });
     const out = (await tools.adjustFrame.execute!({ change: { kind: "nights", base: "Nagoya", nights: 2 } }, ctx)) as Out;
     expect(out).toEqual({ ok: false, error: "Não achei a base 'Nagoya'. Bases: Lisboa, Porto." });
     const ok = (await tools.approveFrame.execute!({}, ctx)) as Out;
@@ -183,7 +184,7 @@ describe("ferramentas do esqueleto", () => {
 
   it("dois ajustes no mesmo turno se acumulam, e approveFrame aprova o último", async () => {
     const frame = exampleFrame();
-    const tools = buildTools(complete, osm, new Date(), { planner: plannerMock(), frame });
+    const tools = buildTools(tripCtx(complete, frame), osm, new Date(), { planner: plannerMock() });
     await tools.adjustFrame.execute!({ change: { kind: "car", base: "Porto", use: false } }, ctx);
     const second = (await tools.adjustFrame.execute!({ change: { kind: "chooseFlight", option: "best" } }, ctx)) as Out;
     expect(second.frame?.version).toBe(frame.version + 2);
@@ -192,7 +193,7 @@ describe("ferramentas do esqueleto", () => {
   });
 
   it("stayType também muda o tipo de hospedagem no perfil do turno", async () => {
-    const tools = buildTools(complete, osm, new Date(), { planner: plannerMock(), frame: exampleFrame() });
+    const tools = buildTools(tripCtx(complete, exampleFrame()), osm, new Date(), { planner: plannerMock() });
     const out = (await tools.adjustFrame.execute!({ change: { kind: "stayType", type: "hostel" } }, ctx)) as Out & { profile?: TravelerProfile };
     expect(out.ok).toBe(true);
     // o cliente lê o perfil mesclado do resultado
@@ -208,7 +209,7 @@ describe("ferramentas do esqueleto", () => {
         throw new TypeError("boom");
       },
     });
-    const tools = buildTools(complete, osm, new Date(), { planner: broken });
+    const tools = buildTools(tripCtx(complete), osm, new Date(), { planner: broken });
     expect(await tools.proposeFrame.execute!({}, ctx)).toEqual({ ok: false, error: "Não consegui montar o esqueleto agora." });
     expect(err).toHaveBeenCalled();
     expect(JSON.stringify(err.mock.calls)).not.toContain("Lisboa");
@@ -220,7 +221,7 @@ describe("ferramentas do esqueleto", () => {
       throw new TypeError("boom");
     });
     const broken = new MockLanguageModelV4({ doGenerate });
-    const tools = buildTools(complete, osm, new Date(), { planner: broken });
+    const tools = buildTools(tripCtx(complete), osm, new Date(), { planner: broken });
     const first = await tools.proposeFrame.execute!({}, ctx);
     expect(first).toEqual({ ok: false, error: "Não consegui montar o esqueleto agora." });
     expect(doGenerate).toHaveBeenCalledTimes(1);
@@ -243,7 +244,7 @@ describe("ferramentas do esqueleto", () => {
 
   it("dois adjustFrame em paralelo entram na fila: version + 2 e as duas mudanças", async () => {
     const frame = twoChoices();
-    const tools = buildTools(complete, osm, new Date(), { planner: plannerMock(), frame });
+    const tools = buildTools(tripCtx(complete, frame), osm, new Date(), { planner: plannerMock() });
     await Promise.all([
       tools.adjustFrame.execute!({ change: { kind: "chooseFlight", option: 1 } }, ctx),
       tools.adjustFrame.execute!({ change: { kind: "chooseStay", base: "Lisboa", area: 0, stay: 1 } }, ctx),
@@ -255,7 +256,7 @@ describe("ferramentas do esqueleto", () => {
   });
 
   it("dois proposeFrame em paralelo: o segundo vê o esqueleto do primeiro", async () => {
-    const tools = buildTools(complete, osm, new Date("2026-10-06T12:00:00Z"), { planner: plannerMock() });
+    const tools = buildTools(tripCtx(complete), osm, new Date("2026-10-06T12:00:00Z"), { planner: plannerMock() });
     const outs = (await Promise.all([tools.proposeFrame.execute!({}, ctx), tools.proposeFrame.execute!({}, ctx)])) as Out[];
     expect(outs[0].ok).toBe(true);
     expect(outs[1]).toEqual({ ok: false, error: "Já existe um esqueleto; use adjustFrame." });
@@ -263,7 +264,7 @@ describe("ferramentas do esqueleto", () => {
 
   it("resultado antigo com versão menor que a corrente vira só 'substituído'", async () => {
     const frame = { ...exampleFrame(), version: 3 };
-    const tools = buildTools(complete, osm, new Date(), { planner: plannerMock(), frame });
+    const tools = buildTools(tripCtx(complete, frame), osm, new Date(), { planner: plannerMock() });
     const old = await tools.proposeFrame.toModelOutput!({ toolCallId: "old", input: {}, output: { ok: true, frame: { ...frame, version: 1 } } as never });
     expect(old).toEqual({ type: "text", value: "Esqueleto v1 (substituído)." });
     const current = await tools.adjustFrame.toModelOutput!({ toolCallId: "cur", input: { change: { kind: "cheaper" } }, output: { ok: true, frame } as never });
@@ -271,7 +272,7 @@ describe("ferramentas do esqueleto", () => {
   });
 
   it("resultado antigo com ok: true que não valida mais vira 'formato antigo'", async () => {
-    const tools = buildTools(complete, osm, new Date(), { planner: plannerMock() });
+    const tools = buildTools(tripCtx(complete), osm, new Date(), { planner: plannerMock() });
     const out = await tools.proposeFrame.toModelOutput!({ toolCallId: "x", input: {}, output: { ok: true, frame: { bases: "?" } } as never });
     expect(out).toEqual({ type: "text", value: "Esqueleto anterior (formato antigo)." });
   });
@@ -282,32 +283,32 @@ describe("ferramentas do esqueleto", () => {
     const bad = new MockLanguageModelV4({
       doGenerate: async () => ({ content: [{ type: "text", text: "{}" }], finishReason: { unified: "stop", raw: undefined }, usage: { inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 }, outputTokens: { total: 1, text: 1, reasoning: 0 } }, warnings: [] }),
     });
-    const tools = buildTools(complete, osm, new Date(), { planner: bad });
+    const tools = buildTools(tripCtx(complete), osm, new Date(), { planner: bad });
     expect(await tools.proposeFrame.execute!({}, ctx)).toEqual({ ok: false, error: "Não consegui montar o esqueleto agora." });
     expect(JSON.stringify(err.mock.calls)).toContain("planejadora");
   });
 
   it("adjustFrame sem planejadora: não consegui ajustar", async () => {
-    const tools = buildTools(complete, osm, new Date(), { frame: exampleFrame() });
+    const tools = buildTools(tripCtx(complete, exampleFrame()), osm, new Date());
     expect(await tools.adjustFrame.execute!({ change: { kind: "cheaper" } }, ctx)).toEqual({ ok: false, error: "Não consegui ajustar o esqueleto agora." });
   });
 
   it("updateTravelerProfile que completa o funil sem esqueleto manda chamar proposeFrame", async () => {
     const { lodging, ...rest } = complete;
     void lodging;
-    const tools = buildTools({ ...rest, inferred: [] }, osm);
+    const tools = buildTools(tripCtx({ ...rest, inferred: [] }), osm);
     const out = (await tools.updateTravelerProfile.execute!({ lodging: { type: "hotel", breakfast: "nice" } }, ctx)) as { next?: string };
     expect(out.next).toBe("Agora chame proposeFrame.");
-    const incompleto = buildTools(emptyProfile(), osm);
+    const incompleto = buildTools(tripCtx(emptyProfile()), osm);
     expect(((await incompleto.updateTravelerProfile.execute!({ pacing: "slow" }, ctx)) as { next?: string }).next).toBeUndefined();
-    const comFrame = buildTools(complete, osm, new Date(), { frame: exampleFrame() });
+    const comFrame = buildTools(tripCtx(complete, exampleFrame()), osm, new Date());
     expect(((await comFrame.updateTravelerProfile.execute!({ pacing: "slow" }, ctx)) as { next?: string }).next).toBeUndefined();
   });
 
   const RESET_NEXT = "O esqueleto ficou desatualizado; chame proposeFrame de novo.";
 
   it("perfil muda a origem com esqueleto existente: descarta o frame, e o proposeFrame seguinte funciona", async () => {
-    const tools = buildTools(complete, osm, new Date("2026-10-06T12:00:00Z"), { planner: plannerMock(), frame: exampleFrame() });
+    const tools = buildTools(tripCtx(complete, exampleFrame()), osm, new Date("2026-10-06T12:00:00Z"), { planner: plannerMock() });
     const out = (await tools.updateTravelerProfile.execute!({ origin: "São Paulo" }, ctx)) as { frameReset?: boolean; next?: string; profile: TravelerProfile };
     expect(out.frameReset).toBe(true);
     expect(out.next).toBe(RESET_NEXT);
@@ -328,14 +329,14 @@ describe("ferramentas do esqueleto", () => {
       { remove: ["origin" as const] },
     ];
     for (const patch of patches) {
-      const tools = buildTools(complete, osm, new Date(), { planner: plannerMock(), frame: exampleFrame() });
+      const tools = buildTools(tripCtx(complete, exampleFrame()), osm, new Date(), { planner: plannerMock() });
       const out = (await tools.updateTravelerProfile.execute!(patch, ctx)) as { frameReset?: boolean };
       expect(out.frameReset, JSON.stringify(patch)).toBe(true);
     }
   });
 
   it("patch de interesses (ou repetindo a mesma origem) NÃO descarta o frame", async () => {
-    const tools = buildTools(complete, osm, new Date(), { planner: plannerMock(), frame: exampleFrame() });
+    const tools = buildTools(tripCtx(complete, exampleFrame()), osm, new Date(), { planner: plannerMock() });
     const out = (await tools.updateTravelerProfile.execute!({ interests: ["vinho"] }, ctx)) as { frameReset?: boolean; next?: string };
     expect(out.frameReset).toBeUndefined();
     expect(out.next).toBeUndefined();
@@ -345,28 +346,28 @@ describe("ferramentas do esqueleto", () => {
   });
 
   it("depois de ajustar as datas, registrar o mês dessas datas não descarta o frame", async () => {
-    const tools = buildTools(complete, osm, new Date("2026-10-06T12:00:00Z"), { planner: plannerMock(), frame: exampleFrame() });
+    const tools = buildTools(tripCtx(complete, exampleFrame()), osm, new Date("2026-10-06T12:00:00Z"), { planner: plannerMock() });
     await tools.adjustFrame.execute!({ change: { kind: "dates", start: "2026-12-01", end: "2026-12-06" } }, ctx);
     const out = (await tools.updateTravelerProfile.execute!({ when: { month: "dezembro" } }, ctx)) as { frameReset?: boolean };
     expect(out.frameReset).toBeUndefined();
   });
 
   it("sem esqueleto, mudar a origem não fala em reset", async () => {
-    const tools = buildTools(complete, osm, new Date(), { planner: plannerMock() });
+    const tools = buildTools(tripCtx(complete), osm, new Date(), { planner: plannerMock() });
     const out = (await tools.updateTravelerProfile.execute!({ origin: "São Paulo" }, ctx)) as { frameReset?: boolean };
     expect(out.frameReset).toBeUndefined();
   });
 
   it("depois do reset, o resultado antigo vai ao modelo como descartado", async () => {
     const frame = exampleFrame();
-    const tools = buildTools(complete, osm, new Date(), { planner: plannerMock(), frame });
+    const tools = buildTools(tripCtx(complete, frame), osm, new Date(), { planner: plannerMock() });
     await tools.updateTravelerProfile.execute!({ origin: "São Paulo" }, ctx);
     const old = await tools.proposeFrame.toModelOutput!({ toolCallId: "old", input: {}, output: { ok: true, frame } as never });
     expect(old).toEqual({ type: "text", value: "Esqueleto v1 (descartado: o perfil mudou)." });
   });
 
   it("adjustFrame com dates mescla as datas e a duração no perfil do turno e devolve o profile", async () => {
-    const tools = buildTools(complete, osm, new Date("2026-10-06T12:00:00Z"), { planner: plannerMock(), frame: exampleFrame() });
+    const tools = buildTools(tripCtx(complete, exampleFrame()), osm, new Date("2026-10-06T12:00:00Z"), { planner: plannerMock() });
     const out = (await tools.adjustFrame.execute!({ change: { kind: "dates", start: "2026-12-01", end: "2026-12-06" } }, ctx)) as Out & { profile?: TravelerProfile };
     expect(out.ok).toBe(true);
     expect(out.profile?.when).toMatchObject({ startDate: "2026-12-01", endDate: "2026-12-06", days: 6 });
@@ -377,7 +378,7 @@ describe("ferramentas do esqueleto", () => {
   });
 
   it("approveFrame avisa do botão só no turno da aprovação", async () => {
-    const tools = buildTools(complete, osm, new Date(), { planner: plannerMock(), frame: exampleFrame() });
+    const tools = buildTools(tripCtx(complete, exampleFrame()), osm, new Date(), { planner: plannerMock() });
     const out = await tools.approveFrame.execute!({}, { toolCallId: "now", messages: [] } as never);
     const now = (await tools.approveFrame.toModelOutput!({ toolCallId: "now", input: {}, output: out as never })) as { value: string };
     expect(now.value).toContain('"Montar roteiro" está liberado');
@@ -427,9 +428,8 @@ describe("teto de buscas do turno", () => {
     }) as unknown as typeof fetch;
     // 2 bases: o primeiro ajuste gasta as 2 buscas que o turno ainda tem
     const turnBudget = new SearchBudget(2);
-    const tools = buildTools(complete, fetchImpl, new Date("2026-10-06T12:00:00Z"), {
+    const tools = buildTools(tripCtx(complete, exampleFrame()), fetchImpl, new Date("2026-10-06T12:00:00Z"), {
       planner: plannerMock(),
-      frame: exampleFrame(),
       turnBudget,
       cacheDir: join(dir, "cache"),
       usageFile: join(dir, "usage.json"),
@@ -447,7 +447,7 @@ describe("teto de buscas do turno", () => {
 
 describe("updateTravelerProfile: regras do viajante", () => {
   it("addRules registra com id e source chat; removeRules tira pelo id", async () => {
-    const tools = buildTools(emptyProfile(), (async () => new Response("{}")) as unknown as typeof fetch);
+    const tools = buildTools(tripCtx(emptyProfile()), (async () => new Response("{}")) as unknown as typeof fetch);
     const add = (await tools.updateTravelerProfile.execute!({ addRules: [{ text: "só hotel com estacionamento", kind: "lodgingParking", parking: "onsite" }] }, ctx)) as { profile: TravelerProfile };
     const rule = add.profile.rules?.[0];
     expect(rule?.id).toBeTruthy();
@@ -464,7 +464,7 @@ describe("updateTravelerProfile: regras do viajante", () => {
   });
 
   it("passou do teto de 30: diz quantas regras ficaram de fora e pede para avisar a pessoa", async () => {
-    const tools = buildTools(full(), (async () => new Response("{}")) as unknown as typeof fetch);
+    const tools = buildTools(tripCtx(full()), (async () => new Response("{}")) as unknown as typeof fetch);
     const out = (await tools.updateTravelerProfile.execute!({ addRules: free(5) }, ctx)) as RulesOut;
     expect(out.profile.rules).toHaveLength(30);
     expect(out.rulesDropped).toBe(3);
@@ -473,7 +473,7 @@ describe("updateTravelerProfile: regras do viajante", () => {
   });
 
   it("removendo no mesmo patch abre espaço; dentro do teto não há aviso", async () => {
-    const tools = buildTools(full(), (async () => new Response("{}")) as unknown as typeof fetch);
+    const tools = buildTools(tripCtx(full()), (async () => new Response("{}")) as unknown as typeof fetch);
     const out = (await tools.updateTravelerProfile.execute!({ removeRules: ["r1"], addRules: free(3) }, ctx)) as RulesOut;
     expect(out.profile.rules).toHaveLength(30);
     expect(out.rulesDropped).toBeUndefined();
@@ -481,7 +481,7 @@ describe("updateTravelerProfile: regras do viajante", () => {
   });
 
   it("aviso em inglês", async () => {
-    const tools = buildTools(full(), (async () => new Response("{}")) as unknown as typeof fetch, undefined, { locale: "en" });
+    const tools = buildTools(tripCtx(full()), (async () => new Response("{}")) as unknown as typeof fetch, undefined, { locale: "en" });
     const out = (await tools.updateTravelerProfile.execute!({ addRules: free(3) }, ctx)) as RulesOut;
     expect(out.rulesDropped).toBe(1);
     expect(out.rulesNote).toMatch(/1 rule\b/);

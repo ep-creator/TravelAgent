@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { asSchema, type FlexibleSchema } from "ai";
 import { systemPrompt } from "./prompt";
 import { buildTools } from "./tools";
+import { tripCtx } from "./__fixtures__/trip";
 import { emptyProfile, mergeProfile, topicLabel } from "@/lib/profile";
 import { missingText, readiness } from "@/lib/chat/readiness";
 import { toolNote } from "@/lib/chat/notes";
@@ -67,7 +68,7 @@ describe("systemPrompt em inglês", () => {
 });
 
 describe("ferramentas em inglês", () => {
-  const tools = buildTools(emptyProfile(), nofetch, today, { locale: "en" });
+  const tools = buildTools(tripCtx(emptyProfile()), nofetch, today, { locale: "en" });
 
   it("suggestReplies descarta o atalho Build itinerary", async () => {
     const out = (await tools.suggestReplies.execute!({ options: ["Build itinerary now", "Yes", "Montar roteiro"] }, ctx)) as { options: string[] };
@@ -81,7 +82,7 @@ describe("ferramentas em inglês", () => {
   });
 
   it("todas as descrições dos esquemas de entrada têm tradução", async () => {
-    for (const [name, t] of Object.entries(buildTools(emptyProfile(), nofetch, today))) {
+    for (const [name, t] of Object.entries(buildTools(tripCtx(emptyProfile()), nofetch, today))) {
       expect(await untranslated(asSchema(t.inputSchema as FlexibleSchema<unknown>)), name).toEqual([]);
     }
   });

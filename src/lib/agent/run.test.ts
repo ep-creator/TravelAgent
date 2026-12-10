@@ -6,13 +6,10 @@ import { MAX_STEPS, runAgent } from "./run";
 import { emptyProfile, mergeProfile, type TravelerProfile } from "@/lib/profile";
 import { exampleFrame } from "@/lib/frame/__fixtures__/frame";
 import { plannerMock } from "@/lib/frame/__fixtures__/plan";
+import { tripCtx } from "./__fixtures__/trip";
 import { resetServerHealth } from "@/lib/tools/places";
 import { userTextsOf } from "@/lib/chat/sanitize";
 import { MAX_USER_TEXTS, MAX_USER_TEXT_CHARS } from "@/lib/trip/body";
-
-// a rota usa os modelos simulados daqui
-const models = vi.hoisted(() => ({ chat: undefined as unknown, planner: undefined as unknown }));
-vi.mock("@/lib/agent/model", () => ({ chatModel: () => models.chat, plannerModel: () => models.planner }));
 
 const usage = {
   inputTokens: { total: 10, noCache: 10, cacheRead: 0, cacheWrite: 0 },
@@ -75,7 +72,7 @@ describe("runAgent (com modelo simulado)", () => {
     const result = await runAgent({
       model,
       messages: [userMsg("Vou pra Recife com minha namorada, 5 dias em novembro")],
-      profile: emptyProfile(),
+      ...tripCtx(emptyProfile()),
       fetchImpl: fetchMock,
       today: new Date("2026-10-04T12:00:00Z"),
     });
@@ -125,7 +122,7 @@ describe("runAgent (com modelo simulado)", () => {
       ],
     });
 
-    const result = await runAgent({ model, messages: [userMsg("oi")], profile: emptyProfile() });
+    const result = await runAgent({ model, messages: [userMsg("oi")], ...tripCtx(emptyProfile()) });
     expect(await result.text).toBe("Qual ritmo vocês preferem?");
     const steps = await result.steps;
     const errors = steps.flatMap((s) => s.content).filter((c) => c.type === "tool-error");
@@ -180,7 +177,7 @@ describe("runAgent — clima e lugares", () => {
     const result = await runAgent({
       model,
       messages: [userMsg("Como é Recife em novembro? Tem museu?")],
-      profile: emptyProfile(),
+      ...tripCtx(emptyProfile()),
       fetchImpl: fetchMock,
       today: new Date("2026-10-05T12:00:00Z"),
     });
@@ -213,7 +210,7 @@ describe("runAgent — limite de pedidos", () => {
         { stream: convertArrayToReadableStream([...textStep("não deveria chegar aqui"), { type: "finish", finishReason: { unified: "stop", raw: undefined }, usage }]) },
       ],
     });
-    const result = await runAgent({ model, messages: [userMsg("oi")], profile: emptyProfile() });
+    const result = await runAgent({ model, messages: [userMsg("oi")], ...tripCtx(emptyProfile()) });
     await result.text;
     expect(model.doStreamCalls).toHaveLength(2);
   });
@@ -234,7 +231,7 @@ describe("runAgent — limite de pedidos", () => {
         { stream: convertArrayToReadableStream([...textStep("não deveria chegar aqui"), { type: "finish", finishReason: { unified: "stop", raw: undefined }, usage }]) },
       ],
     });
-    const result = await runAgent({ model, messages: [userMsg("oi")], profile: emptyProfile() });
+    const result = await runAgent({ model, messages: [userMsg("oi")], ...tripCtx(emptyProfile()) });
     expect(await result.text).toBe("Qual ritmo vocês preferem?");
     expect(model.doStreamCalls).toHaveLength(2);
   });
@@ -256,7 +253,7 @@ describe("runAgent — limite de pedidos", () => {
         throw new APICallError({ message: "cota", url: "http://x", requestBodyValues: {}, statusCode: 429 });
       },
     });
-    const result = await runAgent({ model, messages: [userMsg("oi")], profile: emptyProfile() });
+    const result = await runAgent({ model, messages: [userMsg("oi")], ...tripCtx(emptyProfile()) });
     const reader = result.toUIMessageStream().getReader();
     const parts: { type: string; delta?: string }[] = [];
     for (;;) {
@@ -305,7 +302,7 @@ describe("runAgent — limite de pedidos", () => {
       model,
       planner,
       messages: [userMsg("Quero montanha e comida boa em novembro")],
-      profile: emptyProfile(),
+      ...tripCtx(emptyProfile()),
       today: new Date("2026-10-04T12:00:00Z"),
     });
     const steps = await result.steps;
@@ -317,7 +314,7 @@ describe("runAgent — limite de pedidos", () => {
 
   it("suggestDestinations sem planejadora devolve erro em vez de quebrar", async () => {
     const { buildTools } = await import("./tools");
-    const tools = buildTools(emptyProfile());
+    const tools = buildTools(tripCtx(emptyProfile()));
     const out = await tools.suggestDestinations.execute!({ wish: "praia" }, { toolCallId: "x", messages: [], context: {} });
     expect(out).toMatchObject({ ok: false });
   });
@@ -370,7 +367,7 @@ describe("esqueleto na conversa", () => {
     const model = new MockLanguageModelV4({ doStream: steps });
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ results: [{ id: 1, name: "Recife", latitude: -8.05, longitude: -34.88 }] }))) as unknown as typeof fetch;
 
-    const result = await runAgent({ model, messages: [userMsg("oi")], profile: emptyProfile(), fetchImpl: fetchMock });
+    const result = await runAgent({ model, messages: [userMsg("oi")], ...tripCtx(emptyProfile()), fetchImpl: fetchMock });
     expect(await result.text).toBe("Recife fica ótima no roteiro.");
     const lastCall = model.doStreamCalls.at(-1)!;
     expect(lastCall.tools ?? []).toEqual([]);
@@ -383,7 +380,7 @@ describe("esqueleto na conversa", () => {
         says("Aqui está o esqueleto."),
       ],
     });
-    const result = await runAgent({ model, planner: plannerMock(), messages: [userMsg("pode montar")], profile: complete, fetchImpl: osm, userTexts: ["pode montar"] });
+    const result = await runAgent({ model, planner: plannerMock(), messages: [userMsg("pode montar")], ...tripCtx(complete), fetchImpl: osm, userTexts: ["pode montar"] });
     expect(await result.text).toBe("Aqui está o esqueleto.");
     const out = (await result.steps)[0].toolResults[0].output as { ok: boolean; frame: { bases: unknown[] } };
     expect(out.ok).toBe(true);
@@ -406,7 +403,7 @@ describe("esqueleto na conversa", () => {
       { ...userMsg("menos noites em Lisboa"), id: "u2" },
     ];
     const model = new MockLanguageModelV4({ doStream: [says("Certo.")] });
-    const result = await runAgent({ model, planner: plannerMock(), messages: history, profile: complete, frame, fetchImpl: osm });
+    const result = await runAgent({ model, planner: plannerMock(), messages: history, ...tripCtx(complete, frame), fetchImpl: osm });
     await result.text;
     const prompt = model.doStreamCalls[0].prompt as never as { role: string; content: unknown }[];
     const [sent] = toolOutputs(prompt);
@@ -422,115 +419,5 @@ describe("esqueleto na conversa", () => {
     expect(texts).toHaveLength(MAX_USER_TEXTS);
     expect(texts).not.toContain("resposta");
     expect(texts.at(-1)).toHaveLength(MAX_USER_TEXT_CHARS);
-  });
-
-  describe("rota /api/chat", () => {
-    let savedGoogle: string | undefined;
-    beforeEach(() => {
-      savedGoogle = process.env.GOOGLE_GENERATIVE_AI_API_KEY;
-      process.env.GOOGLE_GENERATIVE_AI_API_KEY = "teste";
-    });
-    afterEach(() => {
-      if (savedGoogle === undefined) delete process.env.GOOGLE_GENERATIVE_AI_API_KEY;
-      else process.env.GOOGLE_GENERATIVE_AI_API_KEY = savedGoogle;
-    });
-    const post = (body: unknown, ip: string) =>
-      new Request("http://localhost/api/chat", { method: "POST", headers: { "content-type": "application/json", "x-forwarded-for": ip }, body: JSON.stringify(body) });
-
-    it("aceita o corpo com frame e o repassa à agente", async () => {
-      const { POST, maxDuration } = await import("@/app/api/chat/route");
-      expect(maxDuration).toBe(240);
-      const model = new MockLanguageModelV4({ doStream: [says("ok")] });
-      models.chat = model;
-      models.planner = plannerMock();
-      const res = await POST(post({ messages: [userMsg("oi")], profile: complete, frame: exampleFrame() }, "10.0.0.1"));
-      expect(res.status).toBe(200);
-      await res.text();
-      expect(JSON.stringify(model.doStreamCalls[0].prompt)).toContain("Hotel Baixa Sol");
-    });
-
-    it("frame inválido é descartado com aviso, e a conversa segue sem frame", async () => {
-      const { POST } = await import("@/app/api/chat/route");
-      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-      const model = new MockLanguageModelV4({ doStream: [says("ok")] });
-      models.chat = model;
-      const res = await POST(post({ messages: [userMsg("oi")], profile: complete, frame: { status: "x", segredo: "Lisboa" } }, "10.0.0.2"));
-      expect(res.status).toBe(200);
-      await res.text();
-      expect(warn).toHaveBeenCalled();
-      expect(JSON.stringify(warn.mock.calls)).not.toContain("segredo");
-      expect(JSON.stringify(model.doStreamCalls[0].prompt)).toContain("chame proposeFrame agora");
-      warn.mockRestore();
-    });
-
-    it("com o cookie ta_lang=en a agente recebe o prompt em inglês", async () => {
-      const { POST } = await import("@/app/api/chat/route");
-      const model = new MockLanguageModelV4({ doStream: [says("ok")] });
-      models.chat = model;
-      const req = new Request("http://localhost/api/chat", {
-        method: "POST",
-        headers: { "content-type": "application/json", "x-forwarded-for": "10.0.0.7", cookie: "ta_lang=en" },
-        body: JSON.stringify({ messages: [userMsg("hi")], profile: complete }),
-      });
-      const res = await POST(req);
-      expect(res.status).toBe(200);
-      await res.text();
-      const prompt = JSON.stringify(model.doStreamCalls[0].prompt);
-      expect(prompt).toContain("You speak English");
-      expect(prompt).toContain("call proposeFrame now");
-    });
-
-    it("messages ou profile malformados continuam com 400", async () => {
-      const { POST } = await import("@/app/api/chat/route");
-      expect((await POST(post({ messages: [] }, "10.0.0.4"))).status).toBe(400);
-      expect((await POST(post({ messages: [userMsg("oi")], profile: { pacing: "rapidíssimo" } }, "10.0.0.5"))).status).toBe(400);
-    });
-
-    it("Parar: o sinal do pedido chega ao modelo da conversa e à planejadora", async () => {
-      const { POST } = await import("@/app/api/chat/route");
-      vi.stubGlobal("fetch", osm);
-      const planner = plannerMock();
-      models.planner = planner;
-      const chat = new MockLanguageModelV4({
-        doStream: [
-          { stream: convertArrayToReadableStream([toolCall("c1", "proposeFrame", {}), { type: "finish", finishReason: { unified: "tool-calls", raw: undefined }, usage }]) },
-          says("Pronto."),
-        ],
-      });
-      models.chat = chat;
-      const controller = new AbortController();
-      const req = new Request("http://localhost/api/chat", {
-        method: "POST",
-        headers: { "content-type": "application/json", "x-forwarded-for": "10.0.0.6" },
-        body: JSON.stringify({ messages: [userMsg("pode montar")], profile: complete }),
-        signal: controller.signal,
-      });
-      const res = await POST(req);
-      await res.text();
-      vi.unstubAllGlobals();
-      const chatSignal = chat.doStreamCalls[0].abortSignal;
-      const plannerSignal = planner.doGenerateCalls[0].abortSignal;
-      expect(chatSignal?.aborted).toBe(false);
-      controller.abort();
-      expect(chatSignal?.aborted).toBe(true);
-      expect(plannerSignal?.aborted).toBe(true);
-    });
-
-    it("as falas do viajante chegam à planejadora sem o cliente mandar userTexts", async () => {
-      const { POST } = await import("@/app/api/chat/route");
-      vi.stubGlobal("fetch", osm); // a hospedagem de reserva (OSM) usa o fetch global
-      const planner = plannerMock();
-      models.planner = planner;
-      models.chat = new MockLanguageModelV4({
-        doStream: [
-          { stream: convertArrayToReadableStream([toolCall("c1", "proposeFrame", {}), { type: "finish", finishReason: { unified: "tool-calls", raw: undefined }, usage }]) },
-          says("Pronto."),
-        ],
-      });
-      const res = await POST(post({ messages: [userMsg("queremos ver azulejos antigos")], profile: complete }, "10.0.0.3"));
-      await res.text();
-      vi.unstubAllGlobals();
-      expect(JSON.stringify(planner.doGenerateCalls[0].prompt)).toContain("azulejos antigos");
-    });
   });
 });

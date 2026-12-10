@@ -1,8 +1,7 @@
 import { convertToModelMessages, stepCountIs, streamText, type LanguageModel, type StopCondition, type ToolSet, type UIMessage } from "ai";
-import { buildTools } from "@/lib/agent/tools";
+import { buildTools, type TripContext } from "@/lib/agent/tools";
 import { systemPrompt } from "@/lib/agent/prompt";
-import type { TravelerProfile } from "@/lib/profile";
-import type { TripFrame } from "@/lib/frame/schema";
+import { userTextsOf } from "@/lib/chat/sanitize";
 import type { Locale } from "@/lib/i18n/locale";
 
 /** Registro e consulta, esqueleto, texto final e atalhos (último passo sem ferramentas garante resposta). */
@@ -19,32 +18,35 @@ export const repliesAfterText: StopCondition<ToolSet> = ({ steps }) => {
   return steps.some((s) => s.text.trim() !== "");
 };
 
-export async function runAgent(opts: {
-  model: LanguageModel;
-  messages: UIMessage[];
-  profile: TravelerProfile;
-  planner?: LanguageModel;
-  fetchImpl?: typeof fetch;
-  today?: Date;
-  /** Esqueleto atual, que o cliente manda de volta a cada mensagem. */
-  frame?: TripFrame;
-  /** Falas do viajante, para a planejadora do esqueleto. */
-  userTexts?: string[];
-  /** O pedido da conversa: Parar aborta o modelo, a planejadora e as buscas. */
-  signal?: AbortSignal;
-  /** Idioma da conversa (padrão português). */
-  locale?: Locale;
-}) {
-  const tools = buildTools(opts.profile, opts.fetchImpl, opts.today, {
+/**
+ * Um turno da conversa da viagem. Perfil e esqueleto vêm da viagem guardada (`trip`), nunca do cliente;
+ * `messages` é o histórico do servidor mais a mensagem nova.
+ */
+export async function runAgent(
+  opts: TripContext & {
+    model: LanguageModel;
+    messages: UIMessage[];
+    planner?: LanguageModel;
+    fetchImpl?: typeof fetch;
+    today?: Date;
+    /** Falas do viajante, para a planejadora do esqueleto (padrão: as das `messages`). */
+    userTexts?: string[];
+    /** O pedido da conversa: Parar aborta o modelo, a planejadora e as buscas. */
+    signal?: AbortSignal;
+    /** Idioma da conversa (padrão português). */
+    locale?: Locale;
+  },
+) {
+  const { trip, tripStore } = opts;
+  const tools = buildTools({ trip, tripStore }, opts.fetchImpl, opts.today, {
     planner: opts.planner,
-    frame: opts.frame,
-    userTexts: opts.userTexts,
+    userTexts: opts.userTexts ?? userTextsOf(opts.messages),
     signal: opts.signal,
     locale: opts.locale,
   });
   return streamText({
     model: opts.model,
-    system: systemPrompt(opts.profile, opts.today, opts.frame, opts.locale),
+    system: systemPrompt(trip.profile, opts.today, trip.frame, opts.locale),
     // com as ferramentas, os resultados antigos passam pelo toModelOutput (o esqueleto vira resumo)
     messages: await convertToModelMessages(opts.messages, { tools }),
     tools,
