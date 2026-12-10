@@ -6,6 +6,7 @@ import { defaultTripStore } from "@/lib/trip/store";
 import type { Trip } from "@/lib/trip/schema";
 import { readNdjson } from "@/lib/trip/ndjson";
 import * as service from "@/lib/trip/engine/service";
+import { tripLimiter } from "@/lib/ratelimit";
 import { POST } from "./route";
 
 const ID = "AbCdEf1234";
@@ -159,6 +160,23 @@ describe("POST /api/trips/[id]/ops", () => {
       if (saved === undefined) delete process.env.GOOGLE_GENERATIVE_AI_API_KEY;
       else process.env.GOOGLE_GENERATIVE_AI_API_KEY = saved;
     }
+  });
+
+  it("operação estrutural conta no limite de geração: esgotado, 429 (pt e en); a operação barata do mesmo cliente passa (I5)", async () => {
+    const ip = "10.9.9.9";
+    for (let i = 0; i < 5; i++) tripLimiter.check(ip);
+    const headers = { "x-forwarded-for": ip };
+    const res = await post({ baseVersion: 0, ops: [{ kind: "setNights", base: "x", nights: 2 }] }, ID, headers);
+    expect(res.status).toBe(429);
+    expect(res.headers.get("retry-after")).toBeTruthy();
+    expect((await res.json()).error).toMatch(/^Muitas solicitações seguidas/);
+    const en = await post({ baseVersion: 0, ops: [{ kind: "removeBase", base: "x" }] }, ID, { ...headers, cookie: "ta_lang=en" });
+    expect(en.status).toBe(429);
+    expect((await en.json()).error).toMatch(/^Too many requests/);
+    const cheap = await post({ baseVersion: 0, ops: [{ kind: "renameTrip", title: "Novo" }] }, ID, headers);
+    expect(cheap.status).toBe(200);
+    expect((await events(cheap)).at(-1)).toMatchObject({ type: "done" });
+    expect((await defaultTripStore().get(ID))?.title).toBe("Novo");
   });
 
   it("erro que não é do motor: o evento error é amigável e não vaza o texto interno", async () => {
