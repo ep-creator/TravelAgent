@@ -6,12 +6,12 @@ import { CHAT_PLACES_DEADLINE_MS } from "@/lib/chat/sanitize";
 import { PlacesInputSchema, searchPlaces } from "@/lib/tools/places";
 import {
   droppedRules,
-  frameInputs,
   MAX_RULES,
   mergeProfile,
   missingForFrame,
   missingForItinerary,
   ProfilePatchSchema,
+  type ProfilePatch,
   type TravelerProfile,
 } from "@/lib/profile";
 import { missingText } from "@/lib/chat/readiness";
@@ -22,10 +22,17 @@ import { SearchBudget } from "@/lib/sources/serpapi";
 import { FrameError } from "@/lib/frame/rules";
 import { TripFrameSchema, type TripFrame } from "@/lib/frame/schema";
 import { frameSummary } from "@/lib/frame/summary";
-import { localizeError } from "@/lib/i18n/api";
-import type { Locale } from "@/lib/i18n/locale";
+import { apiText, localizeError } from "@/lib/i18n/api";
+import { localeOrDefault, type Locale } from "@/lib/i18n/locale";
 import { describedIn } from "@/lib/i18n/schema";
-import type { Trip } from "@/lib/trip/schema";
+import { friendlyModelError } from "@/lib/agent/fallback";
+import { checkTrip, type Finding } from "@/lib/trip/checks";
+import type { OpContext } from "@/lib/trip/engine/apply";
+import { isUserError } from "@/lib/trip/engine/http";
+import { searchHotels } from "@/lib/trip/engine/hotels";
+import { LONG_OPS, PublicTripOpSchema, TripOpError, type OpChange, type TripOp } from "@/lib/trip/engine/ops";
+import { NoHistoryError, runOps, TripConflictError, undoTrip, type RunResult } from "@/lib/trip/engine/service";
+import { tripStage, tripVersion, type Trip, type TripStage } from "@/lib/trip/schema";
 import type { TripStore } from "@/lib/trip/store";
 
 /** Minúsculas e sem acentos, para comparar atalhos. */
@@ -57,6 +64,10 @@ const TEXT = {
     proposeFailedTurn: "Já houve falha ao montar o esqueleto neste turno; responda à pessoa agora sem chamar proposeFrame de novo.",
     stillMissing: (m: string) => `Ainda falta saber ${m}.`,
     frameExists: "Já existe um esqueleto; use adjustFrame.",
+    conflict:
+      "A viagem mudou fora desta conversa (em outra aba ou por um botão) e nada foi alterado. Avise a pessoa e peça para ela repetir o pedido; não tente de novo neste turno.",
+    readyProfileOnly: (keys: string[]) =>
+      `Com o roteiro pronto, o perfil só guarda regras, notas, comida, interesses e o que evitar; ficou de fora: ${keys.join(", ")}. Datas, bases, hospedagem e voo mudam com applyTripOps.`,
     ideasDown: "Sugestões de destino indisponíveis agora.",
     ideasFailed: "Não consegui pensar em destinos agora.",
     ideasPrompt: (profile: string, wish: string) => `Você ajuda a escolher destinos de viagem. Sugira 2 ou 3 destinos reais, variados entre si, para este viajante. Responda em português do Brasil. Em "why", dê uma frase com o motivo, pode citar uma faixa de custo estimada (dizendo que é estimativa), sem inventar notas ou horários.
@@ -81,6 +92,12 @@ O que a pessoa quer: ${wish}`,
         "Sugere 2 ou 3 destinos com o modelo mais forte. Use quando a pessoa não tem destino e quer ideias. Passe a vontade dela em uma frase. Apresente as opções com o motivo de cada uma; depois de escolhida, chame geocode.",
       suggestReplies:
         "Mostra de 1 a 4 respostas rápidas clicáveis para a pergunta que você acabou de fazer. São atalhos opcionais: o viajante sempre pode responder livremente. Nunca inclua \"Montar roteiro\". Use no máximo uma vez por resposta, depois do texto.",
+      searchHotels:
+        "Busca hotéis reais (Google Hotels) para uma base da viagem, nas datas e para o grupo da viagem; query troca o bairro por um texto livre. Só consulta: não muda nada. Para ficar com um deles, chame applyTripOps com pinHotel e o nome.",
+      applyTripOps:
+        "Muda a viagem: aplica de 1 a 10 operações como uma mudança só (tudo ou nada). Dias (day = número do dia; index = posição do item no dia, como no resumo): moveItem, moveToDay, updateItem, removeItem, addItem, updateDay, swapDays; swapStop troca uma parada por um lugar já da viagem (placeId); refineDays refaz um dia (day) ou a viagem toda com uma instrução. renameTrip; addRule e removeRule (id da regra). Esqueleto (base = id ou nome): setHotel (bairro e estadia por índice ou nome), pinHotel (fixa um hotel pelo nome, ex.: vindo de searchHotels), setArea, setCar, setFlight (índice, cheapest ou best), setStayType; estruturais, que refazem só os dias afetados: setNights, removeBase, addBase (after = a base anterior), replaceBase, setDates (AAAA-MM-DD), cheaper e frameCustom (pedido livre). No máximo uma operação demorada por chamada (refineDays, setArea, setStayType, pinHotel e as estruturais). Itens de check-in são gerados pelo código: só podem ser removidos. Devolve ok: true com changes (o que mudou) e findings (achados da checagem), ou ok: false com o erro, e então nada mudou.",
+      undoLastChange:
+        "Desfaz a última mudança da viagem, seja da conversa ou de um botão (volta a versão anterior inteira). Chame só quando a pessoa pedir para desfazer.",
     },
   },
   en: {
@@ -99,6 +116,10 @@ O que a pessoa quer: ${wish}`,
     proposeFailedTurn: "Building the trip outline already failed this turn; reply to the person now without calling proposeFrame again.",
     stillMissing: (m: string) => `Still need to know ${m}.`,
     frameExists: "A trip outline already exists; use adjustFrame.",
+    conflict:
+      "The trip changed outside this conversation (in another tab or with a button) and nothing was changed. Tell the person and ask them to repeat the request; don't try again this turn.",
+    readyProfileOnly: (keys: string[]) =>
+      `With the itinerary ready, the profile only keeps rules, notes, food, interests and what to avoid; left out: ${keys.join(", ")}. Dates, bases, lodging and flight change with applyTripOps.`,
     ideasDown: "Destination suggestions aren't available right now.",
     ideasFailed: "Couldn't come up with destinations right now.",
     ideasPrompt: (profile: string, wish: string) => `You help people choose travel destinations. Suggest 2 or 3 real destinations, varied from each other, for this traveler. Answer in English. In "why", give one sentence with the reason; you may mention an estimated cost range (saying it's an estimate), without making up ratings or opening hours.
@@ -123,11 +144,21 @@ What the person wants: ${wish}`,
         "Suggests 2 or 3 destinations using the stronger model. Use it when the person has no destination and wants ideas. Pass their wish in one sentence. Present the options with the reason for each; once one is chosen, call geocode.",
       suggestReplies:
         "Shows 1 to 4 clickable quick replies for the question you just asked. They're optional shortcuts: the traveler can always answer freely. Never include \"Build itinerary\". Use at most once per reply, after the text.",
+      searchHotels:
+        "Finds real hotels (Google Hotels) for a base of the trip, on the trip's dates and for its group; query replaces the neighborhood with free text. Read-only: changes nothing. To keep one, call applyTripOps with pinHotel and its name.",
+      applyTripOps:
+        "Changes the trip: applies 1 to 10 operations as a single change (all or nothing). Days (day = day number; index = the item's position in the day, as in the summary): moveItem, moveToDay, updateItem, removeItem, addItem, updateDay, swapDays; swapStop swaps a stop for a place already in the trip (placeId); refineDays redoes one day (day) or the whole trip from an instruction. renameTrip; addRule and removeRule (rule id). Outline (base = id or name): setHotel (neighborhood and stay by index or name), pinHotel (pins a hotel by name, e.g. from searchHotels), setArea, setCar, setFlight (index, cheapest or best), setStayType; structural ones, which redo only the affected days: setNights, removeBase, addBase (after = the base before it), replaceBase, setDates (YYYY-MM-DD), cheaper and frameCustom (free-form request). At most one long operation per call (refineDays, setArea, setStayType, pinHotel and the structural ones). Check-in items are generated by the code: they can only be removed. Returns ok: true with changes (what changed) and findings (check results), or ok: false with the error, and then nothing changed.",
+      undoLastChange:
+        "Undoes the trip's last change, whether from the conversation or a button (restores the whole previous version). Call it only when the person asks to undo.",
     },
   },
 } satisfies Record<Locale, unknown>;
 
-type FrameResult = { ok: true; frame: TripFrame; profile?: TravelerProfile } | { ok: false; error: string };
+/** Falha de uma mudança: `conflict` quando a viagem mudou fora da conversa (a tela recarrega). */
+type OpFailure = { ok: false; error: string; conflict?: true };
+type FrameResult =
+  | { ok: true; frame: TripFrame; profile?: TravelerProfile; changes: OpChange[]; findings: Finding[] }
+  | OpFailure;
 
 /** Só o tipo e a mensagem do erro vão ao console do servidor: nada do perfil nem do frame. */
 function logFailure(tool: string, e: unknown) {
@@ -156,21 +187,73 @@ const DestinationIdeasSchema = z.object({
     .max(3),
 });
 
+const ApplyTripOpsInput = z.object({
+  ops: z.array(PublicTripOpSchema).min(1).max(10).describe("Operações aplicadas juntas, na ordem, como uma mudança só (tudo ou nada)"),
+});
+
+const SearchHotelsInput = z.object({
+  base: z.string().trim().min(1).max(80).describe("Base da viagem: id ou nome, como no resumo"),
+  query: z.string().trim().min(2).max(120).optional().describe("Texto livre no lugar do bairro, ex.: 'perto da estação'"),
+});
+
+/** Quantos hotéis o searchHotels devolve. */
+const HOTELS_SHOWN = 8;
+
+/** Campos do perfil que a viagem pronta ainda aceita pelo updateTravelerProfile: não mexem no esqueleto nem nos dias. */
+const READY_PROFILE_KEYS: ReadonlySet<string> = new Set(["food", "interests", "avoid", "notes"]);
+
+/**
+ * O patch que a viagem pronta aceita: regras e os campos de READY_PROFILE_KEYS. O resto (datas, bases, grupo, hospedagem…)
+ * exigiria refazer o esqueleto e vai por applyTripOps; volta em `ignored` para a agente avisar.
+ */
+function readyPatch(patch: ProfilePatch): { patch: ProfilePatch; ignored: string[] } {
+  const out: Record<string, unknown> = {};
+  const ignored: string[] = [];
+  for (const [key, value] of Object.entries(patch)) {
+    if (value === undefined) continue;
+    if (READY_PROFILE_KEYS.has(key) || key === "addRules" || key === "removeRules") out[key] = value;
+    else if (key === "inferredKeys" || key === "remove") {
+      const keys = value as string[];
+      const kept = keys.filter((k) => READY_PROFILE_KEYS.has(k));
+      if (kept.length) out[key] = kept;
+      // apagar um campo de fora também mudaria o esqueleto; marcar como deduzido, não
+      if (key === "remove") ignored.push(...keys.filter((k) => !READY_PROFILE_KEYS.has(k)));
+    } else ignored.push(key);
+  }
+  return { patch: out as ProfilePatch, ignored: [...new Set(ignored)] };
+}
+
+/** As ferramentas de cada estágio (o modelo só vê estas; as outras continuam registradas para ler a conversa antiga). */
+const INTERVIEW_TOOLS = ["geocode", "getClimate", "searchPlaces", "suggestDestinations", "suggestReplies", "updateTravelerProfile", "proposeFrame"] as const;
+const STAGE_TOOLS = {
+  interview: INTERVIEW_TOOLS,
+  // gerar os dias é pelo botão, não ferramenta
+  frame: [...INTERVIEW_TOOLS, "adjustFrame", "approveFrame"],
+  ready: ["geocode", "getClimate", "searchPlaces", "suggestReplies", "updateTravelerProfile", "searchHotels", "applyTripOps", "undoLastChange"],
+} as const satisfies Record<TripStage, readonly string[]>;
+
+/** Os nomes das ferramentas que o modelo vê num estágio. */
+export function toolsForStage(stage: TripStage): (keyof AgentTools)[] {
+  return [...STAGE_TOOLS[stage]];
+}
+
 /** A viagem da conversa, lida do servidor, e o store por onde as mudanças dela passam (`runOps`). */
 export type TripContext = { trip: Trip; tripStore: TripStore };
 
 /**
- * As ferramentas partem do perfil e do esqueleto da viagem guardada (nunca do que o cliente manda).
- * Dentro do turno, perfil e esqueleto evoluem em memória a cada ferramenta que dá certo.
+ * As ferramentas partem da viagem guardada (nunca do que o cliente manda) e só a mudam pelo motor (`runOps`, fonte
+ * `chat`). Depois de cada mudança gravada, a viagem nova vale para as próximas chamadas do turno (e a versão dela é a
+ * `baseVersion` da próxima). Se a viagem mudou fora da conversa, a mudança volta `ok: false` com o conflito, sem nova
+ * tentativa: a viagem do turno não é relida, então nada é sobrescrito.
  */
 export function buildTools(
-  { trip }: TripContext,
+  { trip: initial, tripStore }: TripContext,
   fetchImpl: typeof fetch = fetch,
   now: Date = new Date(),
   deps: {
     planner?: LanguageModel;
     userTexts?: string[];
-    /** Parar: a planejadora e as buscas do esqueleto param. */
+    /** Parar: a planejadora, as buscas e as operações do motor param. */
     signal?: AbortSignal;
     /** Teto de buscas do turno (padrão TURN_SEARCH_LIMIT), somado aos tetos de cada chamada. */
     turnBudget?: SearchBudget;
@@ -179,21 +262,28 @@ export function buildTools(
     usageFile?: string;
     /** Idioma da conversa: o que as ferramentas dizem ao modelo e o esqueleto novo. */
     locale?: Locale;
+    /** Avisado a cada viagem nova gravada no turno (o `runAgent` troca as ferramentas e o prompt do passo seguinte). */
+    onTrip?: (trip: Trip) => void;
   } = {},
 ) {
   const locale = deps.locale ?? "pt";
   const T = TEXT[locale];
   const { NO_FRAME, FRAME_FAILED, ADJUST_FAILED, OLD_FORMAT, APPROVED_NOW, CALL_PROPOSE, FRAME_STALE } = T;
-  let profile: TravelerProfile = trip.profile;
+  // a viagem corrente do turno: cada mudança gravada a troca
+  let trip = initial;
+  const setTrip = (next: Trip) => {
+    trip = next;
+    deps.onTrip?.(next);
+  };
   // buscas do esqueleto no turno inteiro; cada chamada ainda tem o seu teto (vale o menor)
   const turnBudget = deps.turnBudget ?? new SearchBudget(TURN_SEARCH_LIMIT);
   const frameDeps = { fetchImpl, now, signal: deps.signal, cacheDir: deps.cacheDir, usageFile: deps.usageFile };
-  // o esqueleto corrente do turno: cada ferramenta que der certo o troca, para os ajustes se acumularem
-  let frame: TripFrame | undefined = trip.frame;
+  const opCtx: OpContext = { fetchImpl, signal: deps.signal, cacheDir: deps.cacheDir, usageFile: deps.usageFile };
   const userTexts = deps.userTexts ?? [];
-  // as ferramentas do esqueleto rodam em fila: chamadas paralelas no mesmo passo veem o resultado da anterior
+  // as ferramentas que mudam a viagem rodam em fila: chamadas paralelas no mesmo passo veem o resultado da anterior
+  // (e a versão gravada por ela)
   let queue: Promise<unknown> = Promise.resolve();
-  const serial = <T>(fn: () => Promise<T>): Promise<T> => {
+  const serial = <R>(fn: () => Promise<R>): Promise<R> => {
     const run = queue.then(fn);
     queue = run.catch(() => {});
     return run;
@@ -204,6 +294,27 @@ export function buildTools(
   let discarded: number | undefined;
   // impede o modelo de chamar proposeFrame em loop no mesmo turno após uma falha ou timeout
   let proposeFailedThisTurn = false;
+
+  /** O erro de uma mudança como resultado da ferramenta: o modelo descreve a falha, nada mudou. */
+  const failure = (tool: string, e: unknown): OpFailure => {
+    if (e instanceof TripConflictError) return { ok: false, conflict: true, error: T.conflict };
+    // "nada a desfazer" vem no idioma da viagem; vale o da conversa
+    if (e instanceof NoHistoryError) return { ok: false, error: apiText(locale).nothingToUndo };
+    if (isUserError(e)) return { ok: false, error: localizeError(e.message, locale) };
+    logFailure(tool, e);
+    return { ok: false, error: friendlyModelError(e, locale) };
+  };
+
+  /** Grava um lote pelo motor a partir da viagem corrente do turno. */
+  const commit = async (tool: string, ops: TripOp[], ctx: OpContext = opCtx): Promise<{ ok: true; run: RunResult } | OpFailure> => {
+    try {
+      const run = await runOps({ store: tripStore, tripId: trip.id, baseVersion: tripVersion(trip), ops, source: "chat", ctx });
+      setTrip(run.trip);
+      return { ok: true, run };
+    } catch (e) {
+      return failure(tool, e);
+    }
+  };
 
   /**
    * O modelo recebe só o resumo do esqueleto (ou o erro); o frame inteiro fica para a interface.
@@ -216,10 +327,11 @@ export function buildTools(
     if (o?.ok !== true) return text(typeof o?.error === "string" ? o.error : FRAME_FAILED);
     const parsed = TripFrameSchema.safeParse(o.frame);
     if (!parsed.success) return text(OLD_FORMAT);
+    const frame = trip.frame;
     if (frame && parsed.data.version < frame.version) return text(T.replaced(parsed.data.version));
     // sem esqueleto corrente, um resultado antigo é de um esqueleto descartado (a viagem guarda o corrente)
     if (!frame || (discarded !== undefined && parsed.data.version <= discarded)) return text(T.discarded(parsed.data.version));
-    const summary = frameSummary(parsed.data, profile);
+    const summary = frameSummary(parsed.data, trip.profile);
     return text(approvedNow.has(toolCallId) ? `${APPROVED_NOW}\n${summary}` : summary);
   };
   // candidatos do geocode deste turno: o tipo do destino (cidade/região/país) vem daqui,
@@ -258,40 +370,54 @@ export function buildTools(
     updateTravelerProfile: tool({
       description: T.desc.updateTravelerProfile,
       inputSchema: describedIn(ProfilePatchSchema, locale),
-      execute: async (patch) => {
-        const d = patch.destination;
-        if (d) {
-          const match = seen.find((c) => Math.abs(c.latitude - d.latitude) < 0.05 && Math.abs(c.longitude - d.longitude) < 0.05);
-          if (match && (!d.kind || match.kind !== "city")) patch = { ...patch, destination: { ...d, kind: match.kind } };
-        }
-        const before = frameInputs(profile);
-        // teto de regras: o merge descarta o excesso em silêncio; a agente precisa saber para não dizer "Anotei"
-        const dropped = droppedRules(profile, patch);
-        const rulesOut = dropped > 0 ? { rulesDropped: dropped, rulesNote: T.rulesDropped(dropped, MAX_RULES) } : {};
-        try {
-          profile = mergeProfile(profile, patch);
-        } catch (e) {
-          // café sem tipo de hospedagem: o perfil fica como estava e a agente é orientada em texto
-          if (e instanceof z.ZodError && e.issues.some((i) => i.path[0] === "lodging")) {
-            return {
-              profile,
-              missing: missingForItinerary(profile),
-              error: T.lodgingNeedsType,
-            };
+      execute: (input) =>
+        serial(async () => {
+          let patch = input;
+          const d = patch.destination;
+          if (d) {
+            const match = seen.find((c) => Math.abs(c.latitude - d.latitude) < 0.05 && Math.abs(c.longitude - d.longitude) < 0.05);
+            if (match && (!d.kind || match.kind !== "city")) patch = { ...patch, destination: { ...d, kind: match.kind } };
           }
-          throw e;
-        }
-        const missing = missingForItinerary(profile);
-        // destino, origem, grupo ou duração mudaram: o esqueleto do turno não vale mais
-        if (frame && frameInputs(profile) !== before) {
-          discarded = Math.max(discarded ?? 0, frame.version);
-          frame = undefined;
-          return { profile, missing, ...rulesOut, frameReset: true as const, next: FRAME_STALE };
-        }
-        // funil completo e ainda sem esqueleto: o próximo passo é propor
-        if (!frame && missingForFrame(profile).length === 0) return { profile, missing, ...rulesOut, next: CALL_PROPOSE };
-        return { profile, missing, ...rulesOut };
-      },
+          const stage = tripStage(trip);
+          // viagem pronta: só o que não mexe no esqueleto; o resto volta em `ignored`
+          let ignored: string[] = [];
+          if (stage === "ready") {
+            ({ patch, ignored } = readyPatch(patch));
+            if (ignored.length && !Object.keys(patch).length) return { ok: false as const, error: T.readyProfileOnly(ignored), profile: trip.profile };
+          }
+          const ignoredOut = ignored.length ? { ignored, note: T.readyProfileOnly(ignored) } : {};
+          const before = trip.profile;
+          // teto de regras: o merge descarta o excesso em silêncio; a agente precisa saber para não dizer "Anotei"
+          const dropped = droppedRules(before, patch);
+          const rulesOut = dropped > 0 ? { rulesDropped: dropped, rulesNote: T.rulesDropped(dropped, MAX_RULES) } : {};
+          let merged: TravelerProfile | undefined;
+          try {
+            merged = mergeProfile(before, patch);
+          } catch (e) {
+            // café sem tipo de hospedagem: nada é gravado e a agente é orientada em texto
+            if (e instanceof z.ZodError && e.issues.some((i) => i.path[0] === "lodging")) {
+              return { ok: false as const, profile: before, missing: missingForItinerary(before), error: T.lodgingNeedsType };
+            }
+            // outro patch inválido: o motor o recusa com a mensagem dele
+          }
+          // nada novo: sem versão nova
+          if (merged && JSON.stringify(merged) === JSON.stringify(before)) {
+            return { ok: true as const, profile: before, missing: missingForItinerary(before), ...rulesOut, ...ignoredOut };
+          }
+          const oldFrame = trip.frame;
+          const r = await commit("updateTravelerProfile", [{ kind: "setProfile", patch }]);
+          if (!r.ok) return { ...r, profile: trip.profile };
+          const profile = trip.profile;
+          const out = { ok: true as const, profile, missing: missingForItinerary(profile), changes: r.run.changes, findings: r.run.findings, ...rulesOut, ...ignoredOut };
+          // destino, origem, grupo ou duração mudaram: o motor descartou o esqueleto
+          if (oldFrame && !trip.frame) {
+            discarded = Math.max(discarded ?? 0, oldFrame.version);
+            return { ...out, frameReset: true as const, next: FRAME_STALE };
+          }
+          // funil completo e ainda sem esqueleto: o próximo passo é propor
+          if (stage !== "ready" && !trip.frame && missingForFrame(profile).length === 0) return { ...out, next: CALL_PROPOSE };
+          return out;
+        }),
     }),
 
     proposeFrame: tool({
@@ -305,21 +431,25 @@ export function buildTools(
               error: T.proposeFailedTurn,
             };
           }
+          const profile = trip.profile;
           const missing = missingForFrame(profile);
           if (missing.length) return { ok: false, error: T.stillMissing(missingText(profile, locale)) };
-          if (frame) return { ok: false, error: T.frameExists };
+          if (trip.frame) return { ok: false, error: T.frameExists };
           if (!deps.planner) return { ok: false, error: FRAME_FAILED };
+          let proposed: TripFrame;
           try {
             const budget = new SearchBudget(FRAME_SEARCH_LIMIT, turnBudget);
-            const proposed = await proposeFrame({ profile, userTexts, model: deps.planner, budget, ...frameDeps, locale });
-            frame = discarded === undefined ? proposed : { ...proposed, version: discarded + 1 };
-            return { ok: true, frame };
+            proposed = await proposeFrame({ profile, userTexts, model: deps.planner, budget, ...frameDeps, locale });
           } catch (e) {
             // FrameError inclusive: o detalhe fica no servidor, a pessoa ouve a mensagem amigável
             proposeFailedThisTurn = true;
             logFailure("proposeFrame", e);
             return { ok: false, error: FRAME_FAILED };
           }
+          const frame = discarded === undefined ? proposed : { ...proposed, version: discarded + 1 };
+          const r = await commit("proposeFrame", [{ kind: "setOutline", frame }]);
+          if (!r.ok) return r;
+          return { ok: true, frame: trip.frame ?? frame, changes: r.run.changes, findings: r.run.findings };
         }),
       toModelOutput: frameToModel,
     }),
@@ -329,27 +459,37 @@ export function buildTools(
       inputSchema: describedIn(z.object({ change: FrameChangeSchema }), locale),
       execute: ({ change }): Promise<FrameResult> =>
         serial(async () => {
-          if (!frame) return { ok: false, error: NO_FRAME };
+          const current = trip.frame;
+          if (!current) return { ok: false, error: NO_FRAME };
           if (!deps.planner) return { ok: false, error: ADJUST_FAILED };
+          let frame: TripFrame;
           try {
             const budget = new SearchBudget(ADJUST_SEARCH_LIMIT, turnBudget);
-            frame = await adjustFrame(frame, change, { profile, userTexts, model: deps.planner, budget, ...frameDeps });
-            // o tipo novo (ou as datas novas) vale para o resto do turno e volta ao cliente junto com o frame
-            if (change.kind === "stayType") {
-              profile = mergeProfile(profile, { lodging: { type: change.type } });
-              return { ok: true, frame, profile };
-            }
-            if (change.kind === "dates") {
-              profile = mergeProfile(profile, { when: { startDate: frame.dates.start, endDate: frame.dates.end, days: frameDays(frame) } });
-              return { ok: true, frame, profile };
-            }
-            return { ok: true, frame };
+            frame = await adjustFrame(current, change, { profile: trip.profile, userTexts, model: deps.planner, budget, ...frameDeps });
           } catch (e) {
             // FrameChangeError e FrameError orientam a agente (opções válidas, tentar de novo)
             if (e instanceof FrameChangeError || e instanceof FrameError) return { ok: false, error: e.message };
             logFailure("adjustFrame", e);
             return { ok: false, error: ADJUST_FAILED };
           }
+          // o tipo novo (ou as datas novas) vai junto para o perfil, no mesmo lote; o perfil antes do esqueleto, que
+          // assim substitui o que a mudança de datas no perfil descartaria
+          const patch: ProfilePatch | undefined =
+            change.kind === "stayType"
+              ? { lodging: { type: change.type } }
+              : change.kind === "dates"
+                ? { when: { startDate: frame.dates.start, endDate: frame.dates.end, days: frameDays(frame) } }
+                : undefined;
+          const ops: TripOp[] = [...(patch ? [{ kind: "setProfile" as const, patch }] : []), { kind: "setOutline", frame }];
+          const r = await commit("adjustFrame", ops);
+          if (!r.ok) return r;
+          return {
+            ok: true,
+            frame: trip.frame ?? frame,
+            ...(patch ? { profile: trip.profile } : {}),
+            changes: r.run.changes,
+            findings: r.run.findings,
+          };
         }),
       toModelOutput: frameToModel,
     }),
@@ -359,10 +499,11 @@ export function buildTools(
       inputSchema: z.object({}),
       execute: (_input, { toolCallId }): Promise<FrameResult> =>
         serial(async () => {
-          if (!frame) return { ok: false, error: NO_FRAME };
-          frame = approveFrame(frame);
+          if (!trip.frame) return { ok: false, error: NO_FRAME };
+          const r = await commit("approveFrame", [{ kind: "setOutline", frame: approveFrame(trip.frame) }]);
+          if (!r.ok) return r;
           approvedNow.add(toolCallId);
-          return { ok: true, frame };
+          return { ok: true, frame: trip.frame!, changes: r.run.changes, findings: r.run.findings };
         }),
       toModelOutput: frameToModel,
     }),
@@ -377,7 +518,7 @@ export function buildTools(
           const { output } = await generateText({
             model: deps.planner,
             output: Output.object({ schema: describedIn(DestinationIdeasSchema, locale) }),
-            prompt: T.ideasPrompt(JSON.stringify(profile), wish),
+            prompt: T.ideasPrompt(JSON.stringify(trip.profile), wish),
             maxRetries: 1,
             providerOptions: { google: { thinkingConfig: { thinkingLevel: "low" } } },
           });
@@ -401,6 +542,69 @@ export function buildTools(
           .slice(0, 4)
           .map((o) => o.slice(0, 40)),
       }),
+    }),
+
+    // Só lê: hotéis reais para uma base, que o pinHotel aceita pelo nome.
+    searchHotels: tool({
+      description: T.desc.searchHotels,
+      inputSchema: describedIn(SearchHotelsInput, locale),
+      execute: async ({ base, query }) => {
+        try {
+          const stays = await searchHotels(trip, { base, ...(query ? { query } : {}) }, opCtx);
+          return { ok: true as const, stays: stays.slice(0, HOTELS_SHOWN) };
+        } catch (e) {
+          if (e instanceof TripOpError) return { ok: false as const, error: localizeError(e.message, locale) };
+          logFailure("searchHotels", e);
+          return { ok: false as const, error: apiText(locale).hotelsFailed };
+        }
+      },
+      // o modelo recebe o essencial de cada hotel (sem links nem fotos)
+      toModelOutput: ({ output }) => {
+        if (!output.ok) return { type: "text", value: output.error };
+        const stays = output.stays.map((st) => ({
+          name: st.name,
+          ...(st.nightly ? { nightly: st.nightly } : {}),
+          ...(st.rating !== undefined ? { rating: st.rating, reviews: st.reviews } : {}),
+          ...(st.breakfast !== undefined ? { breakfast: st.breakfast } : {}),
+          ...(st.parking ? { parking: st.parking } : {}),
+          source: st.source,
+        }));
+        return { type: "json", value: { ok: true, currency: trip.frame?.currency ?? null, stays } };
+      },
+    }),
+
+    applyTripOps: tool({
+      description: T.desc.applyTripOps,
+      inputSchema: describedIn(ApplyTripOpsInput, locale),
+      execute: ({ ops }) =>
+        serial(async () => {
+          // operação demorada (IA ou busca) segura a trava da viagem: uma por lote, como na rota /ops
+          if (ops.filter((op) => LONG_OPS.has(op.kind)).length > 1) return { ok: false as const, error: apiText(locale).oneLongOp };
+          const r = await commit("applyTripOps", ops, { ...opCtx, ...(deps.planner ? { model: deps.planner } : {}) });
+          if (!r.ok) return r;
+          return {
+            ok: true as const,
+            version: tripVersion(trip),
+            changes: r.run.changes,
+            findings: r.run.findings,
+            ...(r.run.summary !== undefined ? { summary: r.run.summary } : {}),
+          };
+        }),
+    }),
+
+    undoLastChange: tool({
+      description: T.desc.undoLastChange,
+      inputSchema: z.object({}),
+      execute: () =>
+        serial(async () => {
+          try {
+            const r = await undoTrip({ store: tripStore, tripId: trip.id, baseVersion: tripVersion(trip) });
+            setTrip(r.trip);
+            return { ok: true as const, undone: r.label, version: tripVersion(trip), findings: checkTrip(trip, localeOrDefault(trip.lang)) };
+          } catch (e) {
+            return failure("undoLastChange", e);
+          }
+        }),
     }),
   };
 }

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { systemPrompt } from "./prompt";
+import { systemPrompt, systemPromptFor } from "./prompt";
+import { lodgingTrip } from "@/lib/trip/engine/__fixtures__/trip";
+import { draftTrip } from "./__fixtures__/trip";
 import { emptyProfile, mergeProfile, TOPIC_LABEL } from "@/lib/profile";
 import { exampleFrame } from "@/lib/frame/__fixtures__/frame";
 
@@ -173,5 +175,50 @@ describe("systemPrompt — regras em vigor (com id)", () => {
 
   it("sem regras, sem a seção", () => {
     expect(systemPrompt(emptyProfile())).not.toContain("Regras em vigor");
+  });
+});
+
+describe("systemPromptFor — por estágio", () => {
+  const today = new Date("2026-10-06T12:00:00Z");
+  const ready = () => {
+    const t = lodgingTrip();
+    return {
+      ...t,
+      profile: { ...t.profile, rules: [{ id: "r1", source: "chat" as const, kind: "free" as const, text: "nada de trilha longa" }] },
+    };
+  };
+
+  it("entrevista e esqueleto usam o prompt de sempre", () => {
+    const interview = draftTrip(mergeProfile(emptyProfile(), required));
+    expect(systemPromptFor(interview, today)).toBe(systemPrompt(interview.profile, today));
+    const framed = draftTrip(mergeProfile(emptyProfile(), required), exampleFrame());
+    expect(systemPromptFor(framed, today, "en")).toBe(systemPrompt(framed.profile, today, framed.frame, "en"));
+  });
+
+  it("pronta: explica as operações e que toda mudança vem do resultado de applyTripOps", () => {
+    const p = systemPromptFor(ready(), today);
+    expect(p).toContain("applyTripOps");
+    expect(p).toContain("undoLastChange");
+    expect(p).toContain("searchHotels");
+    expect(p).toContain("Só diga que mudou");
+    expect(p).not.toContain("proposeFrame");
+    expect(p).not.toContain("adjustFrame");
+  });
+
+  it("pronta: resumo da viagem (bases, noites, hotel, voo, dias com títulos), regras com id e achados", () => {
+    const p = systemPromptFor(ready(), today);
+    expect(p).toContain("Lisboa (3 noites)");
+    expect(p).toContain("Hotel Baixa Sol");
+    expect(p).toMatch(/Dia 4[^\n]*Porto/);
+    expect(p).toContain("Passeio na Alfama");
+    expect(p).toContain("- r1: nada de trilha longa");
+  });
+
+  it("pronta em inglês", () => {
+    const p = systemPromptFor({ ...ready(), lang: "en" }, today, "en");
+    expect(p).toContain("Only say something changed");
+    expect(p).toContain("applyTripOps");
+    expect(p).toContain("- r1: nada de trilha longa");
+    expect(p).not.toContain("proposeFrame");
   });
 });

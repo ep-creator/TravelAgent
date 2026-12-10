@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { UIMessage } from "ai";
 import { MockLanguageModelV4, convertArrayToReadableStream } from "ai/test";
 import { APICallError } from "@ai-sdk/provider";
@@ -6,7 +6,8 @@ import { MAX_STEPS, runAgent } from "./run";
 import { emptyProfile, mergeProfile, type TravelerProfile } from "@/lib/profile";
 import { exampleFrame } from "@/lib/frame/__fixtures__/frame";
 import { plannerMock } from "@/lib/frame/__fixtures__/plan";
-import { tripCtx } from "./__fixtures__/trip";
+import { cleanupTripCtxs, storedTrip, tripCtx } from "./__fixtures__/trip";
+import { lodgingTrip } from "@/lib/trip/engine/__fixtures__/trip";
 import { resetServerHealth } from "@/lib/tools/places";
 import { userTextsOf } from "@/lib/chat/sanitize";
 import { MAX_USER_TEXTS, MAX_USER_TEXT_CHARS } from "@/lib/trip/body";
@@ -22,6 +23,8 @@ const toolCall = (id: string, toolName: string, input: unknown) => ({
   toolName,
   input: JSON.stringify(input),
 });
+
+afterAll(cleanupTripCtxs);
 
 const userMsg = (text: string): UIMessage => ({ id: "u1", role: "user", parts: [{ type: "text", text }] });
 
@@ -72,7 +75,7 @@ describe("runAgent (com modelo simulado)", () => {
     const result = await runAgent({
       model,
       messages: [userMsg("Vou pra Recife com minha namorada, 5 dias em novembro")],
-      ...tripCtx(emptyProfile()),
+      ...(await tripCtx(emptyProfile())),
       fetchImpl: fetchMock,
       today: new Date("2026-10-04T12:00:00Z"),
     });
@@ -122,7 +125,7 @@ describe("runAgent (com modelo simulado)", () => {
       ],
     });
 
-    const result = await runAgent({ model, messages: [userMsg("oi")], ...tripCtx(emptyProfile()) });
+    const result = await runAgent({ model, messages: [userMsg("oi")], ...(await tripCtx(emptyProfile())) });
     expect(await result.text).toBe("Qual ritmo vocês preferem?");
     const steps = await result.steps;
     const errors = steps.flatMap((s) => s.content).filter((c) => c.type === "tool-error");
@@ -177,7 +180,7 @@ describe("runAgent — clima e lugares", () => {
     const result = await runAgent({
       model,
       messages: [userMsg("Como é Recife em novembro? Tem museu?")],
-      ...tripCtx(emptyProfile()),
+      ...(await tripCtx(emptyProfile())),
       fetchImpl: fetchMock,
       today: new Date("2026-10-05T12:00:00Z"),
     });
@@ -210,7 +213,7 @@ describe("runAgent — limite de pedidos", () => {
         { stream: convertArrayToReadableStream([...textStep("não deveria chegar aqui"), { type: "finish", finishReason: { unified: "stop", raw: undefined }, usage }]) },
       ],
     });
-    const result = await runAgent({ model, messages: [userMsg("oi")], ...tripCtx(emptyProfile()) });
+    const result = await runAgent({ model, messages: [userMsg("oi")], ...(await tripCtx(emptyProfile())) });
     await result.text;
     expect(model.doStreamCalls).toHaveLength(2);
   });
@@ -231,7 +234,7 @@ describe("runAgent — limite de pedidos", () => {
         { stream: convertArrayToReadableStream([...textStep("não deveria chegar aqui"), { type: "finish", finishReason: { unified: "stop", raw: undefined }, usage }]) },
       ],
     });
-    const result = await runAgent({ model, messages: [userMsg("oi")], ...tripCtx(emptyProfile()) });
+    const result = await runAgent({ model, messages: [userMsg("oi")], ...(await tripCtx(emptyProfile())) });
     expect(await result.text).toBe("Qual ritmo vocês preferem?");
     expect(model.doStreamCalls).toHaveLength(2);
   });
@@ -253,7 +256,7 @@ describe("runAgent — limite de pedidos", () => {
         throw new APICallError({ message: "cota", url: "http://x", requestBodyValues: {}, statusCode: 429 });
       },
     });
-    const result = await runAgent({ model, messages: [userMsg("oi")], ...tripCtx(emptyProfile()) });
+    const result = await runAgent({ model, messages: [userMsg("oi")], ...(await tripCtx(emptyProfile())) });
     const reader = result.toUIMessageStream().getReader();
     const parts: { type: string; delta?: string }[] = [];
     for (;;) {
@@ -302,7 +305,7 @@ describe("runAgent — limite de pedidos", () => {
       model,
       planner,
       messages: [userMsg("Quero montanha e comida boa em novembro")],
-      ...tripCtx(emptyProfile()),
+      ...(await tripCtx(emptyProfile())),
       today: new Date("2026-10-04T12:00:00Z"),
     });
     const steps = await result.steps;
@@ -314,7 +317,7 @@ describe("runAgent — limite de pedidos", () => {
 
   it("suggestDestinations sem planejadora devolve erro em vez de quebrar", async () => {
     const { buildTools } = await import("./tools");
-    const tools = buildTools(tripCtx(emptyProfile()));
+    const tools = buildTools(await tripCtx(emptyProfile()));
     const out = await tools.suggestDestinations.execute!({ wish: "praia" }, { toolCallId: "x", messages: [], context: {} });
     expect(out).toMatchObject({ ok: false });
   });
@@ -367,7 +370,7 @@ describe("esqueleto na conversa", () => {
     const model = new MockLanguageModelV4({ doStream: steps });
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ results: [{ id: 1, name: "Recife", latitude: -8.05, longitude: -34.88 }] }))) as unknown as typeof fetch;
 
-    const result = await runAgent({ model, messages: [userMsg("oi")], ...tripCtx(emptyProfile()), fetchImpl: fetchMock });
+    const result = await runAgent({ model, messages: [userMsg("oi")], ...(await tripCtx(emptyProfile())), fetchImpl: fetchMock });
     expect(await result.text).toBe("Recife fica ótima no roteiro.");
     const lastCall = model.doStreamCalls.at(-1)!;
     expect(lastCall.tools ?? []).toEqual([]);
@@ -380,7 +383,7 @@ describe("esqueleto na conversa", () => {
         says("Aqui está o esqueleto."),
       ],
     });
-    const result = await runAgent({ model, planner: plannerMock(), messages: [userMsg("pode montar")], ...tripCtx(complete), fetchImpl: osm, userTexts: ["pode montar"] });
+    const result = await runAgent({ model, planner: plannerMock(), messages: [userMsg("pode montar")], ...(await tripCtx(complete)), fetchImpl: osm, userTexts: ["pode montar"] });
     expect(await result.text).toBe("Aqui está o esqueleto.");
     const out = (await result.steps)[0].toolResults[0].output as { ok: boolean; frame: { bases: unknown[] } };
     expect(out.ok).toBe(true);
@@ -389,6 +392,24 @@ describe("esqueleto na conversa", () => {
     expect(sent.output.type).toBe("text");
     expect(String(sent.output.value)).toContain("Lisboa (4 noites)");
     expect(String(sent.output.value)).not.toContain('"bases"');
+  });
+
+  it("proposeFrame na entrevista: o esqueleto vai ao store e o passo seguinte já tem adjustFrame e approveFrame", async () => {
+    const model = new MockLanguageModelV4({
+      doStream: [
+        { stream: convertArrayToReadableStream([toolCall("c1", "proposeFrame", {}), { type: "finish", finishReason: { unified: "tool-calls", raw: undefined }, usage }]) },
+        says("Aqui está o esqueleto."),
+      ],
+    });
+    const ctx = await tripCtx(complete);
+    const result = await runAgent({ model, planner: plannerMock(), messages: [userMsg("pode montar")], ...ctx, fetchImpl: osm, userTexts: ["pode montar"] });
+    await result.text;
+    const names = (i: number) => ((model.doStreamCalls[i] as { tools?: { name: string }[] }).tools ?? []).map((t) => t.name);
+    expect(names(0)).not.toContain("adjustFrame");
+    expect(names(1)).toEqual(expect.arrayContaining(["adjustFrame", "approveFrame"]));
+    const saved = await ctx.tripStore.get(ctx.trip.id);
+    expect(saved?.stage).toBe("frame");
+    expect(saved?.version).toBe(1);
   });
 
   it("frame de um turno anterior volta ao modelo como resumo, e o prompt entra na fase do rascunho", async () => {
@@ -403,7 +424,7 @@ describe("esqueleto na conversa", () => {
       { ...userMsg("menos noites em Lisboa"), id: "u2" },
     ];
     const model = new MockLanguageModelV4({ doStream: [says("Certo.")] });
-    const result = await runAgent({ model, planner: plannerMock(), messages: history, ...tripCtx(complete, frame), fetchImpl: osm });
+    const result = await runAgent({ model, planner: plannerMock(), messages: history, ...(await tripCtx(complete, frame)), fetchImpl: osm });
     await result.text;
     const prompt = model.doStreamCalls[0].prompt as never as { role: string; content: unknown }[];
     const [sent] = toolOutputs(prompt);
@@ -419,5 +440,63 @@ describe("esqueleto na conversa", () => {
     expect(texts).toHaveLength(MAX_USER_TEXTS);
     expect(texts).not.toContain("resposta");
     expect(texts.at(-1)).toHaveLength(MAX_USER_TEXT_CHARS);
+  });
+});
+
+describe("runAgent — ferramentas por estágio", () => {
+  const finish = { type: "finish" as const, finishReason: { unified: "stop" as const, raw: undefined }, usage };
+  const says = (text: string) => ({
+    stream: convertArrayToReadableStream([{ type: "text-start" as const, id: "t" }, { type: "text-delta" as const, id: "t", delta: text }, { type: "text-end" as const, id: "t" }, finish]),
+  });
+  const toolNames = (call: { tools?: { name: string }[] }) => (call.tools ?? []).map((t) => t.name).sort();
+
+  it("entrevista: o modelo não vê applyTripOps nem as ferramentas do esqueleto aprovado", async () => {
+    const model = new MockLanguageModelV4({ doStream: [says("Oi!")] });
+    const result = await runAgent({ model, messages: [userMsg("oi")], ...(await tripCtx(emptyProfile())) });
+    await result.text;
+    const names = toolNames(model.doStreamCalls[0] as never);
+    expect(names).toContain("proposeFrame");
+    expect(names).toContain("updateTravelerProfile");
+    expect(names).not.toContain("applyTripOps");
+    expect(names).not.toContain("undoLastChange");
+    expect(names).not.toContain("adjustFrame");
+  });
+
+  it("pronta: o modelo vê applyTripOps e não vê proposeFrame; o prompt é o da viagem pronta", async () => {
+    const model = new MockLanguageModelV4({ doStream: [says("Certo.")] });
+    const { trip, tripStore } = await storedTrip(lodgingTrip());
+    const result = await runAgent({ model, messages: [userMsg("troca o hotel")], trip, tripStore });
+    await result.text;
+    const call = model.doStreamCalls[0];
+    const names = toolNames(call as never);
+    expect(names).toEqual(expect.arrayContaining(["applyTripOps", "undoLastChange", "searchHotels"]));
+    expect(names).not.toContain("proposeFrame");
+    expect(JSON.stringify(call.prompt.find((m) => m.role === "system"))).toContain("Só diga que mudou");
+  });
+
+  it("applyTripOps no turno: a viagem muda no store e o passo seguinte já vê a viagem nova", async () => {
+    const model = new MockLanguageModelV4({
+      doStream: [
+        {
+          stream: convertArrayToReadableStream([
+            toolCall("c1", "applyTripOps", { ops: [{ kind: "renameTrip", title: "Portugal a dois" }] }),
+            { type: "finish", finishReason: { unified: "tool-calls", raw: undefined }, usage },
+          ]),
+        },
+        says("Renomeei."),
+      ],
+    });
+    const { trip, tripStore } = await storedTrip(lodgingTrip());
+    const result = await runAgent({ model, messages: [userMsg("muda o nome")], trip, tripStore });
+    expect(await result.text).toBe("Renomeei.");
+    expect((await tripStore.get(trip.id))?.title).toBe("Portugal a dois");
+    expect((await tripStore.get(trip.id))?.version).toBe(1);
+    // o modelo recebe as mudanças confirmadas, não a viagem inteira
+    const toolMsg = model.doStreamCalls[1].prompt.filter((m) => m.role === "tool");
+    expect(JSON.stringify(toolMsg)).toContain("Viagem renomeada.");
+    expect(JSON.stringify(toolMsg)).not.toContain('"days"');
+    // o prompt do passo seguinte já é o da viagem gravada
+    expect(JSON.stringify(model.doStreamCalls[1].prompt.find((m) => m.role === "system"))).toContain("Portugal a dois");
+    expect(JSON.stringify(model.doStreamCalls[0].prompt.find((m) => m.role === "system"))).not.toContain("Portugal a dois");
   });
 });

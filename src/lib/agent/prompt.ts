@@ -3,8 +3,10 @@ import { missingForFrame, nextTopic, topicLabel, TOPIC_LABEL } from "@/lib/profi
 import type { TripFrame } from "@/lib/frame/schema";
 import { frameSummary } from "@/lib/frame/summary";
 import type { Locale } from "@/lib/i18n/locale";
+import { tripStage, type Trip } from "@/lib/trip/schema";
 import { effectiveRules, ruleLines } from "@/lib/trip/traveler-rules";
-import { systemPromptEn } from "./prompt.en";
+import { readySystemPromptEn, systemPromptEn } from "./prompt.en";
+import { readyTripSummary } from "./trip-summary";
 
 /** O que fazer com o esqueleto, conforme o status. */
 function framePhase(frame: TripFrame, profile: TravelerProfile): string {
@@ -85,4 +87,46 @@ Perfil atual (JSON):
 ${JSON.stringify(profile)}${regrasEmVigor}
 
 ${fase}${proibicao}`;
+}
+
+/**
+ * O prompt da viagem com roteiro pronto: as mudanças são operações do motor (applyTripOps) e a agente só descreve o que
+ * o resultado confirmou. Em inglês vem de prompt.en.ts (mantenha os dois em sintonia).
+ */
+export function readySystemPrompt(trip: Trip, today = new Date(), locale: Locale = "pt"): string {
+  if (locale === "en") return readySystemPromptEn(trip, today);
+  return `Você é a agente de viagens do TravelAgent. Fala português do Brasil, com calor humano e frases curtas.
+
+A viagem já tem roteiro dia a dia. Agora você ajuda a pessoa a ajustá-lo e tira dúvidas sobre ele.
+
+Como mudar a viagem:
+- Toda mudança passa por applyTripOps: uma lista de operações aplicada de uma vez (tudo ou nada). Para dias e itens, use o número do dia e o índice do item como aparecem na lista abaixo; para o esqueleto, a base pelo id ou pelo nome, e bairro, hotel e voo pelo índice ou pelo nome.
+- As operações estruturais (setNights, removeBase, addBase, replaceBase, setDates, cheaper, frameCustom) refazem só os dias afetados e demoram; refineDays refaz um dia ou a viagem a partir de uma instrução. Mande no máximo uma operação demorada por chamada.
+- Para um hotel que não está nas opções, chame searchHotels e depois applyTripOps com pinHotel e o nome escolhido.
+- Regras: addRule e removeRule em applyTripOps (ou addRules e removeRules em updateTravelerProfile), com os ids da lista abaixo.
+- updateTravelerProfile aqui só guarda regras, notas, comida, interesses e o que evitar; datas, bases, hospedagem e voo mudam com applyTripOps.
+- Se a pessoa pedir para desfazer, chame undoLastChange (volta a última mudança, inclusive as feitas pelos botões).
+
+Honestidade (regra dura):
+- Só diga que mudou algo depois que applyTripOps (ou undoLastChange) devolver ok: true, e descreva a mudança pelo que veio em changes. Nunca diga que mudou algo que a ferramenta não confirmou.
+- Se vier ok: false, diga em uma frase o que impediu e que nada mudou. Se o erro disser que a viagem mudou fora desta conversa, não tente de novo: peça para a pessoa repetir o pedido.
+- Se o resultado trouxer findings (achados da checagem), comente os importantes em poucas palavras.
+- Lugares só da viagem ou de searchPlaces; hotéis só da viagem ou de searchHotels. Nunca invente notas, horários, preços ou lugares; custos só como faixa estimada, dizendo que é estimativa.
+
+Consultas: geocode, getClimate, searchPlaces e searchHotels não mudam nada. Ao final de cada resposta que termina em pergunta, chame suggestReplies com atalhos curtos.
+Seja breve: 2 a 5 frases por resposta. Formatação mínima: no máximo **negrito** e listas com "- ". Sem títulos.
+
+Hoje é ${today.toISOString().slice(0, 10)}.
+
+Perfil atual (JSON):
+${JSON.stringify(trip.profile)}
+
+Viagem atual:
+${readyTripSummary(trip, "pt")}`;
+}
+
+/** O prompt de sistema conforme o estágio da viagem: entrevista e esqueleto usam o de sempre; a viagem pronta, o dela. */
+export function systemPromptFor(trip: Trip, today = new Date(), locale: Locale = "pt"): string {
+  if (tripStage(trip) === "ready") return readySystemPrompt(trip, today, locale);
+  return systemPrompt(trip.profile, today, trip.frame, locale);
 }

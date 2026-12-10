@@ -1,3 +1,4 @@
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { TravelerProfile } from "@/lib/profile";
@@ -21,7 +22,24 @@ export function draftTrip(profile: TravelerProfile, frame?: TripFrame): Trip {
   };
 }
 
-/** Contexto da viagem para `runAgent`/`buildTools` nos testes; o store aponta para uma pasta que estes testes não gravam. */
-export function tripCtx(profile: TravelerProfile, frame?: TripFrame) {
-  return { trip: draftTrip(profile, frame), tripStore: createTripStore(join(tmpdir(), "travelagent-agent-unused")) };
+const dirs: string[] = [];
+
+/** A viagem gravada num store numa pasta temporária própria: as ferramentas mudam a viagem pelo motor, que lê e grava nele. */
+export async function storedTrip(trip: Trip) {
+  const dir = await mkdtemp(join(tmpdir(), "travelagent-agent-"));
+  dirs.push(dir);
+  const tripStore = createTripStore(dir);
+  await tripStore.save(trip);
+  return { trip, tripStore, dir };
+}
+
+/** Contexto da viagem para `runAgent`/`buildTools` nos testes: o rascunho já gravado no store. */
+export async function tripCtx(profile: TravelerProfile, frame?: TripFrame) {
+  const { trip, tripStore } = await storedTrip(draftTrip(profile, frame));
+  return { trip, tripStore };
+}
+
+/** Apaga as pastas dos stores criados (chame no `afterAll` do arquivo de teste). */
+export async function cleanupTripCtxs() {
+  await Promise.all(dirs.splice(0).map((d) => rm(d, { recursive: true, force: true })));
 }

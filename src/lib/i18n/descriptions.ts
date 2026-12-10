@@ -95,4 +95,8 @@ export const DESCRIPTIONS_EN: Record<string, string> = {
   "Índice da opção ou cheapest/best": "Option index or cheapest/best",
   "Pedido livre para ajustar o esqueleto (ex.: trocar transporte para trem, pedir bairro mais boêmio, incluir bate-volta)":
     "Free-form request to adjust the trip outline (e.g. switch transport to train, ask for a livelier neighborhood, add a day trip)",
+  // mudanças na viagem pronta (applyTripOps) e busca de hotéis
+  "Operações aplicadas juntas, na ordem, como uma mudança só (tudo ou nada)": "Operations applied together, in order, as a single change (all or nothing)",
+  "Base da viagem: id ou nome, como no resumo": "Base of the trip: id or name, as in the summary",
+  "Texto livre no lugar do bairro, ex.: 'perto da estação'": "Free text instead of the neighborhood, e.g. 'near the station'",
 };

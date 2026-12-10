@@ -1,8 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { asSchema, type FlexibleSchema } from "ai";
-import { systemPrompt } from "./prompt";
-import { buildTools } from "./tools";
-import { tripCtx } from "./__fixtures__/trip";
+import { systemPrompt, systemPromptFor } from "./prompt";
+import { lodgingTrip } from "@/lib/trip/engine/__fixtures__/trip";
+import { buildTools, type AgentTools } from "./tools";
+import { cleanupTripCtxs, tripCtx } from "./__fixtures__/trip";
 import { emptyProfile, mergeProfile, topicLabel } from "@/lib/profile";
 import { missingText, readiness } from "@/lib/chat/readiness";
 import { toolNote } from "@/lib/chat/notes";
@@ -10,10 +11,12 @@ import { exampleFrame } from "@/lib/frame/__fixtures__/frame";
 import { untranslated } from "@/lib/i18n/schema";
 
 const PT_CHARS = /[ãõçáéíóúâêôà]/i;
-const TOOLS = /\b(updateTravelerProfile|geocode|getClimate|searchPlaces|suggestDestinations|suggestReplies|proposeFrame|adjustFrame|approveFrame)\b/g;
+const TOOLS = /\b(updateTravelerProfile|geocode|getClimate|searchPlaces|suggestDestinations|suggestReplies|proposeFrame|adjustFrame|approveFrame|searchHotels|applyTripOps|undoLastChange|[a-z]+[A-Z][A-Za-z]*)\b/g;
 const toolSet = (s: string) => [...new Set(s.match(TOOLS))].sort();
 const ctx = { toolCallId: "t", messages: [] } as never;
 const nofetch = (async () => new Response("{}")) as unknown as typeof fetch;
+
+afterAll(cleanupTripCtxs);
 
 // perfil só com ASCII: o que sobrar de acento no prompt em inglês veio do próprio prompt
 const asciiRequired = mergeProfile(emptyProfile(), {
@@ -62,13 +65,26 @@ describe("systemPrompt em inglês", () => {
     expect(systemPrompt(asciiRequired, today, approved, "en")).toContain('"Build itinerary"');
   });
 
+  it("viagem pronta: em inglês, sem acentos no texto próprio e com as mesmas ferramentas e operações", () => {
+    const trip = lodgingTrip();
+    const en = systemPromptFor(trip, today, "en");
+    const own = en.split("Current profile (JSON):")[0];
+    expect(PT_CHARS.test(own), own.match(new RegExp(`.{0,40}${PT_CHARS.source}.{0,40}`, "i"))?.[0]).toBe(false);
+    const pt = systemPromptFor(trip, today, "pt");
+    const names = (s: string) => toolSet(s.split("Perfil atual (JSON):")[0].split("Current profile (JSON):")[0]);
+    expect(names(en)).toEqual(names(pt));
+  });
+
   it("sem moeda informada, o inglês assume dólar", () => {
     expect(systemPrompt(emptyProfile(), today, undefined, "en")).toMatch(/USD/);
   });
 });
 
 describe("ferramentas em inglês", () => {
-  const tools = buildTools(tripCtx(emptyProfile()), nofetch, today, { locale: "en" });
+  let tools: AgentTools;
+  beforeAll(async () => {
+    tools = buildTools(await tripCtx(emptyProfile()), nofetch, today, { locale: "en" });
+  });
 
   it("suggestReplies descarta o atalho Build itinerary", async () => {
     const out = (await tools.suggestReplies.execute!({ options: ["Build itinerary now", "Yes", "Montar roteiro"] }, ctx)) as { options: string[] };
@@ -82,7 +98,7 @@ describe("ferramentas em inglês", () => {
   });
 
   it("todas as descrições dos esquemas de entrada têm tradução", async () => {
-    for (const [name, t] of Object.entries(buildTools(tripCtx(emptyProfile()), nofetch, today))) {
+    for (const [name, t] of Object.entries(buildTools(await tripCtx(emptyProfile()), nofetch, today))) {
       expect(await untranslated(asSchema(t.inputSchema as FlexibleSchema<unknown>)), name).toEqual([]);
     }
   });

@@ -1,6 +1,7 @@
 import { convertToModelMessages, stepCountIs, streamText, type LanguageModel, type StopCondition, type ToolSet, type UIMessage } from "ai";
-import { buildTools, type TripContext } from "@/lib/agent/tools";
-import { systemPrompt } from "@/lib/agent/prompt";
+import { buildTools, toolsForStage, type TripContext } from "@/lib/agent/tools";
+import { systemPromptFor } from "@/lib/agent/prompt";
+import { tripStage, type Trip } from "@/lib/trip/schema";
 import { userTextsOf } from "@/lib/chat/sanitize";
 import type { Locale } from "@/lib/i18n/locale";
 
@@ -20,7 +21,9 @@ export const repliesAfterText: StopCondition<ToolSet> = ({ steps }) => {
 
 /**
  * Um turno da conversa da viagem. Perfil e esqueleto vêm da viagem guardada (`trip`), nunca do cliente;
- * `messages` é o histórico do servidor mais a mensagem nova.
+ * `messages` é o histórico do servidor mais a mensagem nova. O modelo vê só as ferramentas do estágio da viagem, e
+ * quando uma ferramenta grava uma viagem nova (o estágio pode mudar no turno), o passo seguinte já usa as ferramentas e
+ * o prompt dela.
  */
 export async function runAgent(
   opts: TripContext & {
@@ -38,22 +41,35 @@ export async function runAgent(
   },
 ) {
   const { trip, tripStore } = opts;
+  // a viagem corrente do turno: as ferramentas avisam a cada versão gravada
+  let current: Trip = trip;
   const tools = buildTools({ trip, tripStore }, opts.fetchImpl, opts.today, {
     planner: opts.planner,
     userTexts: opts.userTexts ?? userTextsOf(opts.messages),
     signal: opts.signal,
     locale: opts.locale,
+    onTrip: (next) => {
+      current = next;
+    },
   });
   return streamText({
     model: opts.model,
-    system: systemPrompt(trip.profile, opts.today, trip.frame, opts.locale),
+    system: systemPromptFor(trip, opts.today, opts.locale),
+    activeTools: toolsForStage(tripStage(trip)),
     // com as ferramentas, os resultados antigos passam pelo toModelOutput (o esqueleto vira resumo)
     messages: await convertToModelMessages(opts.messages, { tools }),
     tools,
     // Para no limite de etapas ou assim que as respostas rápidas vêm depois de um texto.
     stopWhen: [stepCountIs(MAX_STEPS), repliesAfterText],
     // No último passo desativa ferramentas para a agente sempre fechar com resposta em texto ao usuário.
-    prepareStep: ({ stepNumber }) => (stepNumber >= MAX_STEPS - 1 ? { activeTools: [] } : undefined),
+    // Nos outros, ferramentas e prompt seguem a viagem corrente (o prompt só é refeito se ela mudou no turno).
+    prepareStep: ({ stepNumber }) => {
+      if (stepNumber >= MAX_STEPS - 1) return { activeTools: [] };
+      return {
+        activeTools: toolsForStage(tripStage(current)),
+        ...(current !== trip ? { instructions: systemPromptFor(current, opts.today, opts.locale) } : {}),
+      };
+    },
     // A troca de modelo (fallback.ts) já cobre sobrecarga; 1 nova tentativa basta.
     maxRetries: 1,
     providerOptions: { google: { thinkingConfig: { thinkingLevel: "low" } } },

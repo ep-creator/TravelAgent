@@ -267,11 +267,20 @@ describe("POST /api/trips/[id]/chat", () => {
     });
     models.chat = chat;
     const controller = new AbortController();
-    await (await post({ message: userMsg("pode montar") }, { signal: controller.signal })).text();
+    // o Request liga o sinal de quem chama ao dele por uma referência fraca (undici): o teste segura o pedido até abortar,
+    // senão um GC depois do turno desfaz a ligação (no servidor, o pedido está vivo enquanto a resposta corre)
+    const req = new Request(`http://localhost/api/trips/${ID}/chat`, {
+      method: "POST",
+      headers: headers(),
+      body: JSON.stringify({ message: userMsg("pode montar") }),
+      signal: controller.signal,
+    });
+    await (await POST(req, ctx())).text();
     const chatSignal = chat.doStreamCalls[0].abortSignal;
     const plannerSignal = planner.doGenerateCalls[0].abortSignal;
     expect(chatSignal?.aborted).toBe(false);
     controller.abort();
+    expect(req.signal.aborted).toBe(true);
     expect(chatSignal?.aborted).toBe(true);
     expect(plannerSignal?.aborted).toBe(true);
   });
