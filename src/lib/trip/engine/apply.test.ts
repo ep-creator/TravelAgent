@@ -459,6 +459,42 @@ describe("applyOps: operações de esqueleto", () => {
     await expect(applyOps(lodgingTrip(), [{ kind: "setCar", base: "Roma", use: true }], ctx())).rejects.toBeInstanceOf(TripOpError);
   });
 
+  it("os erros de esqueleto (base, bairro, estadia, voo, carro, IA) traduzem para o idioma do pedido (M-d)", async () => {
+    const ptTrip = lodgingTrip();
+    const enTrip: Trip = { ...lodgingTrip(), lang: "en", frame: { ...lodgingTrip().frame!, lang: "en" } };
+    const noStays = (t: Trip): Trip => ({
+      ...t,
+      frame: { ...t.frame!, bases: t.frame!.bases.map((b, i) => (i === 1 ? { ...b, areas: b.areas.map((a) => ({ ...a, stays: [] })) } : b)) },
+    });
+    const noFlights = (t: Trip): Trip => ({ ...t, frame: { ...t.frame!, flights: { ...t.frame!.flights, options: [] } } });
+    const noDriving = (t: Trip): Trip => ({ ...t, profile: { ...t.profile, driving: "no" } });
+    const cases: [TripOp, (t: Trip) => Trip][] = [
+      [{ kind: "setCar", base: "Roma", use: true }, (t) => t],
+      [{ kind: "setHotel", base: "lisboa", area: "Nada", stay: 0 }, (t) => t],
+      [{ kind: "setHotel", base: "lisboa", area: 0, stay: 9 }, (t) => t],
+      [{ kind: "setHotel", base: "porto", area: 0, stay: "Ritz" }, noStays],
+      [{ kind: "setFlight", option: 7 }, (t) => t],
+      [{ kind: "setFlight", option: "cheapest" }, noFlights],
+      [{ kind: "setCar", base: "lisboa", use: true }, noDriving],
+      [{ kind: "refineDays", day: 1, instruction: "mais calmo" }, (t) => t],
+    ];
+    const { localizeError } = await import("@/lib/i18n/api");
+    const fail = async (t: Trip, op: TripOp) => {
+      try {
+        await applyOps(t, [op], ctx());
+      } catch (e) {
+        return (e as Error).message;
+      }
+      throw new Error(`não falhou: ${op.kind}`);
+    };
+    for (const [op, prep] of cases) {
+      const pt = await fail(prep(ptTrip), op);
+      const en = await fail(prep(enTrip), op);
+      expect(pt).not.toBe(en);
+      expect(localizeError(pt, "en"), pt).toBe(en);
+    }
+  });
+
   it("rótulos em inglês e LONG_OPS", async () => {
     const res = await applyOps({ ...lodgingTrip(), lang: "en" }, [{ kind: "setFlight", option: 1 }], ctx());
     expect(res.changes).toEqual([{ kind: "setFlight", label: "Flight changed." }]);

@@ -98,6 +98,11 @@ const KNOWN: Record<string, string> = {
   "Operação cancelada.": "Operation cancelled.",
   "O roteiro não tem dias.": "The itinerary has no days.",
   "Aprove o esqueleto primeiro.": "Approve the trip outline first.",
+  "Esta operação precisa de IA e ela não está disponível agora.": "This operation needs AI and it isn't available right now.",
+  // ajuste do esqueleto (frame/adjust.ts), nas operações do motor
+  "A pessoa disse que ninguém vai dirigir; confirme antes de pôr carro.": "The person said nobody will drive; confirm before adding a car.",
+  "Esta mudança precisa da planejadora (IA) e ela não está disponível agora.": "This change needs the planner (AI) and it isn't available right now.",
+  "Falta o destino no perfil; sem ele não dá para conferir as bases.": "The profile has no destination; without it the bases can't be checked.",
   // ferramentas do chat (o modelo e as notas leem estes erros)
   "Não consegui consultar o serviço de clima agora.": "Couldn't reach the weather service right now.",
   "Resposta inesperada do serviço de clima.": "Unexpected response from the weather service.",
@@ -106,7 +111,19 @@ const KNOWN: Record<string, string> = {
   "Resposta inesperada do serviço de mapas.": "Unexpected response from the map service.",
 };
 
+/** Listas do ajuste do esqueleto: "nenhum(a)" e os rótulos de voo viram inglês. */
+const noneEn = (list: string) => (list === "nenhum" || list === "nenhuma" ? "none" : list);
+const flightEn = (s: string) => s.replace(/(^|[0-9] )mais barato/g, "$1cheapest").replace(/(^|[0-9] )melhor/g, "$1best");
+
 const PATTERNS: [RegExp, (m: RegExpMatchArray) => string][] = [
+  [/^Não achei a base '(.*)'\. Bases: (.*)\.$/, (m) => `Couldn't find the base '${m[1]}'. Bases: ${m[2]}.`],
+  [/^Não achei o bairro (.+) em (.+)\. Bairros: (.*)\.$/, (m) => `Couldn't find the neighborhood ${m[1]} in ${m[2]}. Neighborhoods: ${noneEn(m[3])}.`],
+  [
+    /^Não achei a estadia (.+) em (.+) \((.+)\)\. Estadias: (.*)\.$/,
+    (m) =>
+      `Couldn't find the stay ${m[1]} in ${m[2]} (${m[3]}). Stays: ${m[4] === "nenhuma ainda; escolha o bairro para eu buscar" ? "none yet; choose the neighborhood so I can search" : m[4]}.`,
+  ],
+  [/^Não achei a opção de voo (.+)\. Opções: (.*)\.$/, (m) => `Couldn't find the flight option ${flightEn(m[1])}. Options: ${flightEn(noneEn(m[2]))}.`],
   [/^Não achei o hotel "(.+)" em (.+)\.$/, (m) => `I couldn't find the hotel "${m[1]}" in ${m[2]}.`],
   [/^A base (.+) não tem bairro escolhido para receber o hotel\.$/, (m) => `The base ${m[1]} has no chosen neighborhood to hold the hotel.`],
   [/^Dia (\d+) não existe no roteiro\.$/, (m) => `Day ${m[1]} isn't in the itinerary.`],
