@@ -20,13 +20,26 @@ const FRAME_MODEL_TIMEOUT_MS = 120_000;
 /** Quantas mensagens do histórico (a nova inclusa) vão ao modelo. */
 const MAX_MODEL_MESSAGES = 40;
 const MAX_TEXT = 2000;
+/** Partes aceitas na mensagem nova (o `useChat` manda uma de texto). */
+const MAX_PARTS = 20;
+
+/**
+ * A janela do histórico que vai ao modelo: as últimas `MAX_MODEL_MESSAGES`, começando numa fala do viajante.
+ * A conversa guardada termina na agente, então o corte cairia numa resposta dela — que pode abrir com chamada
+ * de ferramenta, e o Gemini recusa (400) histórico que começa assim.
+ */
+function modelWindow(history: UIMessage[]): UIMessage[] {
+  const recent = history.slice(-MAX_MODEL_MESSAGES);
+  const firstUser = recent.findIndex((m) => m.role === "user");
+  return dropIncompleteToolCalls(firstUser < 0 ? recent : recent.slice(firstUser));
+}
 
 /** Só a mensagem nova; qualquer outro campo do corpo (histórico, perfil, esqueleto) é ignorado. */
 const BodySchema = z.object({
   message: z.object({
     id: z.string().min(1).max(100),
     role: z.literal("user"),
-    parts: z.array(z.unknown()),
+    parts: z.array(z.unknown()).max(MAX_PARTS),
   }),
 });
 const TextPartSchema = z.object({ type: z.literal("text"), text: z.string() });
@@ -96,7 +109,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/trips/[id]/chat
     planner: plannerModel(auth.user?.id, { modelTimeoutMs: FRAME_MODEL_TIMEOUT_MS }),
     trip,
     tripStore,
-    messages: dropIncompleteToolCalls(history.slice(-MAX_MODEL_MESSAGES)),
+    messages: modelWindow(history),
     // as falas de toda a conversa guardada, para a planejadora do esqueleto
     userTexts: userTextsOf(history),
     // Parar no cliente fecha o pedido: o modelo, a planejadora e as buscas param
@@ -109,12 +122,14 @@ export async function POST(req: Request, ctx: RouteContext<"/api/trips/[id]/chat
     // com o histórico original, o SDK trata a resposta como mensagem nova com id do servidor
     originalMessages: history,
     generateMessageId: newMessageId,
-    // Fim da resposta, inclusive cortada (Parar, cliente desconectado): grava a pergunta e o que a agente chegou a dizer.
+    // Fim da resposta, inclusive cortada (Parar, cliente desconectado, erro do modelo): grava a pergunta e o que a
+    // agente chegou a dizer. Sem nada dito (o modelo falhou ou parou antes), não grava nada: a mensagem continua
+    // no cliente para tentar de novo, sem ficar duplicada na conversa.
     // As chamadas de ferramenta sem resultado ficam guardadas e saem do histórico do modelo (dropIncompleteToolCalls).
     onEnd: async ({ responseMessage }) => {
-      const reply = responseMessage.parts.some((p) => p.type !== "step-start") ? [responseMessage] : [];
+      if (!responseMessage.parts.some((p) => p.type !== "step-start")) return;
       try {
-        await chatStore.append(id, [message, ...reply]);
+        await chatStore.append(id, [message, responseMessage]);
       } catch (error) {
         console.error("[api/trips/chat] conversa não gravada", error);
       }

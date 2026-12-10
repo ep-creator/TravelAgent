@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { UIMessage } from "ai";
 import { MockLanguageModelV4, convertArrayToReadableStream } from "ai/test";
+import { APICallError } from "@ai-sdk/provider";
 import { defaultChatStore } from "@/lib/chat/store";
 import { defaultTripStore } from "@/lib/trip/store";
 import type { Trip } from "@/lib/trip/schema";
@@ -167,6 +168,33 @@ describe("POST /api/trips/[id]/chat", () => {
     expect(await defaultChatStore().get(ID)).toHaveLength(47);
   });
 
+  it("conversa real (termina na agente, que abre com ferramenta): a janela do modelo começa numa fala do viajante", async () => {
+    // 25 pares pergunta/resposta; cada resposta abre com uma chamada de ferramenta (o Gemini recusa o histórico que começa assim)
+    const history: UIMessage[] = Array.from({ length: 50 }, (_, i) =>
+      i % 2 === 0
+        ? userMsg(`[h${i}]`, `h${i}`)
+        : {
+            id: `h${i}`,
+            role: "assistant" as const,
+            parts: [
+              { type: "tool-geocode", toolCallId: `g${i}`, state: "output-available", input: { query: "Recife" }, output: { ok: true, candidates: [] } } as never,
+              { type: "text" as const, text: `[h${i}]` },
+            ],
+          },
+    );
+    await defaultChatStore().append(ID, history);
+    const model = new MockLanguageModelV4({ doStream: [says("ok")] });
+    models.chat = model;
+    await (await post({ message: userMsg("[nova]", "u-nova") })).text();
+    const sent = model.doStreamCalls[0].prompt.filter((m) => m.role !== "system");
+    expect(sent[0].role).toBe("user");
+    expect(JSON.stringify(sent[0])).toContain("[h12]");
+    const prompt = promptOf(model);
+    expect(prompt).not.toContain("[h11]");
+    expect(prompt).toContain("[h49]");
+    expect(prompt).toContain("[nova]");
+  });
+
   it("histórico, perfil, esqueleto e ferramentas forjados no corpo são ignorados: só a mensagem nova entra", async () => {
     const model = new MockLanguageModelV4({ doStream: [says("ok")] });
     models.chat = model;
@@ -274,6 +302,44 @@ describe("POST /api/trips/[id]/chat", () => {
     expect(textOf(saved[1])).toBe("Começando a");
   });
 
+  it("turno que falha sem nenhuma resposta não grava nada (o cliente guarda a mensagem para tentar de novo)", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    models.chat = new MockLanguageModelV4({
+      doStream: async () => {
+        throw new APICallError({ message: "cota", url: "http://x", requestBodyValues: {}, statusCode: 400 });
+      },
+    });
+    const res = await post({ message: userMsg("oi") });
+    expect(await res.text()).toContain('"type":"error"');
+    expect(await defaultChatStore().get(ID)).toEqual([]);
+  });
+
+  it("turno que falha depois de já ter respondido algo grava a pergunta e o que a agente disse", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    let calls = 0;
+    // texto, uma ferramenta, e a 2ª etapa falha
+    models.chat = new MockLanguageModelV4({
+      doStream: async () => {
+        if (++calls === 1) {
+          return {
+            stream: convertArrayToReadableStream([
+              { type: "text-start" as const, id: "t" },
+              { type: "text-delta" as const, id: "t", delta: "Olá." },
+              { type: "text-end" as const, id: "t" },
+              toolCall("c1", "updateTravelerProfile", { pacing: "slow" }),
+              { type: "finish" as const, finishReason: { unified: "tool-calls" as const, raw: undefined }, usage },
+            ]),
+          };
+        }
+        throw new APICallError({ message: "cota", url: "http://x", requestBodyValues: {}, statusCode: 400 });
+      },
+    });
+    await (await post({ message: userMsg("oi") })).text();
+    const saved = await defaultChatStore().get(ID);
+    expect(saved.map((m) => m.role)).toEqual(["user", "assistant"]);
+    expect(textOf(saved[1])).toBe("Olá.");
+  });
+
   it("texto acima de 2000 caracteres → 413 e nada é gravado", async () => {
     models.chat = new MockLanguageModelV4({ doStream: [says("ok")] });
     const res = await post({ message: userMsg("x".repeat(2001)) });
@@ -281,12 +347,14 @@ describe("POST /api/trips/[id]/chat", () => {
     expect(await defaultChatStore().get(ID)).toEqual([]);
   });
 
-  it("corpo sem mensagem, mensagem que não é do usuário ou sem texto → 400", async () => {
+  it("corpo sem mensagem, mensagem que não é do usuário, sem texto ou com partes demais → 400", async () => {
     models.chat = new MockLanguageModelV4({ doStream: [says("ok")] });
     expect((await post({ messages: [userMsg("oi")] })).status).toBe(400);
     expect((await post({ message: { id: "a", role: "assistant", parts: [{ type: "text", text: "oi" }] } })).status).toBe(400);
     expect((await post({ message: { id: "u", role: "user", parts: [] } })).status).toBe(400);
     expect((await post({ message: { id: "u", role: "user", parts: [{ type: "text", text: "   " }] } })).status).toBe(400);
+    const many = Array.from({ length: 21 }, () => ({ type: "text", text: "a" }));
+    expect((await post({ message: { id: "u", role: "user", parts: many } })).status).toBe(400);
     expect(await defaultChatStore().get(ID)).toEqual([]);
   });
 
