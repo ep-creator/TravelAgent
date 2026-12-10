@@ -9,9 +9,10 @@ import { exampleFrame } from "@/lib/frame/__fixtures__/frame";
 import { frameDays } from "@/lib/frame/budget";
 import type { TripFrame } from "@/lib/frame/schema";
 import { emptyProfile, mergeProfile } from "@/lib/profile";
-import { haversineM, resetServerHealth } from "@/lib/tools/places";
-import { buildTrip, groupAnchors, monthFromProfile, TripInputError } from "./build";
-import { TripSchema, type ProgressEvent, type Trip } from "./schema";
+import { haversineM, resetServerHealth, type Place } from "@/lib/tools/places";
+import { buildTrip, generateDays, groupAnchors, monthFromProfile, TripInputError } from "./build";
+import { dayPlan } from "./days";
+import { TripSchema, type Day, type ProgressEvent, type Trip } from "./schema";
 import { BREAKFAST_TITLES, isBreakfastTitle } from "./meals";
 
 const usage = {
@@ -906,6 +907,119 @@ describe("buildTrip", () => {
       const nonMealPlaced = trip.days[d - 1].items.filter((it) => it.placeId && it.role !== "meal");
       expect(nonMealPlaced.length).toBeGreaterThanOrEqual(2);
     }
+  });
+});
+
+describe("generateDays", () => {
+  const gen = (over: Partial<Parameters<typeof generateDays>[0]> = {}) =>
+    generateDays({
+      profile,
+      frame: approved(),
+      planned: dayPlan(approved()),
+      model: model(),
+      fetchImpl: fakeFetch(),
+      now: new Date("2026-10-05T12:00:00Z"),
+      cacheDir: join(dir, "cache"),
+      usageFile: join(dir, "usage.json"),
+      ...over,
+    });
+  const placed = (d: Day) => d.items.filter((it) => it.placeId && it.role !== "meal");
+  const latOf = (q: string) => Number(q.match(/around:\d+,(-?[\d.]+),/)![1]);
+
+  it("só os dias da base B: devolve esses dias com os n pedidos e não busca nada da base A", async () => {
+    const frame = approved();
+    const planned = dayPlan(frame).filter((d) => d.base === "porto");
+    const fetchImpl = fakeFetch();
+    const m = model({
+      days: [
+        { n: 4, type: "travel", title: "Para o Porto", summary: "Trem.", items: [I("afternoon", 202, "anchor"), I("sunset", 204, "secondary")] },
+        { n: 5, type: "normal", title: "Porto", summary: "Ribeira.", items: [I("morning", 201, "anchor")] },
+        { n: 6, type: "normal", title: "Volta", summary: "", items: [I("morning", 203, "secondary")] },
+      ],
+    });
+    const ac = new AbortController();
+    const out = await gen({ frame, planned, fetchImpl, model: m, signal: ac.signal });
+
+    expect(out.days.map((d) => [d.n, d.base, d.type])).toEqual([
+      [4, "porto", "travel"],
+      [5, "porto", "normal"],
+      [6, "porto", "travel"],
+    ]);
+    // nenhuma busca em Lisboa (lat < 40): nem atração nem comida; e o clima fica com o buildTrip
+    expect(fetchImpl.calls.overpass.length).toBeGreaterThan(0);
+    expect(fetchImpl.calls.overpass.filter((q) => latOf(q) < 40)).toEqual([]);
+    expect(vi.mocked(fetchImpl).mock.calls.some(([u]) => String(u).includes("archive-api"))).toBe(false);
+    expect(out.places.length).toBeGreaterThan(0);
+    expect(out.places.every((p) => p.baseId === "porto")).toBe(true);
+
+    // o prompt só traz o Porto; o dia 4 é a troca de base (trem), não a chegada de avião
+    const prompt = JSON.stringify(m.doGenerateCalls[0].prompt);
+    expect(prompt).toContain("### Porto (porto)");
+    expect(prompt).not.toContain("### Lisboa");
+    expect(prompt).toContain("Dia 4 (13/11, sexta-feira) — Porto — travel (Trem Lisboa → Porto, ~3 h)");
+    expect(prompt).toContain("Dia 6 (15/11, domingo) — Porto — travel (Avião Porto → Recife)");
+    expect(m.doGenerateCalls[0].abortSignal).toBeDefined();
+
+    // o dia 4 é troca de base no meio da viagem (não é a chegada): as 2 atrações ficam; só o dia 6 (volta) fica leve
+    expect(placed(out.days[0]).map((it) => it.placeId)).toEqual(["osm:node/202", "osm:node/204"]);
+    expect(placed(out.days[2])).toHaveLength(1);
+    // check-in fica para quem chama (reconcileLodging da viagem inteira)
+    expect(out.days.flatMap((d) => d.items).some((it) => it.role === "lodging")).toBe(false);
+  });
+
+  it("lugar usado em existing.days não volta nos dias gerados; o catálogo é reaproveitado", async () => {
+    const frame = approved();
+    const planned = dayPlan(frame).filter((d) => d.n === 5);
+    const p201: Place = {
+      id: "osm:node/201",
+      name: "Atração 201",
+      kind: "museum",
+      latitude: 41.15,
+      longitude: -8.61,
+      distanceM: 0,
+      area: "Porto",
+      baseId: "porto",
+      source: "osm",
+    };
+    const day4: Day = {
+      n: 4,
+      type: "travel",
+      base: "porto",
+      title: "Para o Porto",
+      summary: "",
+      items: [{ slot: "afternoon", placeId: p201.id, title: p201.name, note: "", walkMinFromPrev: null, price: null, role: "secondary" }],
+    };
+    const m = model({
+      days: [{ n: 5, type: "normal", title: "Porto", summary: "", items: [I("morning", 201, "anchor"), I("afternoon", 202, "secondary")] }],
+    });
+    const out = await gen({ frame, planned, existing: { days: [day4], places: [p201] }, model: m });
+
+    expect(out.days.map((d) => [d.n, d.base])).toEqual([[5, "porto"]]);
+    const ids = placed(out.days[0]).map((it) => it.placeId);
+    expect(ids).not.toContain("osm:node/201");
+    expect(ids).toContain("osm:node/202");
+    expect(ids.length).toBeGreaterThanOrEqual(2);
+    // o prompt não oferece o lugar já usado e avisa o que já foi feito
+    const prompt = JSON.stringify(m.doGenerateCalls[0].prompt);
+    expect(prompt).not.toMatch(/P\d+ \| Atração 201/);
+    expect(prompt).toContain("já usados nos dias anteriores (NÃO repita em nenhum dia deste bloco): Atração 201");
+    // dormiu no Porto na noite do dia 4 (dia que fica): café no hotel
+    expect(out.days[0].items[0]).toMatchObject({ title: "Café da manhã no hotel", role: "meal" });
+    // catálogo completo: o existente (sem duplicar) + os novos
+    expect(out.places.filter((p) => p.id === p201.id)).toEqual([p201]);
+    expect(out.places.some((p) => p.id === "osm:node/202")).toBe(true);
+  });
+
+  it("signal abortado no meio das buscas: rejeita sem chamar o modelo", async () => {
+    const ac = new AbortController();
+    const inner = fakeFetch();
+    const fetchImpl = vi.fn(async (url: URL | string, init?: RequestInit) => {
+      ac.abort();
+      return inner(url, init);
+    }) as unknown as typeof fetch;
+    const m = model();
+    await expect(gen({ fetchImpl, model: m, signal: ac.signal })).rejects.toThrow();
+    expect(m.doGenerateCalls).toHaveLength(0);
   });
 });
 

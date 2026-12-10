@@ -163,7 +163,8 @@ function planPrompt(o: {
   const { frame, days, profile } = o;
   const w = BUILD_TEXT[o.locale];
   const baseName = new Map(frame.bases.map((b) => [b.id, b.name]));
-  const legs = legsByDay(frame, days);
+  // trechos contados na viagem inteira: um bloco (ou só alguns dias) não começa pelo voo de chegada
+  const legs = legsByDay(frame, dayPlan(frame).slice(0, MAX_DAYS));
   const aliasToPlace = new Map<string, Place>();
   let seq = 1;
   const dayLines = days.map((d) => {
@@ -261,14 +262,17 @@ export function groupAnchors(points: LatLng[]): AnchorGroup[] {
   }));
 }
 
-export async function buildTrip(opts: {
+export type GenerateDaysOptions = {
   profile: TravelerProfile;
-  /** Esqueleto: só monta com ele aprovado. */
-  frame?: TripFrame;
+  /** Esqueleto aprovado (a viagem inteira: datas, trechos, bases). */
+  frame: TripFrame;
+  /** Só os dias a gerar, com `n` e base finais. */
+  planned: PlannedDay[];
+  /** Dias que ficam: seus lugares contam como usados (não repetir) e o catálogo é reaproveitado. */
+  existing?: { days: Day[]; places: Place[] };
   model: LanguageModel;
   fetchImpl?: typeof fetch;
   now?: Date;
-  newId?: () => string;
   /** Falas do viajante: entram no dossiê do planejador. */
   userTexts?: string[];
   /** Teto de tempo de cada etapa de busca no OpenStreetMap (testes usam um valor pequeno). */
@@ -276,22 +280,54 @@ export async function buildTrip(opts: {
   /** Cache e contador da SerpApi (testes usam pastas temporárias). */
   cacheDir?: string;
   usageFile?: string;
-  onProgress: (e: ProgressEvent) => void;
-}): Promise<Trip> {
-  const { profile, model, fetchImpl = fetch, now = new Date(), onProgress } = opts;
-  const frame = opts.frame;
-  if (frame?.status !== "approved") throw new TripInputError(FRAME_REQUIRED);
-  // o idioma da viagem é o do esqueleto aprovado (sem lang = português, como as viagens antigas)
+  /** Parar: vai para as buscas e para o modelo; a geração rejeita. */
+  signal?: AbortSignal;
+  /** Clima já conhecido da viagem: entra no prompt (sem ele, "desconhecido"). */
+  climate?: Trip["climate"];
+  onProgress?: (e: ProgressEvent) => void;
+};
+
+/**
+ * Só do `buildTrip`: o clima é buscado junto com as atrações (e anunciado entre elas e o plano),
+ * o 1º bloco pede também a visão geral (e os custos) e a conferência busca a foto de capa.
+ */
+type WholeTrip = { climate: () => Promise<Trip["climate"]> };
+
+type Generated = { days: Day[]; places: Place[]; overview: Plan["overview"]; costs?: Plan["costs"]; coverImage?: string };
+
+/**
+ * Gera só os dias de `planned` (qualquer subconjunto da viagem): busca atrações e comida só das bases deles,
+ * pede o plano ao modelo em blocos, confere os itens, encaixa refeições e tempos a pé.
+ * O check-in fica com quem chama (`reconcileLodging` da viagem inteira); visão geral, custos, clima e capa, com o `buildTrip`.
+ */
+export async function generateDays(opts: GenerateDaysOptions): Promise<{ days: Day[]; places: Place[] }> {
+  const { days, places } = await runDays(opts);
+  return { days, places };
+}
+
+async function runDays(opts: GenerateDaysOptions, whole?: WholeTrip): Promise<Generated> {
+  const { profile, frame, planned, model, fetchImpl = fetch, signal } = opts;
+  const onProgress = opts.onProgress ?? (() => {});
+  signal?.throwIfAborted();
   const locale = localeOrDefault(frame.lang);
   const w = BUILD_TEXT[locale];
-  if (missingForItinerary(profile).length) throw new TripInputError(w.missingProfile(missingText(profile, locale)));
 
-  const planned = dayPlan(frame).slice(0, MAX_DAYS);
+  // chegada (dia 1) e volta (último dia) são da viagem inteira, não do pedaço gerado
+  const lastN = Math.min(dayPlan(frame).length, MAX_DAYS);
+  const baseById = new Map(frame.bases.map((b) => [b.id, b]));
   const baseIds = [...new Set(planned.map((d) => d.base))];
-  const bases = baseIds.map((id) => frame.bases.find((b) => b.id === id)).filter((b): b is Base => !!b);
-  const baseById = new Map(bases.map((b) => [b.id, b]));
+  const bases = baseIds.map((id) => baseById.get(id)).filter((b): b is Base => !!b);
   const brief = buildBrief(profile, opts.userTexts ?? [], locale, frame);
   const budgetMs = opts.placesBudgetMs ?? PLACES_BUDGET_MS;
+  // dias que ficam: lugares e passeios deles não se repetem; o catálogo da viagem é o ponto de partida
+  const existingDays = opts.existing?.days ?? [];
+  const existingItems = existingDays.flatMap((d) => d.items);
+  const usedBefore = existingItems.flatMap((it) => (it.placeId ? [it.placeId] : []));
+  const usedTitlesBefore = existingItems
+    .filter((it) => it.role !== "meal" && it.role !== "lodging" && !FREE_OR_MEAL_TITLE_RE.test(it.title))
+    .map((it) => it.title);
+  const catalog = opts.existing?.places ?? [];
+  const catalogIds = new Set(catalog.map((p) => p.id));
   // teto de buscas: as atrações ficam com TRIP_SEARCHES − 2 por base (ao menos 1), repartidas entre as bases; o resto é da comida
   const attractionSearches = Math.max(1, TRIP_SEARCHES - FOOD_SEARCHES_PER_BASE * bases.length);
   const attractionBudgets = bases.map(
@@ -302,15 +338,16 @@ export async function buildTrip(opts: {
     fetchImpl,
     cacheDir: opts.cacheDir,
     usageFile: opts.usageFile,
-    overpassOpts: { deadline },
+    overpassOpts: { deadline, signal },
+    signal,
     locale,
   });
 
-  // 1. atrações por base + 2. clima da primeira base (em paralelo)
+  // 1. atrações por base
   onProgress({ step: "areas", status: "running" });
   const attractionsDeadline = Date.now() + budgetMs;
   const byBase = new Map<string, Place[]>();
-  const byId = new Map<string, Place>();
+  const byId = new Map<string, Place>(catalog.map((p) => [p.id, p]));
   const notes: string[] = [];
   const sameCityBase = (aId?: string, bId?: string): boolean => {
     if (!aId || !bId) return false;
@@ -319,9 +356,6 @@ export async function buildTrip(opts: {
     const b = baseById.get(bId);
     return !!a && !!b && (norm(a.name) === norm(b.name) || haversineM(a, b) <= 20_000);
   };
-  const month = Number(frame.dates.start.match(/^\d{4}-(\d{2})/)?.[1]) || monthFromProfile(profile);
-  const first = bases[0];
-  const climatePromise = month && first ? getClimate({ latitude: first.latitude, longitude: first.longitude, month }, fetchImpl, now) : null;
 
   const baseAttractionResults = await Promise.all(
     bases.map((b, i) =>
@@ -340,6 +374,7 @@ export async function buildTrip(opts: {
       ),
     ),
   );
+  signal?.throwIfAborted();
   for (const [i, b] of bases.entries()) {
     const r = baseAttractionResults[i];
     if (r.note && r.source !== "osm") notes.push(r.note);
@@ -355,25 +390,22 @@ export async function buildTrip(opts: {
       byId.set(p.id, place);
       own.push(place);
     }
+    // atrações do catálogo da mesma cidade que a busca não trouxe de volta continuam valendo
+    for (const p of catalog) {
+      if (!isMealKind(p.kind) && sameCityBase(p.baseId, b.id) && !own.includes(p)) own.push(p);
+    }
     byBase.set(b.id, own);
   }
-  const attractions = [...byId.values()];
+  const attractionCount = new Set([...byBase.values()].flat().map((p) => p.id)).size;
   onProgress({
     step: "areas",
-    status: attractions.length ? "done" : "failed",
-    detail: [w.attractionsFound(attractions.length, bases.length), ...notes].join(". "),
+    status: attractionCount ? "done" : "failed",
+    detail: [w.attractionsFound(attractionCount, bases.length), ...notes].join(". "),
   });
 
-  // 2. clima (resultado da busca iniciada junto com as atrações)
-  onProgress({ step: "climate", status: "running" });
-  let climate: Trip["climate"] = null;
-  if (climatePromise) {
-    const c = await climatePromise;
-    if (c.ok) climate = c;
-    onProgress({ step: "climate", status: c.ok ? "done" : "failed", detail: c.ok ? `${c.avgHighC}° / ${c.avgLowC}°` : localizeError(c.error, locale) });
-  } else {
-    onProgress({ step: "climate", status: "done", detail: w.climateDetail });
-  }
+  // 2. clima: o do buildTrip (busca iniciada junto com as atrações) ou o que a viagem já tem
+  const climate = whole ? await whole.climate() : (opts.climate ?? null);
+  signal?.throwIfAborted();
 
   // 3. plano (modelo): em blocos de até CHUNK_DAYS dias para manter a mesma riqueza até o fim; refeições ficam com o código
   onProgress({ step: "plan", status: "running" });
@@ -384,8 +416,8 @@ export async function buildTrip(opts: {
   for (let start = 0; start < planned.length; start += CHUNK_DAYS) {
     chunks.push(planned.slice(start, start + CHUNK_DAYS));
   }
-  const chunkUsedIds = new Set<string>();
-  const chunkUsedTitles: string[] = [];
+  const chunkUsedIds = new Set<string>(usedBefore);
+  const chunkUsedTitles: string[] = [...usedTitlesBefore];
   const aliasesByModelDay = new WeakMap<Plan["days"][number], Map<string, Place>>();
   let planOverview: Plan["overview"] | null = null;
   let planCosts: Plan["costs"] | undefined;
@@ -399,76 +431,52 @@ export async function buildTrip(opts: {
       const unused = allForBase.filter((p) => !chunkUsedIds.has(p.id));
       chunkAttractions.set(b.id, unused.length ? unused : allForBase);
     }
-    if (ci === 0) {
-      const built = planPrompt({
-        brief,
-        climateLine,
-        frame,
-        days: chunk,
-        bases: chunkBases,
-        attractions: chunkAttractions,
-        profile,
-        locale,
-      });
-      const { output } = await generateText({
-        model,
-        output: Output.object({ schema: describedIn(PlanSchema, locale) }),
-        prompt: built.prompt,
-        maxRetries: 1,
-        providerOptions: { google: { thinkingConfig: { thinkingLevel: "medium" } } },
-      });
+    const built = planPrompt({
+      brief,
+      climateLine,
+      frame,
+      days: chunk,
+      bases: chunkBases,
+      attractions: chunkAttractions,
+      profile,
+      alreadyUsedTitles: chunkUsedTitles,
+      locale,
+    });
+    const ask = {
+      model,
+      prompt: built.prompt,
+      maxRetries: 1,
+      providerOptions: { google: { thinkingConfig: { thinkingLevel: "medium" } } },
+      abortSignal: signal,
+    };
+    let modelDays: Plan["days"];
+    // a visão geral (e os custos) só no 1º bloco do buildTrip; os outros blocos, e o generateDays, pedem só os dias
+    if (whole && ci === 0) {
+      const { output } = await generateText({ ...ask, output: Output.object({ schema: describedIn(PlanSchema, locale) }) });
       planOverview = output.overview;
       planCosts = output.costs;
-      planDaysOut.push(...output.days);
-      for (const d of output.days) {
-        aliasesByModelDay.set(d, built.aliasToPlace);
-        for (const it of d.items) {
-          const resolved = it.placeId ? (built.aliasToPlace.get(it.placeId.trim().toUpperCase())?.id ?? it.placeId) : null;
-          if (resolved) chunkUsedIds.add(resolved);
-          if (it.title && !FREE_OR_MEAL_TITLE_RE.test(it.title)) chunkUsedTitles.push(it.title);
-        }
-      }
+      modelDays = output.days;
     } else {
-      const built = planPrompt({
-        brief,
-        climateLine,
-        frame,
-        days: chunk,
-        bases: chunkBases,
-        attractions: chunkAttractions,
-        profile,
-        alreadyUsedTitles: chunkUsedTitles,
-        locale,
-      });
-      const { output } = await generateText({
-        model,
-        output: Output.object({ schema: describedIn(ChunkPlanSchema, locale) }),
-        prompt: built.prompt,
-        maxRetries: 1,
-        providerOptions: { google: { thinkingConfig: { thinkingLevel: "medium" } } },
-      });
-      planDaysOut.push(...output.days);
-      for (const d of output.days) {
-        aliasesByModelDay.set(d, built.aliasToPlace);
-        for (const it of d.items) {
-          const resolved = it.placeId ? (built.aliasToPlace.get(it.placeId.trim().toUpperCase())?.id ?? it.placeId) : null;
-          if (resolved) chunkUsedIds.add(resolved);
-          if (it.title && !FREE_OR_MEAL_TITLE_RE.test(it.title)) chunkUsedTitles.push(it.title);
-        }
+      const { output } = await generateText({ ...ask, output: Output.object({ schema: describedIn(ChunkPlanSchema, locale) }) });
+      modelDays = output.days;
+    }
+    planDaysOut.push(...modelDays);
+    for (const d of modelDays) {
+      aliasesByModelDay.set(d, built.aliasToPlace);
+      for (const it of d.items) {
+        const resolved = it.placeId ? (built.aliasToPlace.get(it.placeId.trim().toUpperCase())?.id ?? it.placeId) : null;
+        if (resolved) chunkUsedIds.add(resolved);
+        if (it.title && !FREE_OR_MEAL_TITLE_RE.test(it.title)) chunkUsedTitles.push(it.title);
       }
     }
   }
-  const plan: Plan = {
-    days: planDaysOut,
-    overview: planOverview ?? { why: "", neighborhoods: [], checklist: [] },
-    ...(planCosts && { costs: planCosts }),
-  };
+  signal?.throwIfAborted();
   onProgress({ step: "plan", status: "done" });
 
   // conferência dos itens do modelo: resolve aliases (P1..Pn), ids exatos e fallback por título; evita dias normais vazios
   const warnings: string[] = [];
   let removed = 0;
-  const used = new Set<string>();
+  const used = new Set<string>(usedBefore);
   const usedModelDays = new Set<number>();
   const resolveModelPlace = (
     pdBase: string,
@@ -494,11 +502,11 @@ export async function buildTrip(opts: {
 
   /** Dia do modelo pelo `n`; pela posição só se aquele índice ainda não foi usado. */
   const modelDay = (n: number, i: number) => {
-    let k = plan.days.findIndex((d, j) => d.n === n && !usedModelDays.has(j));
-    if (k < 0 && i < plan.days.length && !usedModelDays.has(i)) k = i;
+    let k = planDaysOut.findIndex((d, j) => d.n === n && !usedModelDays.has(j));
+    if (k < 0 && i < planDaysOut.length && !usedModelDays.has(i)) k = i;
     if (k < 0) return undefined;
     usedModelDays.add(k);
-    return plan.days[k];
+    return planDaysOut[k];
   };
   // Passada 1: resolve tudo o que o modelo já escolheu, garantindo que dias anteriores não roubem paradas dos seguintes
   const resolvedDays = planned.map((pd, i) => {
@@ -542,7 +550,7 @@ export async function buildTrip(opts: {
     }
     let type: Day["type"] = "travel";
     let dayItems = items;
-    const isEndpointTravel = pd.type === "travel" && (i === 0 || i === planned.length - 1);
+    const isEndpointTravel = pd.type === "travel" && (pd.n === 1 || pd.n === lastN);
     if (isEndpointTravel) {
       // chegada ou partida: no máximo 1 atividade com lugar, leve
       let kept = false;
@@ -564,10 +572,10 @@ export async function buildTrip(opts: {
   });
 
   // Passada 2: garante >= 2 visitas/atrações em todo dia intermediário (excluindo chegada e partida) quando há acervo na base
-  let days: Day[] = resolvedDays.map(({ pd, md, type: initType, dayItems: initItems }, i) => {
+  let days: Day[] = resolvedDays.map(({ pd, md, type: initType, dayItems: initItems }) => {
     let type = initType;
     let dayItems = initItems;
-    const isInteriorDay = i > 0 && i < resolvedDays.length - 1;
+    const isInteriorDay = pd.n > 1 && pd.n < lastN;
     let placed = dayItems.filter((x) => x.placeId);
     if (isInteriorDay && placed.length < 2) {
       const needed = 2 - placed.length;
@@ -657,6 +665,7 @@ export async function buildTrip(opts: {
           return Promise.race([lookup, timeout]);
         }),
       );
+      signal?.throwIfAborted();
       for (const [i, res] of resolved.entries()) {
         if (res.status !== "fulfilled" || !res.value) continue;
         const { cand, d } = res.value;
@@ -730,11 +739,17 @@ export async function buildTrip(opts: {
         findFood({ ...t.center, radiusM: t.radiusM, limit: FOOD_LIMIT, ...(t.query ? { query: t.query } : {}) }, ctx(foodBudget, foodDeadline)),
       ),
     );
+    signal?.throwIfAborted();
     for (const [bi, r] of results.entries()) {
       const b = batch[bi].base;
       const found = foodByBase.get(b.id)!;
       for (const p of r.places) {
-        if (byId.has(p.id)) continue;
+        const known = byId.get(p.id);
+        if (known) {
+          // restaurante do catálogo da viagem achado de novo perto destas âncoras volta a ser opção (os já usados ficam de fora)
+          if (catalogIds.has(p.id) && isMealKind(known.kind) && sameCityBase(known.baseId, b.id) && !found.includes(known)) found.push(known);
+          continue;
+        }
         const place = { ...p, area: b.name, baseId: b.id };
         byId.set(p.id, place);
         found.push(place);
@@ -743,7 +758,7 @@ export async function buildTrip(opts: {
   }
   const foodCount = [...foodByBase.values()].reduce((n, f) => n + f.length, 0);
   const allPlaces = [...byId.values()];
-  const mealsUsed = new Set<string>();
+  const mealsUsed = new Set<string>(usedBefore);
   const stayOf = (baseId: string) => {
     const b = baseById.get(baseId);
     return b && b.chosenStay !== null ? b.areas[b.chosenArea]?.stays[b.chosenStay] : undefined;
@@ -754,15 +769,18 @@ export async function buildTrip(opts: {
     if (!s || s.latitude === undefined || s.longitude === undefined) return undefined;
     return { id: `stay:${baseId}`, name: s.name, kind: "sight", latitude: s.latitude, longitude: s.longitude, distanceM: 0 };
   };
-  days = days.map((d, i) =>
-    assignMeals(d, allPlaces, foodByBase.get(d.base!) ?? [], mealsUsed, {
+  // base de cada dia da viagem (os que ficam e os gerados): o café depende de onde se dormiu na noite anterior
+  const baseOfDay = new Map<number, string | undefined>([...existingDays, ...days].map((d) => [d.n, d.base]));
+  days = days.map((d) => {
+    const nightBase = baseOfDay.get(d.n - 1);
+    return assignMeals(d, allPlaces, foodByBase.get(d.base!) ?? [], mealsUsed, {
       // café no hotel onde se dormiu na noite anterior (no dia da chegada, não há)
-      breakfastIncluded: i > 0 && stayOf(days[i - 1].base!)?.breakfast === true,
+      breakfastIncluded: !!nightBase && stayOf(nightBase)?.breakfast === true,
       food: profile.food,
       stayPlace: stayAsPlace(d.base),
       locale,
-    }),
-  );
+    });
+  });
   onProgress({
     step: "places",
     status: groupCount && !foodCount ? "failed" : "done",
@@ -780,28 +798,104 @@ export async function buildTrip(opts: {
   let coverImage: string | undefined;
   if (opts.fetchImpl === undefined) {
     const anchorIds = checked.flatMap((d) => d.items).filter((it) => it.role === "anchor" && it.placeId).map((it) => it.placeId!);
-    const enriched = await enrichTripImages({ destinationName: profile.destination?.name, places: allPlaces, anchorIds }, fetchImpl);
+    const enriched = await enrichTripImages(
+      { destinationName: whole ? profile.destination?.name : undefined, places: allPlaces, anchorIds },
+      fetchImpl,
+    );
+    signal?.throwIfAborted();
     finalPlaces = enriched.places;
     coverImage = enriched.coverImage;
   }
   onProgress({ step: "check", status: "done", ...(warnings.length && { detail: warnings.join(" ") }) });
+
+  return {
+    days: checked,
+    places: finalPlaces,
+    overview: planOverview ?? { why: "", neighborhoods: [], checklist: [] },
+    ...(planCosts && { costs: planCosts }),
+    ...(coverImage ? { coverImage } : {}),
+  };
+}
+
+export async function buildTrip(opts: {
+  profile: TravelerProfile;
+  /** Esqueleto: só monta com ele aprovado. */
+  frame?: TripFrame;
+  model: LanguageModel;
+  fetchImpl?: typeof fetch;
+  now?: Date;
+  newId?: () => string;
+  /** Falas do viajante: entram no dossiê do planejador. */
+  userTexts?: string[];
+  /** Teto de tempo de cada etapa de busca no OpenStreetMap (testes usam um valor pequeno). */
+  placesBudgetMs?: number;
+  /** Cache e contador da SerpApi (testes usam pastas temporárias). */
+  cacheDir?: string;
+  usageFile?: string;
+  onProgress: (e: ProgressEvent) => void;
+}): Promise<Trip> {
+  const { profile, model, fetchImpl = fetch, now = new Date(), onProgress } = opts;
+  const frame = opts.frame;
+  if (frame?.status !== "approved") throw new TripInputError(FRAME_REQUIRED);
+  // o idioma da viagem é o do esqueleto aprovado (sem lang = português, como as viagens antigas)
+  const locale = localeOrDefault(frame.lang);
+  const w = BUILD_TEXT[locale];
+  if (missingForItinerary(profile).length) throw new TripInputError(w.missingProfile(missingText(profile, locale)));
+
+  const planned = dayPlan(frame).slice(0, MAX_DAYS);
+
+  // clima da primeira base, buscado em paralelo com as atrações (dentro do generateDays) e anunciado depois delas
+  const month = Number(frame.dates.start.match(/^\d{4}-(\d{2})/)?.[1]) || monthFromProfile(profile);
+  const first = planned.map((d) => frame.bases.find((b) => b.id === d.base)).find((b): b is Base => !!b);
+  const climatePromise = month && first ? getClimate({ latitude: first.latitude, longitude: first.longitude, month }, fetchImpl, now) : null;
+  let climate: Trip["climate"] = null;
+  const awaitClimate = async () => {
+    onProgress({ step: "climate", status: "running" });
+    if (climatePromise) {
+      const c = await climatePromise;
+      if (c.ok) climate = c;
+      onProgress({ step: "climate", status: c.ok ? "done" : "failed", detail: c.ok ? `${c.avgHighC}° / ${c.avgLowC}°` : localizeError(c.error, locale) });
+    } else {
+      onProgress({ step: "climate", status: "done", detail: w.climateDetail });
+    }
+    return climate;
+  };
+
+  // todos os dias da viagem: atrações, plano, conferência, refeições e tempos a pé
+  const generated = await runDays(
+    {
+      profile,
+      frame,
+      planned,
+      model,
+      // sem fetchImpl = uso real (auto-grounding e fotos)
+      fetchImpl: opts.fetchImpl,
+      now,
+      userTexts: opts.userTexts,
+      placesBudgetMs: opts.placesBudgetMs,
+      cacheDir: opts.cacheDir,
+      usageFile: opts.usageFile,
+      onProgress,
+    },
+    { climate: awaitClimate },
+  );
 
   const trip: Trip = {
     id: (opts.newId ?? newTripId)(),
     createdAt: now.toISOString(),
     profile,
     climate,
-    ...(coverImage ? { coverImage } : {}),
-    places: finalPlaces,
-    days: checked,
-    overview: plan.overview,
+    ...(generated.coverImage ? { coverImage: generated.coverImage } : {}),
+    places: generated.places,
+    days: generated.days,
+    overview: generated.overview,
     // com esqueleto os custos vêm do frame; o modelo não é mais perguntado (se mandar mesmo assim, fica guardado)
-    ...(plan.costs && {
+    ...(generated.costs && {
       costs: {
-        flightPerPerson: orderRange(plan.costs.flightPerPerson),
-        lodgingPerNight: orderRange(plan.costs.lodgingPerNight),
-        foodPerDayPerPerson: orderRange(plan.costs.foodPerDayPerPerson),
-        localTransportPerDayPerPerson: orderRange(plan.costs.localTransportPerDayPerPerson),
+        flightPerPerson: orderRange(generated.costs.flightPerPerson),
+        lodgingPerNight: orderRange(generated.costs.lodgingPerNight),
+        foodPerDayPerPerson: orderRange(generated.costs.foodPerDayPerPerson),
+        localTransportPerDayPerPerson: orderRange(generated.costs.localTransportPerDayPerPerson),
       },
     }),
     frame,
