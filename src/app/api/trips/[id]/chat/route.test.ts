@@ -14,7 +14,7 @@ import { plannerMock } from "@/lib/frame/__fixtures__/plan";
 import { draftTrip } from "@/lib/agent/__fixtures__/trip";
 import { lodgingTrip } from "@/lib/trip/engine/__fixtures__/trip";
 import { STRUCTURAL_DEADLINE_MS } from "@/lib/trip/engine/ops";
-import { structuralLimiter } from "@/lib/ratelimit";
+import { structuralLimiter, swapLimiter } from "@/lib/ratelimit";
 import { resetServerHealth } from "@/lib/tools/places";
 
 // a rota usa os modelos simulados daqui
@@ -164,6 +164,27 @@ describe("POST /api/trips/[id]/chat", () => {
     const toolMsg = JSON.stringify(chat.doStreamCalls[1].prompt.filter((m) => m.role === "tool"));
     expect(toolMsg).toContain("Muitas solicitações seguidas");
     expect((await defaultTripStore().get(ID))?.version ?? 0).toBe(0);
+  });
+
+  it("busca de hotéis pela conversa conta no limite pago da rota /ops (swapLimiter, mesma chave): esgotado, o texto do 429 (I2a)", async () => {
+    await defaultTripStore().save({ ...lodgingTrip(), id: ID });
+    const key = "10.66.0.2";
+    for (let i = 0; i < 20; i++) swapLimiter.check(key);
+    const chat = new MockLanguageModelV4({
+      doStream: [
+        {
+          stream: convertArrayToReadableStream([
+            toolCall("c1", "searchHotels", { base: "lisboa" }),
+            { type: "finish", finishReason: { unified: "tool-calls", raw: undefined }, usage },
+          ]),
+        },
+        says("Não deu agora."),
+      ],
+    });
+    models.chat = chat;
+    await (await post({ message: userMsg("procura hotéis em Lisboa") }, { headers: { "x-forwarded-for": key } })).text();
+    const toolMsg = JSON.stringify(chat.doStreamCalls[1].prompt.filter((m) => m.role === "tool"));
+    expect(toolMsg).toContain("Muitas solicitações seguidas");
   });
 
   it("grava a pergunta e a resposta no chat store", async () => {

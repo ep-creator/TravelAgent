@@ -63,6 +63,8 @@ export type SingleBaseOptions = {
   /** Só para testes: onde fica o cache e o contador local da SerpApi. */
   cacheDir?: string;
   usageFile?: string;
+  /** Teto de buscas da hospedagem (padrão ADJUST_SEARCH_LIMIT); o motor passa um filho do teto do turno. */
+  budget?: SearchBudget;
 };
 
 const zero = { low: 0, high: 0 };
@@ -182,7 +184,7 @@ export async function planSingleBase(o: SingleBaseOptions): Promise<TripFrame> {
       targetNightly: frame.estimates.nightly,
       deadline,
       serp: {
-        budget: new SearchBudget(ADJUST_SEARCH_LIMIT),
+        budget: o.budget ?? new SearchBudget(ADJUST_SEARCH_LIMIT),
         fetchImpl: o.fetchImpl,
         cacheDir: o.cacheDir,
         usageFile: o.usageFile,

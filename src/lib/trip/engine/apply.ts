@@ -3,7 +3,8 @@ import { z } from "zod";
 import { frameInputs, mergeProfile } from "@/lib/profile";
 import { fold } from "@/lib/frame/rules";
 import { localeOrDefault, type Locale } from "@/lib/i18n/locale";
-import { adjustFrame, approveFrame, baseIndex, FrameChangeError, type FrameChange } from "@/lib/frame/adjust";
+import { ADJUST_SEARCH_LIMIT, adjustFrame, approveFrame, baseIndex, FrameChangeError, type FrameChange } from "@/lib/frame/adjust";
+import { SearchBudget } from "@/lib/sources/serpapi";
 import { planSingleBase } from "@/lib/frame/single-base";
 import { frameBudget } from "@/lib/frame/budget";
 import type { TripFrame } from "@/lib/frame/schema";
@@ -27,6 +28,8 @@ export type OpContext = {
   cacheDir?: string;
   usageFile?: string;
   onProgress?: (e: { op: number; message: string }) => void;
+  /** Teto de buscas na SerpApi de quem chama (o turno da conversa): as buscas do esqueleto o somam ao teto de cada uma. */
+  budget?: SearchBudget;
 };
 
 /** O que o rótulo sabe além da operação: o setNights leva as outras bases cujas noites mudaram junto. */
@@ -172,6 +175,7 @@ async function applyFrameOp(trip: Trip, op: FrameOp, ctx: OpContext): Promise<Tr
     frame = await adjustFrame(trip.frame!, frameChange(op), {
       profile: trip.profile,
       userTexts: [],
+      budget: new SearchBudget(ADJUST_SEARCH_LIMIT, ctx.budget),
       model: ctx.model,
       fetchImpl: ctx.fetchImpl,
       cacheDir: ctx.cacheDir,
@@ -233,11 +237,13 @@ async function applyStructuralOp(trip: Trip, op: StructuralOp, opIndex: number, 
         signal: ctx.signal,
         cacheDir: ctx.cacheDir,
         usageFile: ctx.usageFile,
+        budget: new SearchBudget(ADJUST_SEARCH_LIMIT, ctx.budget),
       });
     } else {
       next = await adjustFrame(frame, structuralChange(op), {
         profile: trip.profile,
         userTexts: [],
+        budget: new SearchBudget(ADJUST_SEARCH_LIMIT, ctx.budget),
         model: ctx.model,
         fetchImpl: ctx.fetchImpl,
         cacheDir: ctx.cacheDir,

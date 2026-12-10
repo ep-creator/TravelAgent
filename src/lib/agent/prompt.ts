@@ -101,7 +101,7 @@ A viagem já tem roteiro dia a dia. Agora você ajuda a pessoa a ajustá-lo e ti
 
 Como mudar a viagem:
 - Toda mudança passa por applyTripOps: uma lista de operações aplicada de uma vez (tudo ou nada). Para dias e itens, use o número do dia e o índice do item como aparecem na lista abaixo; para o esqueleto, a base pelo id ou pelo nome, e bairro, hotel e voo pelo índice ou pelo nome.
-- As operações estruturais (setNights, removeBase, addBase, replaceBase, setDates, cheaper, frameCustom) refazem só os dias afetados e demoram; refineDays refaz um dia ou a viagem a partir de uma instrução. Mande no máximo uma operação demorada por chamada.
+- As operações estruturais (setNights, removeBase, addBase, replaceBase, setDates, cheaper, frameCustom) refazem só os dias afetados e demoram; refineDays refaz um dia ou a viagem a partir de uma instrução. Mande no máximo uma operação demorada por chamada, e uma chamada assim por resposta.
 - Para um hotel que não está nas opções, chame searchHotels e depois applyTripOps com pinHotel e o nome escolhido.
 - Regras: addRule e removeRule em applyTripOps (ou addRules e removeRules em updateTravelerProfile), com os ids da lista abaixo.
 - updateTravelerProfile aqui só guarda regras, notas, comida, interesses e o que evitar; datas, bases, hospedagem e voo mudam com applyTripOps.

@@ -99,7 +99,7 @@ The trip already has a day-by-day itinerary. Now you help the person adjust it a
 
 How to change the trip:
 - Every change goes through applyTripOps: a list of operations applied at once (all or nothing). For days and items, use the day number and the item index as they appear in the list below; for the outline, the base by id or by name, and neighborhood, hotel and flight by index or by name.
-- The structural operations (setNights, removeBase, addBase, replaceBase, setDates, cheaper, frameCustom) redo only the affected days and take a while; refineDays redoes one day or the trip from an instruction. Send at most one long operation per call.
+- The structural operations (setNights, removeBase, addBase, replaceBase, setDates, cheaper, frameCustom) redo only the affected days and take a while; refineDays redoes one day or the trip from an instruction. Send at most one long operation per call, and only one such call per reply.
 - For a hotel that isn't among the options, call searchHotels and then applyTripOps with pinHotel and the chosen name.
 - Rules: addRule and removeRule in applyTripOps (or addRules and removeRules in updateTravelerProfile), with the ids from the list below.
 - Here updateTravelerProfile only keeps rules, notes, food, interests and what to avoid; dates, bases, lodging and flight change with applyTripOps.

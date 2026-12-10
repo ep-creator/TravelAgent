@@ -40,6 +40,8 @@ export async function runAgent(
     locale?: Locale;
     /** O limite das operações estruturais (o mesmo da rota /ops), conferido pelo applyTripOps. */
     limitStructural?: () => { ok: true } | { ok: false; retryAfterS: number };
+    /** O limite pago da rota /ops (operações demoradas e busca de hotéis), conferido pelas ferramentas. */
+    limitLong?: () => { ok: true } | { ok: false; retryAfterS: number };
   },
 ) {
   const { trip, tripStore } = opts;
@@ -51,6 +53,7 @@ export async function runAgent(
     signal: opts.signal,
     locale: opts.locale,
     limitStructural: opts.limitStructural,
+    limitLong: opts.limitLong,
     onTrip: (next) => {
       current = next;
     },

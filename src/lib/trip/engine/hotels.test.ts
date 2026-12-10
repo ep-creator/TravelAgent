@@ -85,6 +85,19 @@ describe("searchHotels", () => {
     expect(out.changes[0].label).toBe("Hotel escolhido: Hotel Luganodante Lisboa.");
   });
 
+  it("o teto de buscas do turno (ctx.budget) vale entre as chamadas: esgotado, a busca seguinte não chama a SerpApi (I2c)", async () => {
+    const { SearchBudget } = await import("@/lib/sources/serpapi");
+    const budget = new SearchBudget(1);
+    const f = routedFetch({ google: luganodante });
+    await searchHotels(lodgingTrip(), { base: "lisboa" }, { ...ctxOf(f), budget });
+    expect(urls(f).filter((u) => u.includes("serpapi"))).toHaveLength(1);
+    expect(budget.remaining).toBe(0);
+    await searchHotels(lodgingTrip(), { base: "Porto" }, { ...ctxOf(f), budget });
+    const { applyOps } = await import("./apply");
+    await applyOps(lodgingTrip(), [{ kind: "pinHotel", base: "lisboa", name: "Hotel Outro Nome" }], { ...ctxOf(f), budget }).catch(() => undefined);
+    expect(urls(f).filter((u) => u.includes("serpapi"))).toHaveLength(1);
+  });
+
   it("base inexistente → TripOpError; sem esqueleto → TripOpError", async () => {
     await expect(searchHotels(lodgingTrip(), { base: "Roma" }, ctxOf(routedFetch({})))).rejects.toBeInstanceOf(TripOpError);
     const trip = { ...lodgingTrip(), frame: undefined };

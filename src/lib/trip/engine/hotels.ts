@@ -129,7 +129,8 @@ function stayQuery(trip: Trip, base: Base, index: number, extra: Partial<StayQue
 }
 
 const serpCtx = (trip: Trip, ctx: OpContext) => ({
-  budget: new SearchBudget(ADJUST_SEARCH_LIMIT),
+  // o teto de cada busca, somado ao de quem chama (o turno da conversa): vale o menor
+  budget: new SearchBudget(ADJUST_SEARCH_LIMIT, ctx.budget),
   fetchImpl: ctx.fetchImpl,
   cacheDir: ctx.cacheDir,
   usageFile: ctx.usageFile,

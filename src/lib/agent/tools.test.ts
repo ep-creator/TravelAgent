@@ -755,3 +755,76 @@ describe("applyTripOps: limites da rota /ops e conflito no turno", () => {
     expect(saved?.frame?.status).toBe(trip.frame?.status);
   });
 });
+
+describe("operações pagas pela conversa: limite da rota /ops, uma demorada por turno, teto do turno (I2)", () => {
+  const nofetch = (async () => new Response("{}")) as unknown as typeof fetch;
+  afterEach(() => vi.restoreAllMocks());
+
+  it("limitLong esgotado: lote com operação demorada volta ok false com o texto do 429 e nada muda; a operação barata não é cobrada", async () => {
+    const { trip, tripStore } = await storedTrip(lodgingTrip());
+    const limitLong = vi.fn(() => ({ ok: false as const, retryAfterS: 30 }));
+    const tools = buildTools({ trip, tripStore }, nofetch, undefined, { limitLong });
+    const out = await tools.applyTripOps.execute!({ ops: [{ kind: "pinHotel", base: "lisboa", name: "Hotel Luganodante" }] }, ctx);
+    expect(out).toEqual({ ok: false, error: "Muitas solicitações seguidas. Tente de novo em 30 s." });
+    expect((await tripStore.get(trip.id))?.version ?? 0).toBe(0);
+    expect(await tools.applyTripOps.execute!({ ops: [{ kind: "renameTrip", title: "Ainda dá" }] }, ctx)).toMatchObject({ ok: true });
+    expect(limitLong).toHaveBeenCalledTimes(1);
+  });
+
+  it("limitLong esgotado: searchHotels volta ok false com o texto do 429 (en) sem buscar; cada busca é cobrada", async () => {
+    const { trip, tripStore } = await storedTrip(lodgingTrip());
+    const f = vi.fn(nofetch);
+    let left = 1;
+    const limitLong = vi.fn(() => (left-- > 0 ? { ok: true as const } : { ok: false as const, retryAfterS: 12 }));
+    const tools = buildTools({ trip, tripStore }, f as unknown as typeof fetch, undefined, { limitLong, locale: "en" });
+    await tools.searchHotels.execute!({ base: "lisboa" }, ctx);
+    const calls = f.mock.calls.length;
+    const out = await tools.searchHotels.execute!({ base: "porto" }, ctx);
+    expect(out).toEqual({ ok: false, error: "Too many requests in a row. Try again in 12 s." });
+    expect(f.mock.calls.length).toBe(calls);
+    expect(limitLong).toHaveBeenCalledTimes(2);
+  });
+
+  it("uma operação demorada por turno (não só as estruturais): o segundo lote demorado volta ok false sem cobrar o limite", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { trip, tripStore } = await storedTrip(lodgingTrip());
+    const limitLong = vi.fn(() => ({ ok: true as const }));
+    const tools = buildTools({ trip, tripStore }, nofetch, undefined, { limitLong });
+    await tools.applyTripOps.execute!({ ops: [{ kind: "setStayType", type: "guesthouse" }] }, ctx);
+    const second = await tools.applyTripOps.execute!({ ops: [{ kind: "pinHotel", base: "lisboa", name: "Hotel Luganodante" }] }, ctx);
+    expect(second).toEqual({ ok: false, error: "Uma operação demorada por vez." });
+    expect(limitLong).toHaveBeenCalledTimes(1);
+    // as instantâneas continuam valendo no mesmo turno
+    expect(await tools.applyTripOps.execute!({ ops: [{ kind: "setCar", base: "lisboa", use: true }] }, ctx)).toMatchObject({ ok: true });
+  });
+
+  it("searchHotels e o pinHotel do applyTripOps gastam o mesmo teto do turno", async () => {
+    const saved = process.env.SERP_API_API_KEY;
+    process.env.SERP_API_API_KEY = "segredo123";
+    resetServerHealth();
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const dir = await mkdtemp(join(tmpdir(), "tools-i2-"));
+    try {
+      const serp: string[] = [];
+      const f = (async (input: string | URL | Request) => {
+        const url = String(input);
+        if (url.includes("serpapi.com")) serp.push(url);
+        return new Response(JSON.stringify(url.includes("serpapi.com") ? hotelsFixture : url.includes("overpass") ? { elements: [] } : {}), { status: 200 });
+      }) as unknown as typeof fetch;
+      const turnBudget = new SearchBudget(1);
+      const { trip, tripStore } = await storedTrip(lodgingTrip());
+      const tools = buildTools({ trip, tripStore }, f, undefined, { turnBudget, cacheDir: join(dir, "cache"), usageFile: join(dir, "usage.json") });
+      await tools.searchHotels.execute!({ base: "lisboa" }, ctx);
+      expect(serp).toHaveLength(1);
+      await tools.searchHotels.execute!({ base: "porto" }, ctx);
+      await tools.applyTripOps.execute!({ ops: [{ kind: "pinHotel", base: "porto", name: "Hotel Qualquer Coisa" }] }, ctx);
+      expect(serp).toHaveLength(1);
+      expect(turnBudget.remaining).toBe(0);
+    } finally {
+      if (saved === undefined) delete process.env.SERP_API_API_KEY;
+      else process.env.SERP_API_API_KEY = saved;
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});

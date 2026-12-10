@@ -7,7 +7,7 @@ import { requireApiUser } from "@/lib/auth/session";
 import { isLogMessage } from "@/lib/chat/log";
 import { dropIncompleteToolCalls, userTextsOf } from "@/lib/chat/sanitize";
 import { defaultChatStore } from "@/lib/chat/store";
-import { chatLimiter, clientKey, structuralLimiter, tooManyRequests } from "@/lib/ratelimit";
+import { chatLimiter, clientKey, structuralLimiter, swapLimiter, tooManyRequests } from "@/lib/ratelimit";
 import { canEditTrip } from "@/lib/trip/access";
 import { defaultTripStore } from "@/lib/trip/store";
 import { msg } from "@/lib/i18n/api";
@@ -120,6 +120,8 @@ export async function POST(req: Request, ctx: RouteContext<"/api/trips/[id]/chat
     locale,
     // mudança estrutural pela conversa conta no mesmo limite da rota /ops
     limitStructural: () => structuralLimiter.check(clientKey(req, auth.user?.id)),
+    // operação demorada e busca de hotéis pela conversa contam no limite pago da rota /ops (mesma chave)
+    limitLong: () => swapLimiter.check(clientKey(req, auth.user?.id)),
   });
 
   return result.toUIMessageStreamResponse({
