@@ -587,13 +587,17 @@ describe("applyOps: operações estruturais", () => {
     expect(generateDaysMock).not.toHaveBeenCalled();
   });
 
-  it("addBase: base nova, só os dias dela são gerados e os das outras bases ficam idênticos", async () => {
+  it("addBase: base nova, só os dias dela (e a chegada na vizinha, que agora vem dela) são gerados; os outros ficam idênticos", async () => {
     const trip = readyTrip();
     const model = modelReturning(sintra);
     const out = (await applyOps(trip, [{ kind: "addBase", name: "Sintra", nights: 1, after: "lisboa" }], ctx({ model }))).trip;
     expect(out.frame?.bases.map((b) => b.id)).toEqual(["lisboa", "sintra", "porto"]);
     expect(out.frame?.status).toBe("approved");
-    expect(asked()).toEqual([[4, "sintra", "travel"]]);
+    // o dia de chegada no Porto contava o trecho Lisboa → Porto, que não existe mais: é gerado de novo (I2)
+    expect(asked()).toEqual([[4, "sintra", "travel"], [5, "porto", "travel"]]);
+    // Porto cede a noite a Sintra (perde o dia normal, o do fim da estadia); a volta, que vem do próprio Porto, fica
+    expect(out.days.map((d) => d.title)).toEqual(["lisboa-1", "lisboa-2", "lisboa-3", "novo-4", "novo-5", "porto-6"]);
+    expect(out.days[5].items.filter((i) => i.role !== "lodging" && i.role !== "meal")).toEqual(trip.days[5].items.filter((i) => i.role !== "lodging" && i.role !== "meal"));
     // os dias de Lisboa (itens manuais inclusive) são os mesmos de antes
     expect(out.days.filter((d) => d.base === "lisboa").map((d) => d.items.filter((i) => i.role !== "lodging" && i.role !== "meal"))).toEqual(
       trip.days.filter((d) => d.base === "lisboa").map((d) => d.items.filter((i) => i.role !== "lodging" && i.role !== "meal")),
@@ -706,21 +710,52 @@ describe("applyOps: operações estruturais", () => {
     expect(replaced.trip.frame?.status).toBe("approved");
   });
 
-  it("cheaper e frameCustom devolvem o esqueleto aprovado", async () => {
-    const trip = readyTrip();
+  /** A resposta da planejadora que devolve o esqueleto como está (o ajuste só o reaprova). */
+  const samePlan = (trip: Trip) => {
     const same = JSON.parse(JSON.stringify(trip.frame)) as NonNullable<Trip["frame"]>;
-    // a planejadora devolve o esqueleto como está (o ajuste só o reaprova)
-    const plan = {
+    return {
       bases: same.bases.map((b) => ({ name: b.name, latitude: b.latitude, longitude: b.longitude, nights: b.nights, why: b.why, anchors: b.anchors, dayTrips: b.dayTrips, areas: b.areas.map((a) => ({ name: a.name, latitude: a.latitude, longitude: a.longitude, why: a.why })) })),
       legs: same.legs.map((l) => ({ from: l.from, to: l.to, mode: l.mode, why: l.why ?? "x", costPerPerson: l.costPerPerson ?? { low: 0, high: 0 } })),
       car: same.bases.map((b) => ({ base: b.name, use: false, why: "a pé" })),
       iata: same.iata,
       estimates: { flightPerPerson: { low: 5000, high: 6000 }, ...same.estimates },
     };
+  };
+  const checkIn = (t: Trip, n: number) => t.days.find((d) => d.n === n)?.items.find((i) => i.role === "lodging")?.title;
+  const hasBreakfast = (t: Trip, n: number) => !!t.days.find((d) => d.n === n)?.items.some((i) => i.role === "meal" && isBreakfastTitle(i.title));
+
+  it("cheaper e frameCustom devolvem o esqueleto aprovado", async () => {
+    const trip = readyTrip();
+    const plan = samePlan(trip);
     for (const op of [{ kind: "cheaper" }, { kind: "frameCustom", instruction: "mais calmo" }] as TripOp[]) {
       const out = await applyOps(trip, [op], ctx({ model: modelReturning(plan) }));
       expect(out.trip.frame?.status).toBe("approved");
     }
+  });
+
+  it("cheaper troca o hotel escolhido: o check-in nomeia o hotel novo e o café some com ele, sem dia gerado (C1)", async () => {
+    const trip = readyTrip();
+    expect(checkIn(trip, 1)).toContain("Hotel Baixa Sol");
+    expect([2, 3, 4].map((n) => hasBreakfast(trip, n))).toEqual([true, true, true]);
+    const out = (await applyOps(trip, [{ kind: "cheaper" }], ctx({ model: modelReturning(samePlan(trip)) }))).trip;
+    expect(out.frame?.bases[0].chosenStay).toBe(1);
+    expect(generateDaysMock).not.toHaveBeenCalled();
+    expect(checkIn(out, 1)).toContain("Pousada do Rossio");
+    // a Pousada do Rossio não tem café: as manhãs depois das noites em Lisboa (dias 2, 3 e a chegada no Porto) ficam sem
+    expect([2, 3, 4].map((n) => hasBreakfast(out, n))).toEqual([false, false, false]);
+    expect(manualTitles(out)).toEqual(manualTitles(trip));
+  });
+
+  it("setDates refaz a busca e a estadia escolhida: o check-in de cada base nomeia o hotel achado (C1)", async () => {
+    const trip = readyTrip();
+    expect(checkIn(trip, 1)).toContain("Hotel Baixa Sol");
+    expect(checkIn(trip, 4)).toContain("Pousada da Ribeira");
+    const out = (await applyOps(trip, [{ kind: "setDates", start: "2027-03-01", end: "2027-03-06" }], ctx())).trip;
+    expect(out.frame?.bases.map((b) => b.nights)).toEqual([3, 2]);
+    expect(generateDaysMock).not.toHaveBeenCalled();
+    expect(checkIn(out, 1)).toContain("Hotel Luganodante Lisboa");
+    expect(checkIn(out, 4)).toContain("Hotel Luganodante Lisboa");
+    expect(manualTitles(out)).toEqual(manualTitles(trip));
   });
 
   it("addBase sem modelo → TripOpError; entradas fora do limite rejeitadas pelo esquema", async () => {

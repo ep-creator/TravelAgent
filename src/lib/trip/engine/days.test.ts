@@ -79,12 +79,89 @@ describe("reconcileDays", () => {
     expect(out.days.map((d) => d.n)).toEqual([1, 2, 3, 4, 5, 6]);
   });
 
-  it("remover a base B: os dias dela somem e só a herdeira ganha dias gerados", async () => {
+  it("remover a base B (do meio): os dias dela somem, a herdeira ganha dias e a chegada em C (agora vinda de A) é gerada de novo (I2)", async () => {
     const trip = tripOf(frameOf(["a", 2], ["b", 2], ["c", 1]));
     const out = await reconcileDays(trip, frameOf(["a", 4], ["c", 1]), ctx);
-    expect(asked()).toEqual([[3, "a", "normal"], [4, "a", "normal"]]);
+    expect(asked()).toEqual([[3, "a", "normal"], [4, "a", "normal"], [5, "c", "travel"]]);
     expect(out.days.some((d) => d.base === "b")).toBe(false);
-    expect(titles(out)).toEqual(["a-1", "a-2", "gerado-3", "gerado-4", "c-5", "c-6"]);
+    expect(titles(out)).toEqual(["a-1", "a-2", "gerado-3", "gerado-4", "gerado-5", "c-6"]);
+  });
+
+  it("remover a 1ª base: o dia 1 (que contava a chegada em B vinda de A) é gerado de novo; os dias normais de B ficam (I2)", async () => {
+    const trip = tripOf(frameOf(["a", 2], ["b", 3]));
+    const out = await reconcileDays(trip, frameOf(["b", 5]), ctx);
+    expect(asked()).toEqual([[1, "b", "travel"], [4, "b", "normal"], [5, "b", "normal"]]);
+    expect(titles(out)).toEqual(["gerado-1", "b-4", "b-5", "gerado-4", "gerado-5", "b-6"]);
+    expect(out.days[1]).toEqual({ ...trip.days[3], n: 2 });
+    expect(out.days[2]).toEqual({ ...trip.days[4], n: 3 });
+  });
+
+  it("menos 1 noite em A (vai para C): a chegada em B, deslocada, não ganha de volta o check-in tirado à mão (I3)", async () => {
+    const trip0 = reconcileLodging(tripOf(frameOf(["a", 3], ["b", 2], ["c", 1])));
+    const arrivalB = trip0.days[3];
+    expect(arrivalB.items.some((i) => i.role === "lodging")).toBe(true);
+    const trip: Trip = deepFreeze({ ...trip0, days: trip0.days.map((d) => (d.n === 4 ? { ...d, items: d.items.filter((i) => i.role !== "lodging") } : d)) });
+    const out = await reconcileDays(trip, frameOf(["a", 2], ["b", 2], ["c", 2]), ctx);
+    expect(out.days[2].base).toBe("b");
+    expect(out.days[2].items.some((i) => i.role === "lodging")).toBe(false);
+    expect(out.days[2]).toEqual({ ...trip.days[3], n: 3 });
+  });
+
+  it("hotel da base mudou no esqueleto novo: o check-in nomeia o hotel novo e o café segue o café dele, até o dia seguinte à última noite (C1)", async () => {
+    const frame = frameOf(["a", 2], ["b", 2]);
+    const withStays = (f: TripFrame, chosen: number): TripFrame => ({
+      ...f,
+      bases: f.bases.map((b) =>
+        b.id === "a"
+          ? {
+              ...b,
+              chosenArea: 0,
+              chosenStay: chosen,
+              areas: [{ ...b.areas[0], stays: [{ name: "Hotel Velho", amenities: [], breakfast: true, source: "google" as const }, { name: "Hotel Novo", amenities: [], breakfast: false, source: "google" as const }] }],
+            }
+          : b,
+      ),
+    });
+    const trip = deepFreeze(reconcileLodging(tripOf(withStays(frame, 0))));
+    const isBreakfast = (i: Item) => i.role === "meal" && /caf|break/i.test(i.title);
+    expect(trip.days[0].items.find((i) => i.role === "lodging")?.title).toContain("Hotel Velho");
+    expect(trip.days[1].items.some(isBreakfast)).toBe(true);
+    expect(trip.days[2].items.some(isBreakfast)).toBe(true);
+    const out = await reconcileDays(trip, withStays(frame, 1), {});
+    expect(generateDaysMock).not.toHaveBeenCalled();
+    expect(out.days[0].items.find((i) => i.role === "lodging")?.title).toContain("Hotel Novo");
+    expect(out.days[1].items.some(isBreakfast)).toBe(false);
+    expect(out.days[2].items.some(isBreakfast)).toBe(false);
+    // a base B (hotel igual) não é tocada
+    expect(out.days.slice(3)).toEqual(trip.days.slice(3));
+  });
+
+  it("mês de início novo: busca o clima do mês novo, passa à geração e guarda na viagem; falha mantém o antigo (M7)", async () => {
+    const trip = deepFreeze({ ...tripOf(frameOf(["a", 3], ["b", 2])), climate: null });
+    const next = { ...frameOf(["a", 2], ["b", 3]), dates: { start: "2027-07-01", end: "2027-07-06", example: false } };
+    const days = Array.from({ length: 31 * 3 }, (_, i) => i);
+    const archive = {
+      daily: {
+        time: days.map((i) => `${2024 + Math.floor(i / 31)}-07-${String((i % 31) + 1).padStart(2, "0")}`),
+        temperature_2m_max: days.map(() => 30),
+        temperature_2m_min: days.map(() => 20),
+        precipitation_sum: days.map(() => 0),
+      },
+    };
+    const fetchImpl = vi.fn(async () => new Response(JSON.stringify(archive))) as unknown as typeof fetch;
+    const out = await reconcileDays(trip, next, { ...ctx, fetchImpl });
+    expect(String((fetchImpl as unknown as ReturnType<typeof vi.fn>).mock.calls[0][0])).toContain("archive-api.open-meteo.com");
+    expect(out.climate).toMatchObject({ ok: true, month: 7, avgHighC: 30, avgLowC: 20 });
+    expect(generateDaysMock.mock.calls[0][0].climate).toEqual(out.climate);
+
+    const failing = vi.fn(async () => new Response("erro", { status: 500 })) as unknown as typeof fetch;
+    const kept = await reconcileDays(out, { ...next, dates: { start: "2027-09-01", end: "2027-09-06", example: false } }, { ...ctx, fetchImpl: failing });
+    expect(kept.climate).toEqual(out.climate);
+
+    // mesmo mês: sem busca
+    const same = vi.fn() as unknown as typeof fetch;
+    await reconcileDays(out, { ...next, bases: next.bases }, { ...ctx, fetchImpl: same });
+    expect(same).not.toHaveBeenCalled();
   });
 
   it("base intacta com check-in e café tirados à mão não é tocada; dias gerados e bases deslocadas ganham o deles", async () => {
