@@ -168,7 +168,7 @@ Return the COMPLETE outline with the request applied. Keep the bases, neighborho
 } satisfies Record<Locale, unknown>;
 
 /** Os textos no idioma do esqueleto (ausente = português). */
-const adj = (frame: TripFrame) => ADJ[localeOrDefault(frame.lang)];
+export const adj = (frame: TripFrame) => ADJ[localeOrDefault(frame.lang)];
 
 export function baseIndex(frame: TripFrame, ref: string): number {
   const i = frame.bases.findIndex((b) => b.id === ref || same(b.id, ref) || same(b.name, ref));
@@ -213,7 +213,7 @@ function setNights(frame: TripFrame, i: number, nights: number): TripFrame {
 }
 
 /** A posição `i` fica com `value`; a diferença sai (ou entra) na última outra posição, e as anteriores cedem até 1. */
-function shiftNights(nights: number[], i: number, value: number, target: number): number[] {
+export function shiftNights(nights: number[], i: number, value: number, target: number): number[] {
   const all = [...nights];
   all[i] = value;
   let diff = all.reduce((a, n) => a + n, 0) - target;
