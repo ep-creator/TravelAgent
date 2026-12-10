@@ -1,31 +1,24 @@
 "use client";
 
 import { useId, useMemo, useState } from "react";
-import { flightFacts, sourceMark } from "@/lib/frame/client";
+import { flightFacts } from "@/lib/frame/client";
 import { useLocale, useT } from "@/lib/i18n/client";
-import type { Source } from "@/lib/sources/serpapi";
 import { formatRange } from "@/lib/trip/budget";
 import { checkTrip, type Finding } from "@/lib/trip/checks";
 import { chosenOf, formatDuration } from "@/lib/trip/dayview";
-import type { TripEdit } from "@/lib/trip/edit";
+import type { TripOp } from "@/lib/trip/engine/ops";
 import { staysSearchUrl } from "@/lib/trip/links";
+import { nightLimits } from "@/lib/trip/night-limits";
+import { parkingStateOf } from "@/lib/trip/parking";
 import type { Range, Trip } from "@/lib/trip/schema";
 import { effectiveRules, ruleText } from "@/lib/trip/traveler-rules";
 import { PlacePhoto } from "../PlacePhoto";
+import { chooseCls, LodgingControls, ParkingBadge, type DoneMsg, type RunOp } from "./logistics/LodgingControls";
+import { Price } from "./logistics/Price";
 
 const linkCls = "underline underline-offset-4 hover:text-ink print:hidden";
-
-/** Um valor com a origem logo depois: "Google" (com a data, quando há) ou "estimativa". */
-function Price({ range, currency, source, fetchedAt, suffix }: { range: Range; currency: string; source: Source; fetchedAt?: string; suffix?: string }) {
-  const locale = useLocale();
-  return (
-    <span>
-      <span className="whitespace-nowrap tabular-nums text-ink">{formatRange(range, currency, locale)}</span>
-      {suffix && <span className="text-muted"> {suffix}</span>}{" "}
-      <span className="whitespace-nowrap text-[11px] uppercase tracking-wide text-muted">{sourceMark(source, fetchedAt, locale)}</span>
-    </span>
-  );
-}
+const stepCls =
+  "btn-press grid h-8 w-8 flex-none place-items-center rounded-full border border-line-strong text-base leading-none text-ink hover:border-ink hover:bg-soft disabled:opacity-40 disabled:hover:border-line-strong disabled:hover:bg-transparent";
 
 function Block({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -41,8 +34,9 @@ const SEVERITY_DOT: Record<Finding["severity"], string> = { high: "bg-warn", med
 
 /**
  * Voo, trechos, hospedagem e carro do esqueleto aprovado. Viagens sem esqueleto não têm esta seção.
- * `onEdit` liga os controles de "Suas regras"; sem ele (ou em `readOnly`) a lista é só leitura.
- * `onEdit` pode devolver se salvou: com `false` o texto digitado fica no campo.
+ * `onEdit` liga os controles (regras, hotel, bairro, carro, noites, voo); sem ele (ou em `readOnly`, e na impressão)
+ * tudo é só leitura. Cada controle manda uma operação do motor com o aviso a mostrar ao terminar; `long` marca as
+ * demoradas (busca ou dias gerados pela IA). `onEdit` pode devolver se salvou: com `false` o texto digitado fica no campo.
  * `busy`: outra escrita da viagem está em andamento; os controles ficam desligados até ela acabar.
  */
 export function Logistics({
@@ -52,7 +46,7 @@ export function Logistics({
   busy = false,
 }: {
   trip: Trip;
-  onEdit?: (edit: TripEdit) => void | Promise<boolean>;
+  onEdit?: (op: TripOp, done: DoneMsg, opts?: { long?: boolean }) => void | Promise<boolean>;
   readOnly?: boolean;
   busy?: boolean;
 }) {
@@ -67,30 +61,33 @@ export function Logistics({
   const findings = useMemo(() => checkTrip(trip, locale), [trip, locale]);
   const rules = useMemo(() => effectiveRules(trip.profile, frame), [trip.profile, frame]);
   const [draft, setDraft] = useState("");
-  const [saving, setSaving] = useState(false);
+  // o controle cuja operação está rodando (mostra "trabalhando" ao lado dele); qualquer um trava os outros
+  const [pending, setPending] = useState<string | null>(null);
   const inputId = useId();
   if (!frame) return null;
   const editable = !readOnly && !!onEdit;
   const unmetBases = new Set(findings.filter((f) => (f.check === "parking" || f.check === "breakfast") && f.baseId).map((f) => f.baseId));
 
-  const locked = saving || busy;
-  const run = async (edit: TripEdit) => {
+  const locked = pending !== null || busy;
+  const run: RunOp = async (op, done, opts) => {
     if (!onEdit || locked) return false;
-    setSaving(true);
+    setPending(opts?.key ?? op.kind);
     try {
-      return (await onEdit(edit)) !== false;
+      return (await onEdit(op, done, opts?.long ? { long: true } : undefined)) !== false;
     } finally {
-      setSaving(false);
+      setPending(null);
     }
   };
   const addRule = async () => {
     const text = draft.trim();
     if (!text) return;
-    if (await run({ kind: "addRule", rule: { kind: "free", text } })) setDraft("");
+    if (await run({ kind: "addRule", rule: { kind: "free", text } }, tr.added)) setDraft("");
   };
+  const canDrive = trip.profile.driving !== "no";
   const cur = frame.currency;
   const fl = frame.flights;
-  const flight = fl.options[fl.chosen] ?? fl.options[0];
+  const chosenFlight = fl.options[fl.chosen] ? fl.chosen : 0;
+  const flight = fl.options[chosenFlight];
   const facts = flight ? flightFacts(flight, locale) : undefined;
   const people = Math.max(1, frame.people.adults + frame.people.children);
   const perPerson = (r: Range): Range => ({ low: Math.round(r.low / people), high: Math.round(r.high / people) });
@@ -139,7 +136,7 @@ export function Logistics({
                       <button
                         type="button"
                         disabled={locked}
-                        onClick={() => void run({ kind: "removeRule", id: r.id })}
+                        onClick={() => void run({ kind: "removeRule", id: r.id }, tr.removed)}
                         aria-label={`${tr.remove}: ${ruleText(r, locale)}`}
                         className="btn-press min-h-9 flex-none rounded-full px-3 text-xs text-muted hover:bg-soft hover:text-ink disabled:opacity-50 print:hidden"
                       >
@@ -222,6 +219,37 @@ export function Logistics({
                 </p>
               )}
               {fl.note && <p className="text-xs text-muted">{fl.note}</p>}
+              {editable && fl.options.length > 1 && (
+                <div className="mt-2 print:hidden">
+                  <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">{tx.flightChoose}</p>
+                  <ul className="flex flex-col">
+                    {fl.options.map((o, i) => {
+                      if (i === chosenFlight) return null;
+                      const f = flightFacts(o, locale);
+                      return (
+                        <li key={`${o.label}-${i}`} className="flex items-center justify-between gap-3 border-b border-line py-2 text-sm last:border-b-0">
+                          <span className="min-w-0">
+                            <span className="font-semibold">{tx.flightLabel[o.label]}</span>
+                            <span className="text-ink-2"> · {f.estimate ? f.text : `${f.airlines} · ${f.stops} · ${formatDuration(f.durationMin)}`}</span>
+                            <span className="block">
+                              <Price range={o.price} currency={cur} source={o.source} fetchedAt={fl.fetchedAt} suffix={tf.roundTripAll} />
+                            </span>
+                          </span>
+                          <button
+                            type="button"
+                            disabled={locked}
+                            onClick={() => void run({ kind: "setFlight", option: i }, tx.done.flight)}
+                            aria-label={`${tx.choose}: ${tx.flightLabel[o.label]}`}
+                            className={chooseCls}
+                          >
+                            {tx.choose}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              )}
             </div>
           ) : (
             <p className="text-[15px] text-ink-2">
@@ -265,6 +293,12 @@ export function Logistics({
           <ul className="flex flex-col gap-4">
             {frame.bases.map((b) => {
               const { area, stay } = chosenOf(b);
+              const withCar = frame.car.perBase[b.id]?.use ?? false;
+              const parking = withCar && stay ? (parkingStateOf(stay) ?? "unknown") : undefined;
+              const limits = nightLimits(frame.bases, b.id);
+              const nightsKey = `nights:${b.id}`;
+              const setNights = (nights: number) =>
+                void run({ kind: "setNights", base: b.id, nights }, tx.done.nights(b.name, tf.nights(nights)), { long: true, key: nightsKey });
               const searchUrl = staysSearchUrl(
                 {
                 city: area ? `${area.name}, ${b.name}` : b.name,
@@ -277,13 +311,27 @@ export function Logistics({
               return (
                 <li key={b.id} className="flex items-start gap-3.5 text-[15px]">
                   <PlacePhoto src={stay?.image} alt={stay?.name ?? b.name} className="h-20 w-24 flex-none rounded-xl bg-soft object-cover sm:h-24 sm:w-28" />
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <p className="font-serif text-[21px] leading-snug">
                       {b.name} <span className="font-sans text-sm text-muted">({tf.nights(b.nights)})</span>
                     </p>
+                    {editable && (limits.less || limits.more) && (
+                      <div className="mt-1 flex flex-wrap items-center gap-2 print:hidden">
+                        <span className="text-sm text-muted">{tx.nights}</span>
+                        <button type="button" disabled={locked || !limits.less} onClick={() => setNights(b.nights - 1)} aria-label={tx.fewerNights(b.name)} title={tx.nightsHint} className={stepCls}>
+                          −
+                        </button>
+                        <span className="min-w-5 text-center text-sm tabular-nums">{b.nights}</span>
+                        <button type="button" disabled={locked || !limits.more} onClick={() => setNights(b.nights + 1)} aria-label={tx.moreNights(b.name)} title={tx.nightsHint} className={stepCls}>
+                          +
+                        </button>
+                        {pending === nightsKey && <span className="text-xs text-muted">{tx.working}</span>}
+                      </div>
+                    )}
                     {area && <p className="text-ink-2">{tx.neighborhood(area.name)}</p>}
                     <p>
                       {stay ? stay.name : <span className="text-ink-2">{tx.noHotel}</span>}
+                      {parking && <ParkingBadge state={parking} />}
                       {unmetBases.has(b.id) && (
                         <span className="ml-2 inline-block rounded-full border border-warn/40 px-2 py-px align-[1px] text-[11px] font-medium text-warn">{tr.unmet}</span>
                       )}
@@ -300,6 +348,7 @@ export function Logistics({
                         {stay?.link ? tx.seeHotel : tx.seeStays}
                       </a>
                     </p>
+                    {editable && <LodgingControls tripId={trip.id} base={b} currency={cur} withCar={withCar} locked={locked} pending={pending} run={run} />}
                   </div>
                 </li>
               );
@@ -311,16 +360,32 @@ export function Logistics({
           <ul className="flex flex-col gap-1.5 text-[15px]">
             {frame.bases.map((b) => {
               const c = frame.car.perBase[b.id];
+              const use = c?.use ?? false;
               return (
-                <li key={b.id} className="text-ink-2">
-                  <span className="text-ink">{b.name}:</span> {c?.use ? tf.withCar : tf.noCar}
-                  {c?.use && (
-                    <>
-                      {" · "}
-                      <Price range={frame.estimates.carPerDay} currency={cur} source="estimate" suffix={tx.perDay} />
-                    </>
+                <li key={b.id} className="flex items-start justify-between gap-3 text-ink-2">
+                  <span className="min-w-0">
+                    <span className="text-ink">{b.name}:</span> {use ? tf.withCar : tf.noCar}
+                    {use && (
+                      <>
+                        {" · "}
+                        <Price range={frame.estimates.carPerDay} currency={cur} source="estimate" suffix={tx.perDay} />
+                      </>
+                    )}
+                    {c?.why ? <span className="text-muted"> · {c.why}</span> : null}
+                  </span>
+                  {editable && canDrive && (
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={use}
+                      aria-label={tx.car(b.name)}
+                      disabled={locked}
+                      onClick={() => void run({ kind: "setCar", base: b.id, use: !use }, use ? tx.done.carOff(b.name) : tx.done.carOn(b.name))}
+                      className={`btn-press relative h-6 w-10 flex-none rounded-full transition-colors disabled:opacity-50 print:hidden ${use ? "bg-ink" : "bg-line-strong"}`}
+                    >
+                      <span aria-hidden="true" className={`absolute top-0.5 h-5 w-5 rounded-full bg-bg shadow-sm transition-[left] ${use ? "left-[18px]" : "left-0.5"}`} />
+                    </button>
                   )}
-                  {c?.why ? <span className="text-muted"> · {c.why}</span> : null}
                 </li>
               );
             })}

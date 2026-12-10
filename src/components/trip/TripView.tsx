@@ -14,7 +14,7 @@ import type { Place } from "@/lib/tools/places";
 import { currencyOf, estimateBudget, formatRange, peopleOf } from "@/lib/trip/budget";
 import { checkTrip } from "@/lib/trip/checks";
 import { badgeLabel, dayHeader, dayMapPoints, dayMobilitySummary } from "@/lib/trip/dayview";
-import type { TripEdit } from "@/lib/trip/edit";
+import type { TripOp } from "@/lib/trip/engine/ops";
 import { analyzeDay } from "@/lib/trip/insights";
 import { eventsSearchUrl, flightsSearchUrl, staysSearchUrl } from "@/lib/trip/links";
 import { isMealKind } from "@/lib/trip/meals";
@@ -87,6 +87,11 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
     clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => setToast(null), opts?.ms ?? 3500);
   }, []);
+  /** Aviso de operação em andamento: fica até a resposta (sem prazo e sem desfazer). */
+  const showProgress = useCallback((msg: string) => {
+    clearTimeout(toastTimer.current);
+    setToast({ msg });
+  }, []);
   useEffect(() => () => clearTimeout(toastTimer.current), []);
 
   // Uma escrita da viagem por vez (editar, desfazer, regra, troca, ajuste): duas com a mesma versão dariam um falso
@@ -123,10 +128,15 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
     [trip.id, showToast, tx.conflictReloadFailed],
   );
 
-  /** Edição direta pelo motor (`/ops`, uma operação, com a versão que a tela conhece); o aviso oferece desfazer. */
+  /**
+   * Edição direta pelo motor (`/ops`, uma operação, com a versão que a tela conhece); o aviso oferece desfazer.
+   * `toastMsg` pode ler a viagem nova (ex.: o nome do hotel achado). `long`: operação demorada (busca ou dias gerados
+   * pela IA); o aviso mostra o progresso do NDJSON enquanto ela roda.
+   */
   const patchTrip = useCallback(
-    async (edit: TripEdit, toastMsg: string, allowUndo = true) => {
+    async (edit: TripOp, toastMsg: string | ((next: Trip) => string), allowUndo = true, long = false) => {
       if (!beginWrite()) return false;
+      if (long) showProgress(t.logistics.working);
       try {
         const res = await fetch(`/api/trips/${trip.id}/ops`, {
           method: "POST",
@@ -143,8 +153,12 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
         }
         let done: Trip | undefined;
         let failure: { message: string; conflict: boolean } | undefined;
+        // o 1º progresso é o contador genérico do lote ("Operação 1 de 1…"): com uma operação só, o aviso fica no
+        // "trabalhando"; os seguintes (etapas da geração dos dias) entram no lugar
+        let progressSeen = 0;
         await readNdjson(res.body, (raw) => {
           const e = raw as OpsEvent;
+          if (e.type === "progress" && long && e.message && progressSeen++ > 0) showProgress(e.message);
           if (e.type === "done") done = e.trip;
           if (e.type === "error") failure = { message: e.error ?? e.message ?? tx.saveFailed, conflict: e.conflict === true };
         });
@@ -153,9 +167,10 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
           return false;
         }
         if (!done) throw new Error(failure?.message ?? tx.saveFailed);
-        setTrip(done);
+        const next: Trip = done;
+        setTrip(next);
         setZoomTo(undefined);
-        showToast(toastMsg, { ms: allowUndo ? 5500 : 3500, canUndo: allowUndo });
+        showToast(typeof toastMsg === "function" ? toastMsg(next) : toastMsg, { ms: allowUndo ? 5500 : 3500, canUndo: allowUndo });
         return true;
       } catch (e) {
         showToast(e instanceof Error ? e.message : tx.saveFailed, { ms: 4000 });
@@ -164,7 +179,7 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
         endWrite();
       }
     },
-    [trip, beginWrite, endWrite, showToast, reloadOnConflict, tx.saveFailed],
+    [trip, beginWrite, endWrite, showToast, showProgress, reloadOnConflict, tx.saveFailed, t.logistics.working],
   );
 
   /** Desfazer do servidor: volta a versão anterior inteira; só avisa "desfeito" quando o servidor confirmou. */
@@ -751,8 +766,8 @@ export function TripView({ initialTrip, readOnly = false }: { initialTrip: Trip;
                   trip={trip}
                   readOnly={readOnly}
                   busy={patching}
-                  // o desfazer do servidor volta a versão inteira, regras inclusive
-                  onEdit={readOnly ? undefined : (edit) => patchTrip(edit, edit.kind === "addRule" ? t.rules.added : t.rules.removed)}
+                  // o desfazer do servidor volta a versão inteira, regras e esqueleto inclusive
+                  onEdit={readOnly ? undefined : (op, doneMsg, opts) => patchTrip(op, doneMsg, true, opts?.long)}
                 />
               ) : (
                 <DayTimeline
