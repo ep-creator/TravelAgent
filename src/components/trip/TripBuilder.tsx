@@ -30,9 +30,9 @@ export function TripBuilder({ tripId, destination }: { tripId: string | null; de
   const [error, setError] = useState<string | null>(null);
   // sem esqueleto aprovado, tentar de novo não adianta: só voltar à conversa
   const [needsFrame, setNeedsFrame] = useState(false);
-  // outra aba (ou um recarregar) já está montando esta viagem: tentar de novo recarrega a página, que abre a viagem
-  // quando ela ficar pronta
+  // outra aba (ou um recarregar) já está montando esta viagem (409): tentar de novo relê a viagem antes
   const [elsewhere, setElsewhere] = useState(false);
+  const retrying = useRef(false);
   const started = useRef(false);
 
   useMapMode({
@@ -68,6 +68,31 @@ export function TripBuilder({ tripId, destination }: { tripId: string | null; de
       }
     },
     [router, locale, tx.failed],
+  );
+
+  /**
+   * Tentar de novo. Depois de um 409, relê a viagem: pronta (a outra montagem terminou) → abre; ainda no esqueleto
+   * (a outra falhou) → monta de novo; se a outra ainda estiver rodando, o 409 volta e a mensagem continua.
+   */
+  const retry = useCallback(
+    async (id: string) => {
+      if (retrying.current) return;
+      retrying.current = true;
+      try {
+        if (elsewhere) {
+          const res = await fetch(`/api/trips/${id}`, { cache: "no-store" }).catch(() => null);
+          const trip = res?.ok ? ((await res.json().catch(() => null)) as { stage?: string } | null) : null;
+          if (trip && (trip.stage ?? "ready") === "ready") {
+            router.replace(`/trip/${id}`);
+            return;
+          }
+        }
+        await run(id);
+      } finally {
+        retrying.current = false;
+      }
+    },
+    [elsewhere, router, run],
   );
 
   // começa a montagem (uma vez, mesmo no StrictMode)
@@ -149,7 +174,7 @@ export function TripBuilder({ tripId, destination }: { tripId: string | null; de
                     {!needsFrame && (
                       <button
                         type="button"
-                        onClick={() => (elsewhere ? router.refresh() : void run(tripId))}
+                        onClick={() => void retry(tripId)}
                         className="btn-press min-h-11 rounded-full bg-ink px-5 font-semibold text-bg"
                       >
                         {tx.retry}
