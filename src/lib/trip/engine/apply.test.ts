@@ -646,6 +646,83 @@ describe("applyOps: operações estruturais", () => {
     await expect(applyOps({ ...bare, lang: "en" }, [{ kind: "setNights", base: "lisboa", nights: 2 }], ctx())).rejects.toThrow("This trip has no outline to adjust.");
   });
 
+  it("os erros estruturais (noites, única base, datas, base repetida, prazo) traduzem para o idioma do pedido", async () => {
+    const { localizeError } = await import("@/lib/i18n/api");
+    const { ADJ } = await import("@/lib/frame/adjust");
+    const { SINGLE_BASE_TEXT: S } = await import("@/lib/frame/single-base");
+    const ptTrip = readyTrip();
+    const enTrip: Trip = { ...readyTrip(), lang: "en", frame: { ...readyTrip().frame!, lang: "en" } };
+    const single = (t: Trip): Trip => ({ ...t, frame: { ...t.frame!, bases: [{ ...t.frame!.bases[0], nights: 5 }] } });
+    const same = (t: Trip) => t;
+    const cases: [TripOp, (t: Trip) => Trip][] = [
+      [{ kind: "setNights", base: "lisboa", nights: 9 }, same],
+      [{ kind: "setNights", base: "lisboa", nights: 2 }, single],
+      [{ kind: "removeBase", base: "lisboa" }, single],
+      [{ kind: "setDates", start: "2027-02-30", end: "2027-03-02" }, same],
+      [{ kind: "setDates", start: "2027-03-05", end: "2027-03-02" }, same],
+      [{ kind: "setDates", start: "2020-01-01", end: "2020-01-05" }, same],
+      [{ kind: "addBase", name: "Porto", nights: 1, after: "lisboa" }, same],
+    ];
+    const fail = async (t: Trip, op: TripOp) => {
+      try {
+        await applyOps(t, [op], ctx({ model: modelReturning(sintra) }));
+      } catch (e) {
+        return (e as Error).message;
+      }
+      throw new Error(`não falhou: ${op.kind}`);
+    };
+    for (const [op, prep] of cases) {
+      const pt = await fail(prep(ptTrip), op);
+      const en = await fail(prep(enTrip), op);
+      expect(pt).not.toBe(en);
+      expect(localizeError(pt, "en"), pt).toBe(en);
+    }
+    // os que o motor não alcança num caso simples: o texto de cada idioma, direto da fonte
+    const pairs: [string, string][] = [
+      [S.pt.plannerTimeout, S.en.plannerTimeout],
+      [S.pt.badPosition(5, 3), S.en.badPosition(5, 3)],
+      [S.pt.alreadyBase("Como"), S.en.alreadyBase("Como")],
+      [ADJ.pt.baseExists("Como", "Lisboa, Porto"), ADJ.en.baseExists("Como", "Lisboa, Porto")],
+      [ADJ.pt.onlyBaseNights("Lisboa", "5 noites"), ADJ.en.onlyBaseNights("Lisboa", "5 nights")],
+      [ADJ.pt.maxNights("Lisboa", "1 noite", 6), ADJ.en.maxNights("Lisboa", "1 night", 6)],
+    ];
+    expect(localizeError(S.pt.tooMany(3), "en")).toBe(S.en.tooMany(3));
+    expect(localizeError(S.pt.tooMany(1), "en")).toBe(S.en.tooMany(1));
+    for (const [pt, en] of pairs) expect(localizeError(pt, "en"), pt).toBe(en);
+  });
+
+  it("rótulos usam o nome da base, não o id digitado (setNights, removeBase, replaceBase)", async () => {
+    const t = readyTrip();
+    const frame = { ...t.frame!, bases: t.frame!.bases.map((b) => (b.id === "porto" ? { ...b, id: "porto-2" } : b)) };
+    const days = t.days.map((d) => (d.base === "porto" ? { ...d, base: "porto-2" } : d));
+    const trip = { ...t, frame, days };
+    const nights = await applyOps(trip, [{ kind: "setNights", base: "porto-2", nights: 3 }], ctx());
+    expect(nights.changes[0].label).toBe("Porto: 3 noites.");
+    const removed = await applyOps(trip, [{ kind: "removeBase", base: "porto-2" }], ctx());
+    expect(removed.changes[0].label).toBe("Base Porto removida.");
+    expect(removed.trip.frame?.status).toBe("approved");
+    const replaced = await applyOps(trip, [{ kind: "replaceBase", base: "porto-2", name: "Sintra" }], ctx({ model: modelReturning(sintra) }));
+    expect(replaced.changes[0].label).toBe("Base Porto trocada por Sintra.");
+    expect(replaced.trip.frame?.status).toBe("approved");
+  });
+
+  it("cheaper e frameCustom devolvem o esqueleto aprovado", async () => {
+    const trip = readyTrip();
+    const same = JSON.parse(JSON.stringify(trip.frame)) as NonNullable<Trip["frame"]>;
+    // a planejadora devolve o esqueleto como está (o ajuste só o reaprova)
+    const plan = {
+      bases: same.bases.map((b) => ({ name: b.name, latitude: b.latitude, longitude: b.longitude, nights: b.nights, why: b.why, anchors: b.anchors, dayTrips: b.dayTrips, areas: b.areas.map((a) => ({ name: a.name, latitude: a.latitude, longitude: a.longitude, why: a.why })) })),
+      legs: same.legs.map((l) => ({ from: l.from, to: l.to, mode: l.mode, why: l.why ?? "x", costPerPerson: l.costPerPerson ?? { low: 0, high: 0 } })),
+      car: same.bases.map((b) => ({ base: b.name, use: false, why: "a pé" })),
+      iata: same.iata,
+      estimates: { flightPerPerson: { low: 5000, high: 6000 }, ...same.estimates },
+    };
+    for (const op of [{ kind: "cheaper" }, { kind: "frameCustom", instruction: "mais calmo" }] as TripOp[]) {
+      const out = await applyOps(trip, [op], ctx({ model: modelReturning(plan) }));
+      expect(out.trip.frame?.status).toBe("approved");
+    }
+  });
+
   it("addBase sem modelo → TripOpError; entradas fora do limite rejeitadas pelo esquema", async () => {
     await expect(applyOps(readyTrip(), [{ kind: "addBase", name: "Sintra", nights: 1, after: "lisboa" }], { ...ctx(), model: undefined })).rejects.toBeInstanceOf(TripOpError);
     expect(TripOpSchema.safeParse({ kind: "setNights", base: "x", nights: 14 }).success).toBe(false);
@@ -664,8 +741,8 @@ describe("applyOps: operações estruturais", () => {
       return o;
     };
     const pt = await applyOps(deepFreeze(structuredClone(trip)), [{ kind: "setNights", base: "lisboa", nights: 2 }], ctx());
-    expect(pt.changes).toEqual([{ kind: "setNights", label: "lisboa: 2 noites." }]);
+    expect(pt.changes).toEqual([{ kind: "setNights", label: "Lisboa: 2 noites." }]);
     const en = await applyOps({ ...trip, lang: "en" }, [{ kind: "setNights", base: "lisboa", nights: 2 }], ctx());
-    expect(en.changes[0].label).toBe("lisboa: 2 nights.");
+    expect(en.changes[0].label).toBe("Lisboa: 2 nights.");
   });
 });

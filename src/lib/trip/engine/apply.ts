@@ -329,6 +329,8 @@ export async function applyOps(
       op.kind === "cheaper" ||
       op.kind === "frameCustom"
     ) {
+      // o rótulo diz o nome da base (não o id digitado); resolvido antes, porque removeBase tira a base do esqueleto
+      if (op.kind === "setNights" || op.kind === "removeBase" || op.kind === "replaceBase") labelled = { ...op, base: resolveBase(current, op.base).base.name };
       current = await applyStructuralOp(current, op, i, ctx);
     } else if (op.kind === "swapDays") {
       // os itens trocam de dia com o check-in e o café junto: devolve cada um ao seu dia

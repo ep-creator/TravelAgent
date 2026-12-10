@@ -43,12 +43,8 @@ export type OpChange = { kind: TripOp["kind"]; label: string };
 
 export class TripOpError extends Error {}
 
-/** Operações que usam IA ou busca (lentas): a rota as trata com progresso. */
-export const LONG_OPS: ReadonlySet<TripOp["kind"]> = new Set<TripOp["kind"]>([
-  "refineDays",
-  "setArea",
-  "setStayType",
-  "pinHotel",
+/** Operações que mudam a estrutura do esqueleto (noites, bases, datas, preço) e refazem só os dias afetados. */
+export const STRUCTURAL_OPS: ReadonlySet<TripOp["kind"]> = new Set<TripOp["kind"]>([
   "setNights",
   "removeBase",
   "addBase",
@@ -58,14 +54,8 @@ export const LONG_OPS: ReadonlySet<TripOp["kind"]> = new Set<TripOp["kind"]>([
   "frameCustom",
 ]);
 
+/** Operações que usam IA ou busca (lentas): a rota as trata com progresso. */
+export const LONG_OPS: ReadonlySet<TripOp["kind"]> = new Set<TripOp["kind"]>(["refineDays", "setArea", "setStayType", "pinHotel", ...STRUCTURAL_OPS]);
+
 /** Operações que podem chamar o modelo (refino, planejadora, geração de dias): a rota passa o modelo e exige a chave. */
-export const MODEL_OPS: ReadonlySet<TripOp["kind"]> = new Set<TripOp["kind"]>([
-  "refineDays",
-  "setNights",
-  "removeBase",
-  "addBase",
-  "replaceBase",
-  "setDates",
-  "cheaper",
-  "frameCustom",
-]);
+export const MODEL_OPS: ReadonlySet<TripOp["kind"]> = new Set<TripOp["kind"]>(["refineDays", ...STRUCTURAL_OPS]);

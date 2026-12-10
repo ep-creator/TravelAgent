@@ -5,7 +5,7 @@ import { requireApiUser } from "@/lib/auth/session";
 import { clientKey, swapLimiter, tooManyRequests } from "@/lib/ratelimit";
 import { canEditTrip } from "@/lib/trip/access";
 import { isUserError } from "@/lib/trip/engine/http";
-import { LONG_OPS, MODEL_OPS, TripOpSchema } from "@/lib/trip/engine/ops";
+import { LONG_OPS, MODEL_OPS, STRUCTURAL_OPS, TripOpSchema } from "@/lib/trip/engine/ops";
 import { runOps, TripConflictError } from "@/lib/trip/engine/service";
 import { ndjsonStream } from "@/lib/trip/ndjson";
 import { tripVersion } from "@/lib/trip/schema";
@@ -21,7 +21,6 @@ const BodySchema = z.object({ baseVersion: z.number().int().min(0), ops: z.array
 const OPS_DEADLINE_MS = 230_000;
 /** Prazo quando o lote muda a estrutura do esqueleto (planejadora, buscas e geração dos dias novos). */
 const STRUCTURAL_DEADLINE_MS = 780_000;
-const STRUCTURAL_OPS = new Set(["setNights", "removeBase", "addBase", "replaceBase", "setDates", "cheaper", "frameCustom"]);
 
 /** Aplica um lote de operações como uma única versão. Responde em NDJSON: progresso e, no fim, done ou error. */
 export async function POST(req: Request, ctx: RouteContext<"/api/trips/[id]/ops">) {

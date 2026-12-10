@@ -101,6 +101,9 @@ Short texts in English.`,
   },
 } satisfies Record<Locale, unknown>;
 
+/** Os textos de erro desta planejadora (também lidos pela tradução dos erros da API). */
+export { TEXT as SINGLE_BASE_TEXT };
+
 export type SingleBaseOptions = {
   frame: TripFrame;
   profile: TravelerProfile;

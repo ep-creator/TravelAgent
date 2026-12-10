@@ -98,7 +98,7 @@ const money = (r: Range) => (r.low === r.high ? `${r.low}` : `${r.low}–${r.hig
 const listed = (items: string[], none: string) => (items.length ? items.map((s, i) => `${i} ${s}`).join(", ") : none);
 
 /** O que o ajuste diz (à agente, à planejadora e nas notas), no idioma do esqueleto. */
-const ADJ = {
+export const ADJ = {
   pt: {
     flightLabel: { cheapest: "mais barato", best: "melhor" },
     night: ["noite", "noites"] as const,
