@@ -79,6 +79,12 @@ describe("enforcePolicy com a viagem (mesma base)", () => {
     expect(act([{ kind: "swapDays", dayA: 1, dayB: 3 }])).toBe("ask");
     expect(act([{ kind: "swapDays", dayA: 1, dayB: 2 }])).toBe("auto");
   });
+  it("dia fora de trip.days vira ask", () => {
+    expect(act([{ kind: "moveToDay", fromDay: 1, index: 0, toDay: 9 }])).toBe("ask");
+    expect(act([{ kind: "moveToDay", fromDay: 9, index: 0, toDay: 1 }])).toBe("ask");
+    expect(act([{ kind: "swapDays", dayA: 1, dayB: 9 }])).toBe("ask");
+    expect(act([{ kind: "swapDays", dayA: 9, dayB: 1 }])).toBe("ask");
+  });
   it("swapStop (lugar desconhecido conta como outra base)", () => {
     expect(act([{ kind: "swapStop", day: 1, index: 0, placeId: "p2", why: "" }])).toBe("ask");
     expect(act([{ kind: "swapStop", day: 1, index: 0, placeId: "zz", why: "" }])).toBe("ask");
