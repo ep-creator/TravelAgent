@@ -262,6 +262,54 @@ describe("planSingleBase", () => {
     expect(out.legs[2].mode).toBe("bus");
   });
 
+  it("a planejadora só pode usar o prazo menos 15 s (reserva das buscas); estourar vira FrameChangeError", async () => {
+    vi.useFakeTimers();
+    try {
+      const model = new MockLanguageModelV4({
+        doGenerate: (opts) => new Promise((_, reject) => opts.abortSignal?.addEventListener("abort", () => reject(opts.abortSignal?.reason))),
+      });
+      let err: unknown;
+      const p = planSingleBase({ frame: frame3(), profile, userTexts: [], name: "Como", nights: 2, at: 1, model, deadlineMs: 60_000, fetchImpl: fakeFetch(), cacheDir: join(dir, "cache"), usageFile: join(dir, "usage.json") }).catch((e) => (err = e));
+      await vi.advanceTimersByTimeAsync(44_999);
+      expect(err).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(1);
+      await p;
+      expect(err).toBeInstanceOf(FrameChangeError);
+      expect((err as Error).message).toBe("A planejadora demorou demais; tente de novo.");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("estourar o prazo da planejadora em inglês: mensagem em inglês", async () => {
+    vi.useFakeTimers();
+    try {
+      const model = new MockLanguageModelV4({
+        doGenerate: (opts) => new Promise((_, reject) => opts.abortSignal?.addEventListener("abort", () => reject(opts.abortSignal?.reason))),
+      });
+      let err: unknown;
+      const p = planSingleBase({ frame: { ...frame3(), lang: "en" }, profile, userTexts: [], name: "Como", nights: 2, at: 1, model, deadlineMs: 20_000, fetchImpl: fakeFetch(), cacheDir: join(dir, "cache"), usageFile: join(dir, "usage.json") }).catch((e) => (err = e));
+      await vi.advanceTimersByTimeAsync(5_000);
+      await p;
+      expect(err).toBeInstanceOf(FrameChangeError);
+      expect((err as Error).message).toBe("The planner took too long; try again.");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("parar pelo chamador propaga como cancelamento, não como 'demorou demais'", async () => {
+    const model = new MockLanguageModelV4({
+      doGenerate: (opts) => new Promise((_, reject) => opts.abortSignal?.addEventListener("abort", () => reject(opts.abortSignal?.reason))),
+    });
+    const user = new AbortController();
+    const p = planSingleBase({ frame: frame3(), profile, userTexts: [], name: "Como", nights: 2, at: 1, model, signal: user.signal, fetchImpl: fakeFetch(), cacheDir: join(dir, "cache"), usageFile: join(dir, "usage.json") });
+    setTimeout(() => user.abort(new DOMException("cancelado", "AbortError")), 10);
+    const err = await p.catch((e) => e);
+    expect(err).not.toBeInstanceOf(FrameChangeError);
+    expect((err as Error).name).toBe("AbortError");
+  });
+
   it("insere quando não há noites sobrando: erro claro", async () => {
     await expect(run({ name: "Como", nights: 6, at: 1 })).rejects.toThrow(FrameChangeError);
   });

@@ -55,9 +55,9 @@ const PLANNER_TEXT = {
   },
 } satisfies Record<Locale, unknown>;
 /** Tempo das buscas depois da planejadora: o modelo não pode passar de `prazo − 15 s`. */
-const SEARCH_RESERVE_MS = 15_000;
+export const SEARCH_RESERVE_MS = 15_000;
 /** Mínimo de tempo dado à planejadora, mesmo com o prazo apertado. */
-const PLANNER_MIN_MS = 5_000;
+export const PLANNER_MIN_MS = 5_000;
 const PLANNER_TIMEOUT = "A planejadora demorou demais; tente de novo.";
 
 const isAbort = (e: unknown) => e instanceof Error && (e.name === "AbortError" || e.name === "TimeoutError");

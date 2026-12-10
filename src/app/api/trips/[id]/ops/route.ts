@@ -5,7 +5,7 @@ import { requireApiUser } from "@/lib/auth/session";
 import { clientKey, swapLimiter, tooManyRequests } from "@/lib/ratelimit";
 import { canEditTrip } from "@/lib/trip/access";
 import { isUserError } from "@/lib/trip/engine/http";
-import { LONG_OPS, TripOpSchema } from "@/lib/trip/engine/ops";
+import { LONG_OPS, MODEL_OPS, TripOpSchema } from "@/lib/trip/engine/ops";
 import { runOps, TripConflictError } from "@/lib/trip/engine/service";
 import { ndjsonStream } from "@/lib/trip/ndjson";
 import { tripVersion } from "@/lib/trip/schema";
@@ -13,12 +13,15 @@ import { defaultTripStore } from "@/lib/trip/store";
 import { localizeError, msg } from "@/lib/i18n/api";
 import { localeFromRequest } from "@/lib/i18n/request";
 
-export const maxDuration = 240;
+export const maxDuration = 800;
 
 const BodySchema = z.object({ baseVersion: z.number().int().min(0), ops: z.array(TripOpSchema).min(1).max(10) });
 
 /** Prazo do lote sob a trava (abaixo do `maxDuration`): uma busca presa não segura a viagem para sempre. */
 const OPS_DEADLINE_MS = 230_000;
+/** Prazo quando o lote muda a estrutura do esqueleto (planejadora, buscas e geração dos dias novos). */
+const STRUCTURAL_DEADLINE_MS = 780_000;
+const STRUCTURAL_OPS = new Set(["setNights", "removeBase", "addBase", "replaceBase", "setDates", "cheaper", "frameCustom"]);
 
 /** Aplica um lote de operações como uma única versão. Responde em NDJSON: progresso e, no fim, done ou error. */
 export async function POST(req: Request, ctx: RouteContext<"/api/trips/[id]/ops">) {
@@ -40,8 +43,9 @@ export async function POST(req: Request, ctx: RouteContext<"/api/trips/[id]/ops"
   // operação demorada (IA ou busca) segura a trava da viagem: uma por lote
   if (ops.filter((op) => LONG_OPS.has(op.kind)).length > 1) return Response.json({ error: msg(req).oneLongOp }, { status: 400 });
 
-  // só o refino usa IA; o resto do lote funciona sem a chave
-  const needsModel = ops.some((op) => op.kind === "refineDays");
+  // só o refino e as operações estruturais usam IA; o resto do lote funciona sem a chave
+  const needsModel = ops.some((op) => MODEL_OPS.has(op.kind));
+  const deadlineMs = ops.some((op) => STRUCTURAL_OPS.has(op.kind)) ? STRUCTURAL_DEADLINE_MS : OPS_DEADLINE_MS;
   if (needsModel && !process.env.GOOGLE_GENERATIVE_AI_API_KEY) {
     return Response.json({ error: msg(req).noApiKey }, { status: 500 });
   }
@@ -62,7 +66,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/trips/[id]/ops"
           source: "ui",
           ctx: {
             ...(needsModel ? { model: plannerModel(auth.user?.id) } : {}),
-            signal: AbortSignal.any([req.signal, AbortSignal.timeout(OPS_DEADLINE_MS)]),
+            signal: AbortSignal.any([req.signal, AbortSignal.timeout(deadlineMs)]),
             onProgress: (e) => send({ type: "progress", ...e }),
           },
         });

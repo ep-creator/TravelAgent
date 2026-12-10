@@ -12,7 +12,14 @@ import { reconcileLodging } from "../lodging";
 import { isBreakfastTitle } from "../meals";
 import type { Trip } from "../schema";
 import { applyOps } from "./apply";
-import { LONG_OPS, TripOpError, TripOpSchema, type TripOp } from "./ops";
+import { LONG_OPS, MODEL_OPS, TripOpError, TripOpSchema, type TripOp } from "./ops";
+import { dayPlan } from "../days";
+import type { PlannedDay } from "../days";
+import { createTripStore } from "../store";
+import { runOps } from "./service";
+
+const generateDaysMock = vi.hoisted(() => vi.fn());
+vi.mock("../build", async (orig) => ({ ...(await orig<typeof import("../build")>()), generateDays: (...a: unknown[]) => generateDaysMock(...a) }));
 
 const usage = {
   inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 },
@@ -498,6 +505,167 @@ describe("applyOps: operações de esqueleto", () => {
   it("rótulos em inglês e LONG_OPS", async () => {
     const res = await applyOps({ ...lodgingTrip(), lang: "en" }, [{ kind: "setFlight", option: 1 }], ctx());
     expect(res.changes).toEqual([{ kind: "setFlight", label: "Flight changed." }]);
-    expect([...LONG_OPS].sort()).toEqual(["pinHotel", "refineDays", "setArea", "setStayType"]);
+    expect([...LONG_OPS].sort()).toEqual(["addBase", "cheaper", "frameCustom", "pinHotel", "refineDays", "removeBase", "replaceBase", "setArea", "setDates", "setNights", "setStayType"]);
+    expect([...MODEL_OPS].sort()).toEqual(["addBase", "cheaper", "frameCustom", "refineDays", "removeBase", "replaceBase", "setDates", "setNights"]);
+  });
+});
+
+describe("applyOps: operações estruturais", () => {
+  let dir: string;
+  let savedKey: string | undefined;
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), "structural-ops-"));
+    savedKey = process.env.SERP_API_API_KEY;
+    process.env.SERP_API_API_KEY = "segredo123";
+    resetServerHealth();
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    generateDaysMock.mockReset();
+    generateDaysMock.mockImplementation(async (o: { planned: PlannedDay[]; existing: { places: Trip["places"] } }) => ({
+      days: o.planned.map((p) => ({ n: p.n, type: p.type, base: p.base, title: `novo-${p.n}`, summary: "", items: [] })),
+      places: o.existing.places,
+    }));
+  });
+  afterEach(async () => {
+    if (savedKey === undefined) delete process.env.SERP_API_API_KEY;
+    else process.env.SERP_API_API_KEY = savedKey;
+    vi.restoreAllMocks();
+    await rm(dir, { recursive: true, force: true });
+  });
+  const ctx = (extra: Record<string, unknown> = {}) => ({
+    model: {} as never,
+    fetchImpl: routedFetch({ google: luganodante }) as unknown as typeof fetch,
+    cacheDir: join(dir, "cache"),
+    usageFile: join(dir, "usage.json"),
+    ...extra,
+  });
+  const manual = (title: string) => ({ slot: "morning" as const, placeId: null, title, note: "feito à mão", walkMinFromPrev: null, role: "anchor" as const });
+
+  /** Viagem pronta: cada dia do plano tem um item manual "<base>-<n>"; o esqueleto está aprovado. */
+  const readyTrip = (): Trip => {
+    const t = lodgingTrip();
+    const days = dayPlan(t.frame!).map((p) => ({ n: p.n, type: p.type, base: p.base, title: `${p.base}-${p.n}`, summary: "", items: [manual(`${p.base}-${p.n}`)] }));
+    return reconcileLodging({
+      ...t,
+      days,
+      profile: { ...t.profile, destination: { name: "Portugal", latitude: 39.5, longitude: -8, kind: "country" } },
+    });
+  };
+  const manualTitles = (t: Trip) => t.days.map((d) => d.items.find((i) => i.note === "feito à mão")?.title ?? `gerado-${d.n}`);
+  const asked = () => (generateDaysMock.mock.calls[0][0].planned as PlannedDay[]).map((p) => [p.n, p.base, p.type]);
+  const sintra = {
+    name: "Sintra",
+    latitude: 38.8,
+    longitude: -9.38,
+    why: "palácios",
+    anchors: ["Pena", "Quinta da Regaleira"],
+    dayTrips: [],
+    areas: [{ name: "Centro histórico", latitude: 38.8, longitude: -9.38, why: "central" }],
+    car: { use: false, why: "trem" },
+    legIn: { mode: "train", why: "trem", costPerPerson: { low: 10, high: 15 } },
+    legOut: { mode: "train", why: "trem", costPerPerson: { low: 10, high: 15 } },
+  };
+
+  it("setNights: noites novas, esqueleto aprovado, só o dia que falta é gerado e a versão sobe via runOps", async () => {
+    const trip = readyTrip();
+    const store = createTripStore(await mkdtemp(join(dir, "store-")));
+    await store.save(trip);
+    const { trip: out } = await runOps({ store, tripId: trip.id, baseVersion: 0, ops: [{ kind: "setNights", base: "lisboa", nights: 2 }], source: "ui", ctx: ctx() });
+    expect(out.frame?.bases.map((b) => b.nights)).toEqual([2, 3]);
+    expect(out.frame?.status).toBe("approved");
+    expect(out.version).toBe(1);
+    expect(asked()).toEqual([[5, "porto", "normal"]]);
+    expect(manualTitles(out)).toEqual(["lisboa-1", "lisboa-2", "porto-4", "porto-5", "gerado-5", "porto-6"]);
+    expect(await store.versionCount(trip.id)).toBe(1);
+  });
+
+  it("removeBase da única base → TripOpError com a mensagem de única base", async () => {
+    const t = readyTrip();
+    const single = { ...t, frame: { ...t.frame!, bases: [{ ...t.frame!.bases[0], nights: 5 }] } };
+    await expect(applyOps(single, [{ kind: "removeBase", base: "lisboa" }], ctx())).rejects.toThrow(/única base/);
+    await expect(applyOps({ ...single, lang: "en", frame: { ...single.frame, lang: "en" } }, [{ kind: "removeBase", base: "lisboa" }], ctx())).rejects.toThrow(/only base/);
+    expect(generateDaysMock).not.toHaveBeenCalled();
+  });
+
+  it("addBase: base nova, só os dias dela são gerados e os das outras bases ficam idênticos", async () => {
+    const trip = readyTrip();
+    const model = modelReturning(sintra);
+    const out = (await applyOps(trip, [{ kind: "addBase", name: "Sintra", nights: 1, after: "lisboa" }], ctx({ model }))).trip;
+    expect(out.frame?.bases.map((b) => b.id)).toEqual(["lisboa", "sintra", "porto"]);
+    expect(out.frame?.status).toBe("approved");
+    expect(asked()).toEqual([[4, "sintra", "travel"]]);
+    // os dias de Lisboa (itens manuais inclusive) são os mesmos de antes
+    expect(out.days.filter((d) => d.base === "lisboa").map((d) => d.items.filter((i) => i.role !== "lodging" && i.role !== "meal"))).toEqual(
+      trip.days.filter((d) => d.base === "lisboa").map((d) => d.items.filter((i) => i.role !== "lodging" && i.role !== "meal")),
+    );
+    expect(out.days.filter((d) => d.base === "lisboa").map((d) => d.title)).toEqual(["lisboa-1", "lisboa-2", "lisboa-3"]);
+    expect(out.days.find((d) => d.base === "sintra")?.title).toBe("novo-4");
+  });
+
+  it("replaceBase troca a base e gera só os dias dela", async () => {
+    const trip = readyTrip();
+    const out = (await applyOps(trip, [{ kind: "replaceBase", base: "porto", name: "Sintra" }], ctx({ model: modelReturning(sintra) }))).trip;
+    expect(out.frame?.bases.map((b) => b.id)).toEqual(["lisboa", "sintra"]);
+    expect(out.days.filter((d) => d.base === "lisboa").map((d) => d.title)).toEqual(["lisboa-1", "lisboa-2", "lisboa-3"]);
+    expect([...new Set((generateDaysMock.mock.calls[0][0].planned as PlannedDay[]).map((p) => p.base))]).toEqual(["sintra"]);
+  });
+
+  it("addBase de uma cidade que já é base → TripOpError e nada muda", async () => {
+    const trip = readyTrip();
+    const snapshot = structuredClone(trip);
+    await expect(applyOps(trip, [{ kind: "addBase", name: "Porto", nights: 1, after: "lisboa" }], ctx({ model: modelReturning(sintra) }))).rejects.toThrow(TripOpError);
+    expect(trip).toEqual(snapshot);
+  });
+
+  it("setDates para 20 dias: viagem com 14 dias, nota de teto no esqueleto e nenhum dia além do 14º", async () => {
+    const out = (await applyOps(readyTrip(), [{ kind: "setDates", start: "2027-03-01", end: "2027-03-20" }], ctx())).trip;
+    expect(out.days).toHaveLength(14);
+    expect(out.frame?.dates).toEqual({ start: "2027-03-01", end: "2027-03-14", example: false });
+    expect(out.frame?.notes.some((n) => n.includes("20 dias"))).toBe(true);
+    expect(out.frame?.status).toBe("approved");
+    expect(Math.max(...(generateDaysMock.mock.calls[0][0].planned as PlannedDay[]).map((p) => p.n))).toBeLessThanOrEqual(14);
+  });
+
+  it("setDates inválido (passado) → TripOpError", async () => {
+    await expect(applyOps(readyTrip(), [{ kind: "setDates", start: "2020-01-01", end: "2020-01-05" }], ctx())).rejects.toBeInstanceOf(TripOpError);
+  });
+
+  it("a geração dos dias falha: runOps rejeita; versão e histórico ficam iguais", async () => {
+    const trip = readyTrip();
+    const store = createTripStore(await mkdtemp(join(dir, "store-")));
+    await store.save(trip);
+    generateDaysMock.mockRejectedValue(new Error("IA caiu"));
+    await expect(runOps({ store, tripId: trip.id, baseVersion: 0, ops: [{ kind: "setNights", base: "lisboa", nights: 2 }], source: "ui", ctx: ctx() })).rejects.toThrow("IA caiu");
+    expect(await store.get(trip.id)).toEqual(trip);
+    expect(await store.versionCount(trip.id)).toBe(0);
+  });
+
+  it("viagem sem esqueleto + setNights → TripOpError (pt e en)", async () => {
+    const bare = { ...readyTrip(), frame: undefined };
+    await expect(applyOps(bare, [{ kind: "setNights", base: "lisboa", nights: 2 }], ctx())).rejects.toThrow("Esta viagem não tem esqueleto para ajustar.");
+    await expect(applyOps({ ...bare, lang: "en" }, [{ kind: "setNights", base: "lisboa", nights: 2 }], ctx())).rejects.toThrow("This trip has no outline to adjust.");
+  });
+
+  it("addBase sem modelo → TripOpError; entradas fora do limite rejeitadas pelo esquema", async () => {
+    await expect(applyOps(readyTrip(), [{ kind: "addBase", name: "Sintra", nights: 1, after: "lisboa" }], { ...ctx(), model: undefined })).rejects.toBeInstanceOf(TripOpError);
+    expect(TripOpSchema.safeParse({ kind: "setNights", base: "x", nights: 14 }).success).toBe(false);
+    expect(TripOpSchema.safeParse({ kind: "setDates", start: "01/03/2027", end: "2027-03-02" }).success).toBe(false);
+    expect(TripOpSchema.safeParse({ kind: "frameCustom", instruction: "ab" }).success).toBe(false);
+    expect(TripOpSchema.safeParse({ kind: "cheaper" }).success).toBe(true);
+  });
+
+  it("rótulos pt e en; a viagem recebida (congelada) não é alterada", async () => {
+    const trip = readyTrip();
+    const deepFreeze = <T,>(o: T): T => {
+      if (o && typeof o === "object" && !Object.isFrozen(o)) {
+        Object.freeze(o);
+        for (const v of Object.values(o)) deepFreeze(v);
+      }
+      return o;
+    };
+    const pt = await applyOps(deepFreeze(structuredClone(trip)), [{ kind: "setNights", base: "lisboa", nights: 2 }], ctx());
+    expect(pt.changes).toEqual([{ kind: "setNights", label: "lisboa: 2 noites." }]);
+    const en = await applyOps({ ...trip, lang: "en" }, [{ kind: "setNights", base: "lisboa", nights: 2 }], ctx());
+    expect(en.changes[0].label).toBe("lisboa: 2 nights.");
   });
 });

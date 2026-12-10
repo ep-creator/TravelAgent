@@ -2,7 +2,8 @@ import type { LanguageModel } from "ai";
 import { mergeProfile } from "@/lib/profile";
 import { fold } from "@/lib/frame/rules";
 import { localeOrDefault, type Locale } from "@/lib/i18n/locale";
-import { adjustFrame, approveFrame, FrameChangeError, type FrameChange } from "@/lib/frame/adjust";
+import { adjustFrame, approveFrame, baseIndex, FrameChangeError, type FrameChange } from "@/lib/frame/adjust";
+import { planSingleBase } from "@/lib/frame/single-base";
 import { frameBudget } from "@/lib/frame/budget";
 import type { TripFrame } from "@/lib/frame/schema";
 import { chosenOf } from "../dayview";
@@ -11,6 +12,7 @@ import { reconcileLodging } from "../lodging";
 import { refineTrip, type RefineRequest } from "../refine";
 import type { Item, Trip } from "../schema";
 import { applySwap } from "../swap";
+import { reconcileDays } from "./days";
 import { findHotelByName, frameText, requireFrame, resolveBase } from "./hotels";
 import { TripOpError, type OpChange, type TripOp } from "./ops";
 
@@ -46,6 +48,13 @@ const LABELS: Record<Locale, LabelFns> = {
     setFlight: () => "Voo trocado.",
     setStayType: () => "Tipo de hospedagem trocado.",
     pinHotel: (o) => `Hotel escolhido: ${o.name}.`,
+    setNights: (o) => `${o.base}: ${o.nights} ${o.nights === 1 ? "noite" : "noites"}.`,
+    removeBase: (o) => `Base ${o.base} removida.`,
+    addBase: (o) => `Base ${o.name} adicionada.`,
+    replaceBase: (o) => `Base ${o.base} trocada por ${o.name}.`,
+    setDates: (o) => `Datas: ${o.start} a ${o.end}.`,
+    cheaper: () => "Roteiro mais barato.",
+    frameCustom: () => "Esqueleto ajustado.",
   },
   en: {
     moveItem: (o) => `Day ${o.day} reordered.`,
@@ -66,6 +75,13 @@ const LABELS: Record<Locale, LabelFns> = {
     setFlight: () => "Flight changed.",
     setStayType: () => "Lodging type changed.",
     pinHotel: (o) => `Hotel chosen: ${o.name}.`,
+    setNights: (o) => `${o.base}: ${o.nights} ${o.nights === 1 ? "night" : "nights"}.`,
+    removeBase: (o) => `Base ${o.base} removed.`,
+    addBase: (o) => `Base ${o.name} added.`,
+    replaceBase: (o) => `Base ${o.base} replaced by ${o.name}.`,
+    setDates: (o) => `Dates: ${o.start} to ${o.end}.`,
+    cheaper: () => "Cheaper itinerary.",
+    frameCustom: () => "Outline adjusted.",
   },
 };
 
@@ -159,6 +175,69 @@ async function applyFrameOp(trip: Trip, op: FrameOp, ctx: OpContext): Promise<Tr
   return reconcileLodging(next, op.kind === "setStayType" ? undefined : affected);
 }
 
+type StructuralOp = Extract<TripOp, { kind: "setNights" | "removeBase" | "addBase" | "replaceBase" | "setDates" | "cheaper" | "frameCustom" }>;
+
+/** A mudança que cada operação estrutural (menos addBase e replaceBase, que passam pela planejadora de uma base só) pede ao `adjustFrame`. */
+function structuralChange(op: Exclude<StructuralOp, { kind: "addBase" | "replaceBase" }>): FrameChange {
+  switch (op.kind) {
+    case "setNights":
+      return { kind: "nights", base: op.base, nights: op.nights };
+    case "removeBase":
+      return { kind: "removeBase", base: op.base };
+    case "setDates":
+      return { kind: "dates", start: op.start, end: op.end };
+    case "cheaper":
+      return { kind: "cheaper" };
+    case "frameCustom":
+      return { kind: "custom", instruction: op.instruction };
+  }
+}
+
+/**
+ * Muda o esqueleto na estrutura (noites, bases, datas, preço) e refaz só os dias afetados: o esqueleto novo volta aprovado,
+ * `reconcileDays` mantém os dias que ainda cabem e gera só os que faltam. Qualquer falha propaga e nada é salvo.
+ */
+async function applyStructuralOp(trip: Trip, op: StructuralOp, opIndex: number, ctx: OpContext): Promise<Trip> {
+  const frame = requireFrame(trip);
+  const T = OP_TEXT[localeOrDefault(trip.lang)];
+  const needsModel = op.kind === "addBase" || op.kind === "replaceBase" || op.kind === "cheaper" || op.kind === "frameCustom";
+  if (needsModel && !ctx.model) throw new TripOpError(T.needsModel);
+  let next: TripFrame;
+  try {
+    if (op.kind === "addBase" || op.kind === "replaceBase") {
+      const at = op.kind === "addBase" ? baseIndex(frame, op.after) + 1 : baseIndex(frame, op.base);
+      next = await planSingleBase({
+        frame,
+        profile: trip.profile,
+        userTexts: [],
+        name: op.name,
+        nights: op.kind === "addBase" ? op.nights : frame.bases[at].nights,
+        at,
+        replace: op.kind === "replaceBase",
+        model: ctx.model!,
+        fetchImpl: ctx.fetchImpl,
+        signal: ctx.signal,
+        cacheDir: ctx.cacheDir,
+        usageFile: ctx.usageFile,
+      });
+    } else {
+      next = await adjustFrame(frame, structuralChange(op), {
+        profile: trip.profile,
+        userTexts: [],
+        model: ctx.model,
+        fetchImpl: ctx.fetchImpl,
+        cacheDir: ctx.cacheDir,
+        usageFile: ctx.usageFile,
+        signal: ctx.signal,
+      });
+    }
+  } catch (e) {
+    if (e instanceof FrameChangeError) throw new TripOpError(e.message);
+    throw e;
+  }
+  return reconcileDays(trip, approveFrame(next), ctx, opIndex);
+}
+
 /** O item que a operação edita, move ou troca (remover não conta: item de hospedagem pode sair). */
 function touchedItem(trip: Trip, op: TripOp): Item | undefined {
   switch (op.kind) {
@@ -241,6 +320,16 @@ export async function applyOps(
       current = await applyFrameOp(current, op, ctx);
       // o rótulo diz o hotel de fato fixado (o nome achado), não o texto digitado
       if (op.kind === "pinHotel") labelled = { ...op, name: chosenOf(resolveBase(current, op.base).base).stay?.name ?? op.name };
+    } else if (
+      op.kind === "setNights" ||
+      op.kind === "removeBase" ||
+      op.kind === "addBase" ||
+      op.kind === "replaceBase" ||
+      op.kind === "setDates" ||
+      op.kind === "cheaper" ||
+      op.kind === "frameCustom"
+    ) {
+      current = await applyStructuralOp(current, op, i, ctx);
     } else if (op.kind === "swapDays") {
       // os itens trocam de dia com o check-in e o café junto: devolve cada um ao seu dia
       current = reconcileLodging(applyTripEdit(current, op), { days: [op.dayA, op.dayB] });

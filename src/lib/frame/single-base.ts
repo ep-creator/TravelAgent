@@ -9,7 +9,7 @@ import { RangeSchema } from "@/lib/trip/schema";
 import { parkingNeed } from "@/lib/trip/traveler-rules";
 import { adj, ADJUST_SEARCH_LIMIT, FrameChangeError, shiftNights } from "./adjust";
 import { frameBudget, frameDays } from "./budget";
-import { checkInDates, FRAME_NOTES, freshId, searchStaysFor, toBase, toLeg } from "./build";
+import { checkInDates, FRAME_NOTES, freshId, PLANNER_MIN_MS, SEARCH_RESERVE_MS, searchStaysFor, toBase, toLeg } from "./build";
 import { FRAME_DEADLINE_MS } from "./propose";
 import { carAllowed, FrameError, fixFramePlan, maxBases, same, type FramePlan } from "./rules";
 import type { Base, Leg, TripFrame } from "./schema";
@@ -56,6 +56,7 @@ type PromptArgs = {
 
 const TEXT = {
   pt: {
+    plannerTimeout: "A planejadora demorou demais; tente de novo.",
     alreadyBase: (name: string) => `"${name}" já é uma base da viagem.`,
     badPosition: (at: number, max: number) => `Posição ${at} inválida; use de 0 a ${max}.`,
     tooMany: (max: number) => `Esta viagem já está com o máximo de ${max} ${max === 1 ? "base" : "bases"}.`,
@@ -77,6 +78,7 @@ Textos curtos em português do Brasil.`,
     carNo: "car: ninguém vai dirigir (use: false; legIn e legOut não podem usar mode: car).",
   },
   en: {
+    plannerTimeout: "The planner took too long; try again.",
     alreadyBase: (name: string) => `"${name}" is already a base on this trip.`,
     badPosition: (at: number, max: number) => `Position ${at} is invalid; use 0 to ${max}.`,
     tooMany: (max: number) => `This trip already has the maximum of ${max} ${max === 1 ? "base" : "bases"}.`,
@@ -171,15 +173,27 @@ export async function planSingleBase(o: SingleBaseOptions): Promise<TripFrame> {
   });
 
   const deadline = Date.now() + (o.deadlineMs ?? FRAME_DEADLINE_MS);
-  const timeout = AbortSignal.timeout(Math.max(5_000, deadline - Date.now()));
-  const { output } = await generateText({
-    model: o.model,
-    output: Output.object({ schema: describedIn(SingleBaseSchema, locale) }),
-    prompt,
-    maxRetries: 1,
-    providerOptions: { google: { thinkingConfig: { thinkingLevel: "low" } } },
-    abortSignal: o.signal ? AbortSignal.any([timeout, o.signal]) : timeout,
-  });
+  // a planejadora não pode gastar o prazo todo: as buscas de hotel precisam dos últimos 15 s
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(new DOMException(T.plannerTimeout, "TimeoutError")), Math.max(PLANNER_MIN_MS, deadline - SEARCH_RESERVE_MS - Date.now()));
+  let output: z.infer<typeof SingleBaseSchema>;
+  try {
+    ({ output } = await generateText({
+      model: o.model,
+      output: Output.object({ schema: describedIn(SingleBaseSchema, locale) }),
+      prompt,
+      maxRetries: 1,
+      providerOptions: { google: { thinkingConfig: { thinkingLevel: "low" } } },
+      abortSignal: o.signal ? AbortSignal.any([controller.signal, o.signal]) : controller.signal,
+    }));
+  } catch (e) {
+    // parar pelo chamador sobe como está; estourar o prazo da planejadora vira erro de mudança
+    if (o.signal?.aborted) throw e;
+    if (controller.signal.aborted || (e instanceof Error && (e.name === "AbortError" || e.name === "TimeoutError"))) throw new FrameChangeError(T.plannerTimeout);
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
 
   // a mesma conferência do esqueleto inteiro, para uma base só: distância do destino, âncoras e bairros no limite
   const single: FramePlan = {

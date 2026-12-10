@@ -130,6 +130,37 @@ describe("POST /api/trips/[id]/ops", () => {
     }
   });
 
+  it("setNights sem GOOGLE_GENERATIVE_AI_API_KEY: 500 com a mensagem de chave; [setNights, addBase]: 400 de uma operação demorada", async () => {
+    const saved = process.env.GOOGLE_GENERATIVE_AI_API_KEY;
+    delete process.env.GOOGLE_GENERATIVE_AI_API_KEY;
+    try {
+      const res = await post({ baseVersion: 0, ops: [{ kind: "setNights", base: "x", nights: 2 }] });
+      expect(res.status).toBe(500);
+      expect(await res.json()).toEqual({ error: "Falta GOOGLE_GENERATIVE_AI_API_KEY no .env.local." });
+      const two = await post({ baseVersion: 0, ops: [{ kind: "setNights", base: "x", nights: 2 }, { kind: "addBase", name: "Como", nights: 1, after: "x" }] });
+      expect(two.status).toBe(400);
+      expect(await two.json()).toEqual({ error: "Uma operação demorada por vez." });
+    } finally {
+      if (saved !== undefined) process.env.GOOGLE_GENERATIVE_AI_API_KEY = saved;
+    }
+  });
+
+  it("o prazo é 780 s quando o lote tem operação estrutural", async () => {
+    const saved = process.env.GOOGLE_GENERATIVE_AI_API_KEY;
+    process.env.GOOGLE_GENERATIVE_AI_API_KEY = "test-key";
+    const ctrl = new AbortController();
+    ctrl.abort();
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(ctrl.signal);
+    try {
+      const res = await post({ baseVersion: 0, ops: [{ kind: "setNights", base: "x", nights: 2 }] });
+      await events(res);
+      expect(timeout).toHaveBeenCalledWith(780_000);
+    } finally {
+      if (saved === undefined) delete process.env.GOOGLE_GENERATIVE_AI_API_KEY;
+      else process.env.GOOGLE_GENERATIVE_AI_API_KEY = saved;
+    }
+  });
+
   it("erro que não é do motor: o evento error é amigável e não vaza o texto interno", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     vi.spyOn(service, "runOps").mockRejectedValue(new Error("internal secret"));
