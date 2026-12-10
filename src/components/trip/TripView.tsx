@@ -31,10 +31,8 @@ import { numberFmt } from "@/lib/i18n/format";
 import { SiteHeader } from "../SiteHeader";
 import { ItemRow } from "./ItemRow";
 import { Logistics } from "./Logistics";
-import type { RefineMode } from "./RefineDrawer";
 
 const AddStopForm = dynamic(() => import("./AddStopForm").then((m) => m.AddStopForm), { ssr: false });
-const RefineDrawer = dynamic(() => import("./RefineDrawer").then((m) => m.RefineDrawer), { ssr: false });
 const SwapPanel = dynamic(() => import("./SwapPanel").then((m) => m.SwapPanel), { ssr: false });
 const TripChat = dynamic(() => import("./TripChat").then((m) => m.TripChat), { ssr: false });
 
@@ -81,7 +79,6 @@ export function TripView({ initialTrip, readOnly = false, chat = true }: { initi
   // atividade em foco no mapa (clique na linha do tempo)
   const [zoomTo, setZoomTo] = useState<string>();
   const [swapAt, setSwapAt] = useState<{ day: number; index: number } | null>(null);
-  const [refineMode, setRefineMode] = useState<RefineMode | null>(null);
   const [addingStop, setAddingStop] = useState(false);
   const [patching, setPatching] = useState(false);
   // a gaveta da conversa monta no primeiro clique e fica montada (a resposta continua com ela fechada)
@@ -92,6 +89,16 @@ export function TripView({ initialTrip, readOnly = false, chat = true }: { initi
     setChatMounted(true);
     setChatOpen((v) => !v);
     setMobileMenuOpen(false);
+  };
+  // a agente está respondendo e segura a trava de escrita (as travas da página ficam desligadas): o botão avisa
+  const [agentWorking, setAgentWorking] = useState(false);
+  // pedido de texto pronto no campo da gaveta (ajustar um dia): abre a gaveta e preenche
+  const [chatPrefill, setChatPrefill] = useState<{ text: string; nonce: number } | undefined>();
+  const openChatWith = (text: string) => {
+    setChatMounted(true);
+    setChatOpen(true);
+    setMobileMenuOpen(false);
+    setChatPrefill((p) => ({ text, nonce: (p?.nonce ?? 0) + 1 }));
   };
   const [toast, setToast] = useState<{ msg: string; canUndo?: boolean } | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -121,6 +128,8 @@ export function TripView({ initialTrip, readOnly = false, chat = true }: { initi
     writingRef.current = false;
     setPatching(false);
   }, []);
+  // a última escrita da página terminou em conflito (quem abriu um painel fecha-o: a posição pode não valer mais)
+  const conflictedRef = useRef(false);
   const writeLock = useMemo(() => ({ begin: beginWrite, end: endWrite }), [beginWrite, endWrite]);
 
   /** Busca a versão gravada da viagem e põe na tela (lança se a carga falhar). */
@@ -154,7 +163,7 @@ export function TripView({ initialTrip, readOnly = false, chat = true }: { initi
   const onChatTurn = useCallback(
     async (effect: TurnEffect) => {
       if (effect.conflict !== undefined) {
-        await reloadOnConflict(effect.conflict || tx.saveFailed);
+        await reloadOnConflict(effect.conflict || tx.conflictFallback);
         return;
       }
       if (!effect.reload) return;
@@ -167,7 +176,7 @@ export function TripView({ initialTrip, readOnly = false, chat = true }: { initi
       if (effect.last === "change") showToast(effect.labels.join(" ") || t.tripChat.changed, { ms: 6500, canUndo: true });
       else if (effect.last === "undo") showToast(tx.undone);
     },
-    [reloadOnConflict, loadLatest, showToast, tx.saveFailed, tx.undone, t.tripChat],
+    [reloadOnConflict, loadLatest, showToast, tx.conflictFallback, tx.undone, t.tripChat],
   );
 
   /**
@@ -178,6 +187,7 @@ export function TripView({ initialTrip, readOnly = false, chat = true }: { initi
   const patchTrip = useCallback(
     async (edit: TripOp, toastMsg: string | ((next: Trip) => string), allowUndo = true, long = false) => {
       if (!beginWrite()) return false;
+      conflictedRef.current = false;
       if (long) showProgress(t.logistics.working);
       try {
         const res = await fetch(`/api/trips/${trip.id}/ops`, {
@@ -188,7 +198,8 @@ export function TripView({ initialTrip, readOnly = false, chat = true }: { initi
         if (!res.ok || !res.body) {
           const body = (await res.json().catch(() => ({}))) as { error?: string };
           if (res.status === 409) {
-            await reloadOnConflict(body.error ?? tx.saveFailed);
+            conflictedRef.current = true;
+            await reloadOnConflict(body.error ?? tx.conflictFallback);
             return false;
           }
           throw new Error(body.error ?? tx.saveFailed);
@@ -202,9 +213,10 @@ export function TripView({ initialTrip, readOnly = false, chat = true }: { initi
           const e = raw as OpsEvent;
           if (e.type === "progress" && long && e.message && progressSeen++ > 0) showProgress(e.message);
           if (e.type === "done") done = e.trip;
-          if (e.type === "error") failure = { message: e.error ?? e.message ?? tx.saveFailed, conflict: e.conflict === true };
+          if (e.type === "error") failure = { message: e.error ?? e.message ?? (e.conflict === true ? tx.conflictFallback : tx.saveFailed), conflict: e.conflict === true };
         });
         if (failure?.conflict) {
+          conflictedRef.current = true;
           await reloadOnConflict(failure.message);
           return false;
         }
@@ -221,7 +233,7 @@ export function TripView({ initialTrip, readOnly = false, chat = true }: { initi
         endWrite();
       }
     },
-    [trip, beginWrite, endWrite, showToast, showProgress, reloadOnConflict, tx.saveFailed, t.logistics.working],
+    [trip, beginWrite, endWrite, showToast, showProgress, reloadOnConflict, tx.saveFailed, tx.conflictFallback, t.logistics.working],
   );
 
   /** Desfazer do servidor: volta a versão anterior inteira; só avisa "desfeito" quando o servidor confirmou. */
@@ -235,7 +247,7 @@ export function TripView({ initialTrip, readOnly = false, chat = true }: { initi
       });
       const body = (await res.json().catch(() => ({}))) as { trip?: Trip; error?: string };
       if (res.status === 409) {
-        await reloadOnConflict(body.error ?? tx.undoFailed);
+        await reloadOnConflict(body.error ?? tx.conflictFallback);
         return;
       }
       if (!res.ok || !body.trip) throw new Error(body.error ?? tx.undoFailed);
@@ -247,7 +259,7 @@ export function TripView({ initialTrip, readOnly = false, chat = true }: { initi
     } finally {
       endWrite();
     }
-  }, [trip, beginWrite, endWrite, showToast, reloadOnConflict, tx.undoFailed, tx.undone]);
+  }, [trip, beginWrite, endWrite, showToast, reloadOnConflict, tx.undoFailed, tx.conflictFallback, tx.undone]);
 
   const byId = useMemo(() => new Map(trip.places.map((p) => [p.id, p])), [trip.places]);
   // achados por dia, para o selo da linha do tempo (a lista completa fica na Logística)
@@ -447,16 +459,14 @@ export function TripView({ initialTrip, readOnly = false, chat = true }: { initi
                   className={`btn-press hidden min-h-11 items-center rounded-full border px-4 md:inline-flex ${chatOpen ? "border-ink bg-soft" : "border-line-strong hover:bg-soft"}`}
                 >
                   {tx.chat}
+                  {agentWorking && !chatOpen && (
+                    <span className="ml-2 inline-flex items-center gap-1.5 text-xs text-muted" role="status">
+                      <span aria-hidden="true" className="h-1.5 w-1.5 animate-pulse rounded-full bg-accent" />
+                      {t.tripChat.working}
+                    </span>
+                  )}
                 </button>
               )}
-              <button
-                type="button"
-                onClick={() => setRefineMode({ scope: "trip" })}
-                className="btn-press btn-lift min-h-11 rounded-full bg-accent px-3.5 font-semibold text-bg sm:px-4"
-              >
-                <span className="sm:hidden">{tx.adjustShort}</span>
-                <span className="hidden sm:inline">{tx.adjust}</span>
-              </button>
               <button
                 type="button"
                 disabled={managingTrip}
@@ -527,6 +537,12 @@ export function TripView({ initialTrip, readOnly = false, chat = true }: { initi
                 className="btn-press inline-flex min-h-10 items-center rounded-full border border-line-strong px-3.5 hover:bg-soft"
               >
                 {tx.chat}
+                {agentWorking && !chatOpen && (
+                    <span className="ml-2 inline-flex items-center gap-1.5 text-xs text-muted" role="status">
+                      <span aria-hidden="true" className="h-1.5 w-1.5 animate-pulse rounded-full bg-accent" />
+                      {t.tripChat.working}
+                    </span>
+                  )}
               </button>
             )}
             <button
@@ -841,8 +857,10 @@ export function TripView({ initialTrip, readOnly = false, chat = true }: { initi
                   onOpenFindings={() => pickDay(LOGISTICS)}
                   {...(!readOnly && {
                     onToggleAddStop: () => setAddingStop((v) => !v),
-                    onOpenRefine: (initialInstruction) =>
-                      setRefineMode({ scope: "day", day: day.n, dayTitle: day.title, ...(initialInstruction ? { initialInstruction } : {}) }),
+                    // o ajuste do dia agora é pedido na conversa: abre a gaveta com o começo do pedido pronto
+                    ...(chat && {
+                      onOpenRefine: (initialInstruction?: string) => openChatWith(`${t.tripChat.redoDay(day.n)}${initialInstruction ?? ""}`),
+                    }),
                     onSwap: (index) => setSwapAt({ day: day.n, index }),
                     onMove: (index, toIndex) => void patchTrip({ kind: "moveItem", day: day.n, index, toIndex }, tx.reordered),
                     onEdit: (index, patch) => void patchTrip({ kind: "updateItem", day: day.n, index, patch }, tx.itemSaved),
@@ -893,16 +911,12 @@ export function TripView({ initialTrip, readOnly = false, chat = true }: { initi
           trip={trip}
           at={swapAt}
           onClose={() => setSwapAt(null)}
-          onApplied={(next) => {
-            setTrip(next);
-            setSwapAt(null);
-            showToast(tx.swapped, { ms: 5500, canUndo: true });
-          }}
           busy={patching}
-          writeLock={writeLock}
-          onConflict={async (message) => {
-            setSwapAt(null);
-            await reloadOnConflict(message);
+          onApply={async (swap) => {
+            const target = swapAt;
+            const ok = await patchTrip({ kind: "swapStop", day: target.day, index: target.index, ...swap }, tx.swapped);
+            // trocou, ou a viagem mudou em outra aba (a posição pode não valer mais): fecha; outra falha deixa o painel aberto
+            if (ok || conflictedRef.current) setSwapAt(null);
           }}
           onMakeFree={async () => {
             const target = swapAt;
@@ -925,29 +939,17 @@ export function TripView({ initialTrip, readOnly = false, chat = true }: { initi
         />
       )}
 
-      {!readOnly && refineMode && (
-        <RefineDrawer
-          key={refineMode.scope === "day" ? `day-${refineMode.day}-${refineMode.initialInstruction ?? ""}` : "trip"}
-          trip={trip}
-          mode={refineMode}
-          onClose={() => setRefineMode(null)}
-          onRefined={(next, summary) => {
-            setTrip(next);
-            setRefineMode(null);
-            setZoomTo(undefined);
-            showToast(summary, { ms: 6500, canUndo: true });
-          }}
-          busy={patching}
-          writeLock={writeLock}
-          onConflict={async (message) => {
-            setRefineMode(null);
-            await reloadOnConflict(message);
-          }}
-        />
-      )}
-
       {showChat && chatMounted && (
-        <TripChat tripId={trip.id} open={chatOpen} onClose={() => setChatOpen(false)} pageBusy={patching} writeLock={writeLock} onTurn={onChatTurn} />
+        <TripChat
+          tripId={trip.id}
+          open={chatOpen}
+          onClose={() => setChatOpen(false)}
+          pageBusy={patching}
+          writeLock={writeLock}
+          onTurn={onChatTurn}
+          onWorking={setAgentWorking}
+          prefill={chatPrefill}
+        />
       )}
 
       {toast && (

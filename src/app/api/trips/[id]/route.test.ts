@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { defaultTripStore, withTripLock } from "@/lib/trip/store";
 import type { Trip } from "@/lib/trip/schema";
-import { DELETE, GET, PATCH, POST } from "./route";
+import * as route from "./route";
+import { DELETE, GET, POST } from "./route";
 
 const tripFixture: Trip = {
   id: "AbCdEf1234",
@@ -35,65 +36,9 @@ afterEach(async () => {
 const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
 
 describe("/api/trips/[id]", () => {
-  it("PATCH renameTrip atualiza o título e GET devolve a viagem renomeada", async () => {
-    const patchRes = await PATCH(
-      new Request("http://localhost/api/trips/AbCdEf1234", {
-        method: "PATCH",
-        headers: { "x-forwarded-for": "10.0.0.1" },
-        body: JSON.stringify({ kind: "renameTrip", title: "Suíça de Inverno" }),
-      }),
-      ctx("AbCdEf1234"),
-    );
-    expect(patchRes.status).toBe(200);
-    const updated = (await patchRes.json()) as Trip;
-    expect(updated.title).toBe("Suíça de Inverno");
-
-    const getRes = await GET(new Request("http://localhost/api/trips/AbCdEf1234"), ctx("AbCdEf1234"));
-    expect(((await getRes.json()) as Trip).title).toBe("Suíça de Inverno");
-  });
-
-  it("PATCH sem baseVersion incrementa version e cria histórico; baseVersion velha dá 409", async () => {
-    const patch = (body: unknown) =>
-      PATCH(
-        new Request("http://localhost/api/trips/AbCdEf1234", { method: "PATCH", headers: { "x-forwarded-for": "10.0.0.5" }, body: JSON.stringify(body) }),
-        ctx("AbCdEf1234"),
-      );
-    const res = await patch({ kind: "renameTrip", title: "A" });
-    expect(((await res.json()) as Trip).version).toBe(1);
-    expect(await defaultTripStore().versionCount("AbCdEf1234")).toBe(1);
-
-    const stale = await patch({ kind: "renameTrip", title: "B", baseVersion: 0 });
-    expect(stale.status).toBe(409);
-    expect((await stale.json()).version).toBe(1);
-    const ok = await patch({ kind: "renameTrip", title: "C", baseVersion: 1 });
-    expect(((await ok.json()) as Trip).version).toBe(2);
-    expect((await defaultTripStore().get("AbCdEf1234"))?.title).toBe("C");
-  });
-
-  it("PATCH addRule salva a regra; lodgingParking sem text dá 400", async () => {
-    const patch = (body: unknown) =>
-      PATCH(
-        new Request("http://localhost/api/trips/AbCdEf1234", { method: "PATCH", headers: { "x-forwarded-for": "10.0.0.3" }, body: JSON.stringify(body) }),
-        ctx("AbCdEf1234"),
-      );
-    const ok = await patch({ kind: "addRule", rule: { text: "mínimo 2 noites", kind: "minNightsPerBase", value: 2 } });
-    expect(ok.status).toBe(200);
-    const saved = await defaultTripStore().get("AbCdEf1234");
-    expect(saved?.profile.rules).toHaveLength(1);
-    expect(saved?.profile.rules?.[0]).toMatchObject({ source: "ui", kind: "minNightsPerBase" });
-
-    const bad = await patch({ kind: "addRule", rule: { kind: "lodgingParking" } });
-    expect(bad.status).toBe(400);
-  });
-
-  it("PATCH da 31a regra devolve 400", async () => {
-    const rules = Array.from({ length: 30 }, (_, i) => ({ id: `r${i + 1}`, text: "x", kind: "free" as const, source: "ui" as const }));
-    await defaultTripStore().save({ ...tripFixture, profile: { ...tripFixture.profile, rules } });
-    const res = await PATCH(
-      new Request("http://localhost/api/trips/AbCdEf1234", { method: "PATCH", headers: { "x-forwarded-for": "10.0.0.4" }, body: JSON.stringify({ kind: "addRule", rule: { text: "y", kind: "free" } }) }),
-      ctx("AbCdEf1234"),
-    );
-    expect(res.status).toBe(400);
+  it("PATCH saiu (405): só GET, POST (duplicar) e DELETE; a edição passa por /ops", () => {
+    expect("PATCH" in route).toBe(false);
+    expect("PUT" in route).toBe(false);
   });
 
   it("POST duplicate cria uma nova viagem com 201 e DELETE exclui", async () => {
@@ -150,17 +95,5 @@ describe("/api/trips/[id] em inglês", () => {
   it("sem cookie continua em português", async () => {
     const res = await GET(new Request("http://localhost/api/trips/ZzZzZz9999"), ctx("ZzZzZz9999"));
     expect(await res.json()).toEqual({ error: "Viagem não encontrada." });
-  });
-  it("erro de edição traduzido", async () => {
-    const res = await PATCH(
-      new Request("http://localhost/api/trips/AbCdEf1234", {
-        method: "PATCH",
-        headers: { "content-type": "application/json", cookie: "ta_lang=en" },
-        body: JSON.stringify({ kind: "removeItem", day: 9, index: 0 }),
-      }),
-      ctx("AbCdEf1234"),
-    );
-    expect(res.status).toBe(400);
-    expect(await res.json()).toEqual({ error: "Day 9 isn't in the itinerary." });
   });
 });

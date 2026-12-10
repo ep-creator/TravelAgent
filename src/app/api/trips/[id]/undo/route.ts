@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { requireApiUser } from "@/lib/auth/session";
+import { logScreenChange } from "@/lib/chat/screen-log";
 import { clientKey, swapLimiter, tooManyRequests } from "@/lib/ratelimit";
 import { canEditTrip } from "@/lib/trip/access";
 import { opErrorResponse } from "@/lib/trip/engine/http";
@@ -27,7 +28,9 @@ export async function POST(req: Request, ctx: RouteContext<"/api/trips/[id]/undo
   if (!body.success) return Response.json({ error: msg(req).invalidRequest }, { status: 400 });
 
   try {
-    return Response.json(await undoTrip({ store, tripId: id, baseVersion: body.data.baseVersion }));
+    const result = await undoTrip({ store, tripId: id, baseVersion: body.data.baseVersion });
+    await logScreenChange(id, result.trip.lang, { undone: result.label });
+    return Response.json(result);
   } catch (error) {
     return opErrorResponse(req, error, "undo");
   }

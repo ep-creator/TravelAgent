@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { isLogMessage } from "@/lib/chat/log";
 import { toolNote } from "@/lib/chat/notes";
 import type { AgentUIMessage } from "@/lib/frame/client";
 import { useLocale } from "@/lib/i18n/client";
@@ -45,7 +46,12 @@ export function ChatMessages({
   return (
     <div aria-live="polite" className={`flex flex-col ${gap}`}>
       {messages.map((m, mi) =>
-        m.role === "user" ? (
+        m.role === "user" && isLogMessage(m) ? (
+          // mudança feita pelos botões da tela: um registro discreto no meio da conversa, não uma fala do viajante
+          <p key={m.id} className="msg-in max-w-[92%] self-center text-balance text-center text-[13px] leading-snug text-muted">
+            {m.parts.map((p, i) => (p.type === "text" ? <span key={i}>{p.text}</span> : null))}
+          </p>
+        ) : m.role === "user" ? (
           <div key={m.id} className={`msg-in max-w-[88%] self-end whitespace-pre-wrap rounded-[18px] rounded-br-md bg-soft px-4 py-2.5 ${userText}`}>
             {m.parts.map((p, i) => (p.type === "text" ? <span key={i}>{p.text}</span> : null))}
           </div>

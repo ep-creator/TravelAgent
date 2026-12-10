@@ -48,3 +48,19 @@ describe("turnEffect", () => {
     expect(turnEffect(msg([tool("applyTripOps", undefined, "input-available")]))).toEqual({ reload: false, last: null, labels: [] });
   });
 });
+
+describe("turnEffect com a resposta cortada", () => {
+  const pending = (name: string) => ({ type: `tool-${name}`, toolCallId: "t", state: "input-available", input: {} });
+  it("ferramenta de escrita começada e sem resultado: recarrega, sem oferecer desfazer", () => {
+    for (const name of ["applyTripOps", "undoLastChange", "updateTravelerProfile"]) {
+      expect(turnEffect({ parts: [pending(name)] }, { aborted: true })).toEqual({ reload: true, last: null, labels: [] });
+    }
+  });
+  it("cortada sem escrita pendente (ou ferramenta de consulta pendente): não recarrega", () => {
+    expect(turnEffect({ parts: [{ type: "text", text: "oi" }] }, { aborted: true }).reload).toBe(false);
+    expect(turnEffect({ parts: [pending("searchPlaces")] }, { aborted: true }).reload).toBe(false);
+  });
+  it("sem corte, a pendente não conta", () => {
+    expect(turnEffect({ parts: [pending("applyTripOps")] }).reload).toBe(false);
+  });
+});

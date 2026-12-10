@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { setMapView, type MapFocus } from "@/lib/map/view";
+import { readNdjson } from "@/lib/trip/ndjson";
 import type { TripSummary } from "@/lib/trip/store";
 import { PlacePhoto } from "./PlacePhoto";
 import { useLocale, useT } from "@/lib/i18n/client";
@@ -60,31 +61,46 @@ export function Hero({ initialTrips }: { initialTrips?: TripSummary[] }) {
     };
   }, [initialTrips]);
 
+  /** Busca a lista de novo (títulos e versões atuais). */
+  const refreshTrips = async () => {
+    const listRes = await fetch("/api/trips");
+    if (listRes.ok) {
+      const data = (await listRes.json()) as { trips?: TripSummary[] };
+      if (Array.isArray(data.trips)) setSavedTrips(data.trips);
+    }
+  };
+
   const renameSavedTrip = async (id: string) => {
     const clean = editingTitle.trim();
     if (!clean || busyId) return;
     setBusyId(id);
     try {
       // a versão que a lista mostra: se a viagem mudou em outra aba, o servidor responde 409 e nada muda
-      const baseVersion = savedTrips.find((t) => t.id === id)?.version;
-      const res = await fetch(`/api/trips/${id}`, {
-        method: "PATCH",
+      const baseVersion = savedTrips.find((t) => t.id === id)?.version ?? 0;
+      const res = await fetch(`/api/trips/${id}/ops`, {
+        method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ kind: "renameTrip", title: clean, ...(baseVersion !== undefined ? { baseVersion } : {}) }),
+        body: JSON.stringify({ baseVersion, ops: [{ kind: "renameTrip", title: clean }] }),
       });
-      if (res.ok) {
-        const saved = (await res.json().catch(() => null)) as { version?: number } | null;
-        setSavedTrips((prev) =>
-          prev.map((t) => (t.id === id ? { ...t, destination: clean, ...(typeof saved?.version === "number" ? { version: saved.version } : {}) } : t)),
-        );
-        setEditingId(null);
+      let savedVersion: number | undefined;
+      if (res.ok && res.body) {
+        // a rota /ops responde em NDJSON: o evento `done` traz a viagem salva; `error` (com `conflict`) deixa tudo como estava
+        let conflict = false;
+        await readNdjson(res.body, (raw) => {
+          const e = raw as { type?: string; trip?: { version?: number }; conflict?: boolean };
+          if (e.type === "done" && typeof e.trip?.version === "number") savedVersion = e.trip.version;
+          if (e.type === "error" && e.conflict === true) conflict = true;
+        });
+        if (savedVersion !== undefined) {
+          const v = savedVersion;
+          setSavedTrips((prev) => prev.map((t) => (t.id === id ? { ...t, destination: clean, version: v } : t)));
+          setEditingId(null);
+        } else if (conflict) {
+          await refreshTrips();
+        }
       } else if (res.status === 409) {
         // outra aba mexeu na viagem: recarrega a lista (título e versão atuais) e deixa a edição aberta para tentar de novo
-        const listRes = await fetch("/api/trips");
-        if (listRes.ok) {
-          const data = (await listRes.json()) as { trips?: TripSummary[] };
-          if (Array.isArray(data.trips)) setSavedTrips(data.trips);
-        }
+        await refreshTrips();
       }
     } finally {
       setBusyId(null);

@@ -3,6 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { defaultTripStore } from "@/lib/trip/store";
+import { defaultChatStore } from "@/lib/chat/store";
 import type { Trip } from "@/lib/trip/schema";
 import { readNdjson } from "@/lib/trip/ndjson";
 import { POST as OPS } from "../ops/route";
@@ -47,6 +48,18 @@ describe("POST /api/trips/[id]/undo", () => {
     expect(body.trip.version).toBe(2);
     expect(body.label).toBe("Viagem renomeada.");
     expect((await defaultTripStore().get(ID))?.title).toBe("Título antigo");
+  });
+
+  it("desfazer pela tela grava 'desfeito: <rótulo>' na conversa; desfazer que falha não grava", async () => {
+    const none = await POST(req("undo", { baseVersion: 0 }), ctx);
+    expect(none.status).toBe(400);
+    expect(await defaultChatStore().get(ID)).toEqual([]);
+    await readNdjson((await OPS(req("ops", { baseVersion: 0, ops: [{ kind: "renameTrip", title: "Novo" }] }), ctx)).body!, () => {});
+    await POST(req("undo", { baseVersion: 1 }), ctx);
+    const chat = await defaultChatStore().get(ID);
+    expect(chat).toHaveLength(2);
+    expect(chat[1].metadata).toEqual({ log: true });
+    expect(chat[1].parts).toEqual([{ type: "text", text: "(Mudança feita na tela) desfeito: Viagem renomeada." }]);
   });
 
   it("sem histórico: 400 com a mensagem no idioma do pedido", async () => {

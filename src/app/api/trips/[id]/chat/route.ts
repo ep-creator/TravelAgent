@@ -4,6 +4,7 @@ import { chatModel, plannerModel } from "@/lib/agent/model";
 import { friendlyModelError } from "@/lib/agent/fallback";
 import { runAgent } from "@/lib/agent/run";
 import { requireApiUser } from "@/lib/auth/session";
+import { isLogMessage } from "@/lib/chat/log";
 import { dropIncompleteToolCalls, userTextsOf } from "@/lib/chat/sanitize";
 import { defaultChatStore } from "@/lib/chat/store";
 import { chatLimiter, clientKey, structuralLimiter, tooManyRequests } from "@/lib/ratelimit";
@@ -30,7 +31,8 @@ const MAX_PARTS = 20;
  */
 function modelWindow(history: UIMessage[]): UIMessage[] {
   const recent = history.slice(-MAX_MODEL_MESSAGES);
-  const firstUser = recent.findIndex((m) => m.role === "user");
+  // linha de registro da tela é `user` no papel, mas não abre a janela: só uma fala do viajante serve
+  const firstUser = recent.findIndex((m) => m.role === "user" && !isLogMessage(m));
   return dropIncompleteToolCalls(firstUser < 0 ? recent : recent.slice(firstUser));
 }
 

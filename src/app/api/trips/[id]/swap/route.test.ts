@@ -14,7 +14,8 @@ vi.mock("@/lib/trip/swap", async (orig) => ({
 }));
 vi.mock("@/lib/agent/model", () => ({ plannerModel: () => ({}) }));
 
-import { POST, PUT } from "./route";
+import * as route from "./route";
+import { POST } from "./route";
 
 const ID = "AbCdEf1234";
 const tripFixture: Trip = {
@@ -54,39 +55,7 @@ describe("/api/trips/[id]/swap", () => {
     expect(await defaultTripStore().versionCount(ID)).toBe(0);
   });
 
-  it("PUT troca a parada, devolve a viagem, incrementa version e cria histórico", async () => {
-    const res = await PUT(req("PUT", { day: 1, index: 0, placeId: "p1", why: "melhor" }), ctx);
-    expect(res.status).toBe(200);
-    const trip = (await res.json()) as Trip;
-    expect(trip.version).toBe(1);
-    expect(trip.days[0].items[0].placeId).toBe("p1");
-    expect(await defaultTripStore().versionCount(ID)).toBe(1);
-  });
-
-  it("PUT com baseVersion velha (outra aba): 409 com a versão atual e a viagem fica como estava", async () => {
-    const first = await PUT(req("PUT", { day: 1, index: 0, placeId: "p1", why: "melhor", baseVersion: 0 }), ctx);
-    expect(first.status).toBe(200);
-    const before = await defaultTripStore().get(ID);
-    const stale = await PUT(req("PUT", { day: 1, index: 0, placeId: "p1", why: "de novo", baseVersion: 0 }), ctx);
-    expect(stale.status).toBe(409);
-    expect(await stale.json()).toEqual({ error: "A viagem mudou em outra aba. Carreguei a versão mais recente.", version: 1 });
-    expect(await defaultTripStore().get(ID)).toEqual(before);
-    expect(await defaultTripStore().versionCount(ID)).toBe(1);
-  });
-
-  it("PUT com lugar fora do catálogo: 400", async () => {
-    const res = await PUT(req("PUT", { day: 1, index: 0, placeId: "nope" }), ctx);
-    expect(res.status).toBe(400);
-  });
-
-  it("PUT com lugar desconhecido num pedido em inglês: mensagem em inglês", async () => {
-    const r = new Request(`http://localhost/api/trips/${ID}/swap`, {
-      method: "PUT",
-      headers: { "x-forwarded-for": `10.4.0.${++ip}`, cookie: "ta_lang=en" },
-      body: JSON.stringify({ day: 1, index: 0, placeId: "nope" }),
-    });
-    const res = await PUT(r, ctx);
-    expect(res.status).toBe(400);
-    expect(await res.json()).toEqual({ error: "That place isn't an option for the swap." });
+  it("PUT saiu: aplicar a troca passa por /ops (swapStop)", () => {
+    expect("PUT" in route).toBe(false);
   });
 });

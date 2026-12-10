@@ -24,6 +24,8 @@ export function TripChat({
   pageBusy,
   writeLock,
   onTurn,
+  onWorking,
+  prefill,
 }: {
   tripId: string;
   open: boolean;
@@ -31,6 +33,10 @@ export function TripChat({
   pageBusy: boolean;
   writeLock: WriteLock;
   onTurn: (effect: TurnEffect) => Promise<void>;
+  /** A agente segura (ou soltou) a trava de escrita da página: a tela avisa no botão "Conversa" com a gaveta fechada. */
+  onWorking?: (working: boolean) => void;
+  /** Texto para pôr no campo ao abrir (ex.: "Refaça o dia 3: "); cada pedido novo traz um `nonce` diferente. */
+  prefill?: { text: string; nonce: number };
 }) {
   const tx = useT().tripChat;
   const tc = useT().chat;
@@ -63,9 +69,10 @@ export function TripChat({
     id: `trip-${tripId}`,
     transport,
     // chamado ao fim de toda resposta (inteira, cortada pelo Parar ou com erro)
-    onFinish: async ({ message }) => {
+    onFinish: async ({ message, isAbort }) => {
       try {
-        await onTurn(turnEffect(message));
+        // resposta cortada com uma escrita começada e sem resultado: pode ter gravado, então a tela recarrega
+        await onTurn(turnEffect(message, { aborted: isAbort }));
       } finally {
         release();
       }
@@ -91,6 +98,10 @@ export function TripChat({
     return () => ctrl.abort();
   }, [tripId, setMessages, loadTry]);
 
+  useEffect(() => {
+    onWorking?.(holding);
+  }, [holding, onWorking]);
+
   // fechar a página no meio de uma resposta não deixa a trava presa
   useEffect(
     () => () => {
@@ -101,6 +112,24 @@ export function TripChat({
 
   const [input, setInput] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
+  // pedido de texto pronto (botão "ajustar dia"): põe no campo e deixa o cursor no fim. O texto entra durante a
+  // renderização (padrão do React para ajustar estado quando uma propriedade muda); o foco, no efeito.
+  const prefillNonce = prefill?.nonce;
+  const [seenPrefill, setSeenPrefill] = useState(prefillNonce);
+  if (prefill && prefill.nonce !== seenPrefill) {
+    setSeenPrefill(prefill.nonce);
+    setInput(prefill.text);
+  }
+  useEffect(() => {
+    if (prefillNonce === undefined) return;
+    const frame = requestAnimationFrame(() => {
+      const el = inputRef.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(el.value.length, el.value.length);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [prefillNonce]);
   const scrollRef = useRef<HTMLDivElement>(null);
   const nearBottomRef = useRef(true);
   const onChatScroll = () => {

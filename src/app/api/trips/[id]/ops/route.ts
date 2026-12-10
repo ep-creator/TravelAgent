@@ -2,6 +2,7 @@ import { z } from "zod";
 import { plannerModel } from "@/lib/agent/model";
 import { friendlyModelError } from "@/lib/agent/fallback";
 import { requireApiUser } from "@/lib/auth/session";
+import { logScreenChange } from "@/lib/chat/screen-log";
 import { clientKey, structuralLimiter, swapLimiter, tooManyRequests } from "@/lib/ratelimit";
 import { canEditTrip } from "@/lib/trip/access";
 import { isUserError } from "@/lib/trip/engine/http";
@@ -73,6 +74,8 @@ export async function POST(req: Request, ctx: RouteContext<"/api/trips/[id]/ops"
             onProgress: (e) => send({ type: "progress", ...e }),
           },
         });
+        // a mudança da tela entra na conversa como uma linha de registro (só depois de gravada)
+        await logScreenChange(id, result.trip.lang, { labels: result.changes.map((c) => c.label) });
         send({ type: "done", ...result });
       } catch (error) {
         if (error instanceof TripConflictError) {

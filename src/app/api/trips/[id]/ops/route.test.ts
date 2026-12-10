@@ -3,6 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { defaultTripStore } from "@/lib/trip/store";
+import { defaultChatStore } from "@/lib/chat/store";
 import type { Trip } from "@/lib/trip/schema";
 import { readNdjson } from "@/lib/trip/ndjson";
 import * as service from "@/lib/trip/engine/service";
@@ -65,6 +66,28 @@ describe("POST /api/trips/[id]/ops", () => {
     expect(done.trip.title).toBe("Novo");
     expect(done.changes).toHaveLength(1);
     expect((await defaultTripStore().get(ID))?.version).toBe(1);
+  });
+
+  it("operação bem-sucedida da tela grava uma linha de registro na conversa (pt)", async () => {
+    await events(await post({ baseVersion: 0, ops: [{ kind: "renameTrip", title: "Novo" }] }));
+    const chat = await defaultChatStore().get(ID);
+    expect(chat).toHaveLength(1);
+    expect(chat[0].role).toBe("user");
+    expect(chat[0].metadata).toEqual({ log: true });
+    expect(chat[0].parts).toEqual([{ type: "text", text: "(Mudança feita na tela) Viagem renomeada." }]);
+  });
+
+  it("viagem em inglês: a linha de registro sai em inglês", async () => {
+    await defaultTripStore().save({ ...tripFixture, lang: "en" });
+    await events(await post({ baseVersion: 0, ops: [{ kind: "renameTrip", title: "New" }] }));
+    const text = (await defaultChatStore().get(ID))[0].parts.map((p) => (p.type === "text" ? p.text : "")).join("");
+    expect(text).toMatch(/^\(Change made on screen\) /);
+  });
+
+  it("operação que falha (erro ou conflito) não grava linha de registro", async () => {
+    await events(await post({ baseVersion: 0, ops: [{ kind: "removeItem", day: 9, index: 0 }] }));
+    expect((await post({ baseVersion: 7, ops: [{ kind: "renameTrip", title: "B" }] })).status).toBe(409);
+    expect(await defaultChatStore().get(ID)).toEqual([]);
   });
 
   it("baseVersion velha: 409 com a versão atual e nada muda", async () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { UIMessage } from "ai";
-import { dropIncompleteToolCalls } from "./sanitize";
+import { dropIncompleteToolCalls, userTextsOf } from "./sanitize";
 
 const msg = (role: "user" | "assistant", id: string, parts: unknown[]) => ({ id, role, parts }) as unknown as UIMessage;
 
@@ -36,5 +36,18 @@ describe("dropIncompleteToolCalls", () => {
   it("não mexe nas mensagens do usuário", () => {
     const u = msg("user", "u", [{ type: "text", text: "oi" }]);
     expect(dropIncompleteToolCalls([u])).toEqual([u]);
+  });
+});
+
+describe("userTextsOf", () => {
+  it("só as falas do viajante: ignora a agente e as linhas de registro da tela", () => {
+    const log = { ...msg("user", "l", [{ type: "text", text: "(Mudança feita na tela) Hotel trocado." }]), metadata: { log: true } } as UIMessage;
+    const out = userTextsOf([
+      msg("user", "u1", [{ type: "text", text: "quero praia" }]),
+      msg("assistant", "a", [{ type: "text", text: "Certo." }]),
+      log,
+      msg("user", "u2", [{ type: "text", text: "e sossego" }]),
+    ]);
+    expect(out).toEqual(["quero praia", "e sossego"]);
   });
 });

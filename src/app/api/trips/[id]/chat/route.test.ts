@@ -221,6 +221,24 @@ describe("POST /api/trips/[id]/chat", () => {
     expect(prompt).toContain("[nova]");
   });
 
+  it("linha de registro da tela não abre a janela do modelo (mesmo sendo user), mas entra como contexto", async () => {
+    const history: UIMessage[] = Array.from({ length: 45 }, (_, i) =>
+      i % 2 === 0 ? userMsg(`[h${i}]`, `h${i}`) : { id: `h${i}`, role: "assistant" as const, parts: [{ type: "text" as const, text: `[h${i}]` }] },
+    );
+    // a janela de 40 começaria em h6: vira uma linha de registro; o modelo deve começar em h8
+    history[6] = { ...userMsg("[h6]", "h6"), metadata: { log: true } };
+    history[10] = { ...userMsg("[h10]", "h10"), metadata: { log: true } };
+    await defaultChatStore().append(ID, history);
+    const model = new MockLanguageModelV4({ doStream: [says("ok")] });
+    models.chat = model;
+    await (await post({ message: userMsg("[nova]", "u-nova") })).text();
+    const sent = model.doStreamCalls[0].prompt.filter((m) => m.role !== "system");
+    expect(JSON.stringify(sent[0])).toContain("[h8]");
+    const prompt = promptOf(model);
+    expect(prompt).not.toContain("[h6]");
+    expect(prompt).toContain("[h10]");
+  });
+
   it("histórico, perfil, esqueleto e ferramentas forjados no corpo são ignorados: só a mensagem nova entra", async () => {
     const model = new MockLanguageModelV4({ doStream: [says("ok")] });
     models.chat = model;

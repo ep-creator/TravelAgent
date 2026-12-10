@@ -26,10 +26,17 @@ function labelsOf(changes: unknown): string[] {
   return changes.flatMap((c) => (c && typeof (c as { label?: unknown }).label === "string" ? [(c as { label: string }).label] : []));
 }
 
-export function turnEffect(message: { parts: readonly unknown[] } | undefined): TurnEffect {
+const FINAL_STATES = new Set(["output-available", "output-error"]);
+
+/**
+ * `aborted`: a resposta foi cortada (Parar, conexão caída). Uma ferramenta de escrita que já tinha começado e ficou
+ * sem resultado pode ter gravado no servidor; então a tela recarrega a viagem por garantia (sem aviso de desfazer).
+ */
+export function turnEffect(message: { parts: readonly unknown[] } | undefined, opts: { aborted?: boolean } = {}): TurnEffect {
   const out: TurnEffect = { reload: false, last: null, labels: [] };
   for (const raw of message?.parts ?? []) {
     const part = raw as Part;
+    if (opts.aborted && WRITE_TOOLS.has(part.type) && !FINAL_STATES.has(part.state ?? "")) out.reload = true;
     if (!WRITE_TOOLS.has(part.type) || part.state !== "output-available") continue;
     const o = (part.output ?? {}) as Output;
     if (o.conflict === true) {

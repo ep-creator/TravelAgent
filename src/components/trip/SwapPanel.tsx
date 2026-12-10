@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Place } from "@/lib/tools/places";
 import { isMealKind } from "@/lib/trip/meals";
-import { tripVersion, type Trip } from "@/lib/trip/schema";
+import type { Trip } from "@/lib/trip/schema";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { numberFmt } from "@/lib/i18n/format";
 import { kindLabel } from "@/lib/trip/view";
@@ -22,24 +22,20 @@ export function SwapPanel({
   trip,
   at,
   onClose,
-  onApplied,
+  onApply,
   onMakeFree,
   onRemove,
-  onConflict,
   busy = false,
-  writeLock,
 }: {
   trip: Trip;
   at: { day: number; index: number };
   onClose: () => void;
-  onApplied: (trip: Trip) => void;
+  /** Troca a parada pelo lugar escolhido (pelo motor); quem chama fecha o painel se der certo e avisa se falhar. */
+  onApply: (swap: { placeId: string; why: string; tip?: string; durationMin?: number }) => Promise<void>;
   onMakeFree?: () => void;
   onRemove?: () => void;
-  /** A viagem mudou em outra aba (409): quem abriu o painel recarrega e mostra a mensagem. */
-  onConflict?: (message: string) => void | Promise<void>;
   /** Outra escrita da viagem em andamento: os botões de aplicar ficam desligados. */
   busy?: boolean;
-  writeLock?: WriteLock;
 }) {
   const locale = useLocale();
   const t = useT();
@@ -135,35 +131,13 @@ export function SwapPanel({
     }
   };
 
+  // aplicar é com quem abriu o painel (a tela da viagem): `/ops` com a trava de escrita, o conflito e o desfazer de lá
   const apply = async (o: Option) => {
-    if (writeLock && !writeLock.begin()) return;
     setApplying(o.place.id);
-    setError(null);
     try {
-      const res = await fetch(`/api/trips/${trip.id}/swap`, {
-        method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          ...at,
-          baseVersion: tripVersion(trip),
-          placeId: o.place.id,
-          why: o.why,
-          ...(o.tip ? { tip: o.tip } : {}),
-          ...(o.durationMin !== undefined ? { durationMin: o.durationMin } : {}),
-        }),
-      });
-      const body = (await res.json()) as Trip & { error?: string };
-      if (res.status === 409 && onConflict) {
-        await onConflict(body.error ?? tx.swapFailed);
-        return;
-      }
-      if (!res.ok) throw new Error(body.error ?? tx.swapFailed);
-      onApplied(body);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : tx.swapFailed);
-      setApplying(null);
+      await onApply({ placeId: o.place.id, why: o.why, ...(o.tip ? { tip: o.tip } : {}), ...(o.durationMin !== undefined ? { durationMin: o.durationMin } : {}) });
     } finally {
-      writeLock?.end();
+      setApplying(null);
     }
   };
 

@@ -1,4 +1,5 @@
 import type { UIMessage } from "ai";
+import { isLogMessage } from "./log";
 import { MAX_USER_TEXT_CHARS, MAX_USER_TEXTS } from "@/lib/trip/body";
 
 /**
@@ -31,10 +32,10 @@ export function dropIncompleteToolCalls<T extends UIMessage>(messages: T[]): T[]
   return out;
 }
 
-/** As falas do viajante (partes de texto das mensagens do usuário), cortadas como em /api/trips. */
+/** As falas do viajante (partes de texto das mensagens do usuário), cortadas como em /api/trips. Linhas de registro da tela não são falas. */
 export function userTextsOf(messages: UIMessage[]): string[] {
   return messages
-    .filter((m) => m.role === "user")
+    .filter((m) => m.role === "user" && !isLogMessage(m))
     .flatMap((m) => m.parts.flatMap((p) => (p.type === "text" ? [p.text] : [])))
     .slice(-MAX_USER_TEXTS)
     .map((t) => t.slice(0, MAX_USER_TEXT_CHARS));
