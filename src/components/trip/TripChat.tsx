@@ -26,6 +26,7 @@ export function TripChat({
   onTurn,
   onWorking,
   prefill,
+  historyKey = 0,
 }: {
   tripId: string;
   open: boolean;
@@ -37,6 +38,8 @@ export function TripChat({
   onWorking?: (working: boolean) => void;
   /** Texto para pôr no campo ao abrir (ex.: "Refaça o dia 3: "); cada pedido novo traz um `nonce` diferente. */
   prefill?: { text: string; nonce: number };
+  /** Muda a cada escrita da página gravada (que deixa uma linha de registro): a gaveta relê o histórico, já ou ao abrir. */
+  historyKey?: number;
 }) {
   const tx = useT().tripChat;
   const tc = useT().chat;
@@ -83,20 +86,27 @@ export function TripChat({
   // o histórico vem do servidor; viagem antiga (sem conversa) devolve lista vazia
   const [load, setLoad] = useState<"loading" | "ready" | "failed">("loading");
   const [loadTry, setLoadTry] = useState(0);
+  // a escrita da página que o histórico lido já mostra: uma nova (linha de registro no servidor) relê com a gaveta
+  // aberta, ou na próxima vez que ela abrir; nunca no meio de uma resposta (ela substituiria a mensagem em curso)
+  const [syncedKey, setSyncedKey] = useState(historyKey);
+  if (open && !busy && historyKey !== syncedKey) setSyncedKey(historyKey);
   useEffect(() => {
     const ctrl = new AbortController();
     fetch(`/api/trips/${tripId}/chat`, { cache: "no-store", signal: ctrl.signal })
       .then(async (res) => {
         if (!res.ok) throw new Error(String(res.status));
         const body = (await res.json()) as { messages?: AgentUIMessage[] };
+        // uma resposta começou enquanto a releitura corria: ela vale mais que o histórico lido antes dela
+        if (holdingRef.current) return;
         setMessages(body.messages ?? []);
         setLoad("ready");
       })
       .catch(() => {
-        if (!ctrl.signal.aborted) setLoad("failed");
+        // a releitura que falha deixa a conversa que já estava na tela
+        if (!ctrl.signal.aborted) setLoad((l) => (l === "ready" ? l : "failed"));
       });
     return () => ctrl.abort();
-  }, [tripId, setMessages, loadTry]);
+  }, [tripId, setMessages, loadTry, syncedKey]);
 
   useEffect(() => {
     onWorking?.(holding);

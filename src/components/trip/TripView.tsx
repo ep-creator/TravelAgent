@@ -20,7 +20,7 @@ import { analyzeDay } from "@/lib/trip/insights";
 import { eventsSearchUrl, flightsSearchUrl, staysSearchUrl } from "@/lib/trip/links";
 import { isMealKind } from "@/lib/trip/meals";
 import { readNdjson } from "@/lib/trip/ndjson";
-import { tripVersion, type Day, type Item, type Slot, type Trip } from "@/lib/trip/schema";
+import { tripStage, tripVersion, type Day, type Item, type Slot, type Trip } from "@/lib/trip/schema";
 import { kindLabel, tripSubtitle } from "@/lib/trip/view";
 import { localeOrDefault } from "@/lib/i18n/locale";
 import { getDict } from "@/lib/i18n/dict";
@@ -53,10 +53,28 @@ function basePoints(trip: Trip): MapPoint[] {
   return (trip.frame?.bases ?? []).map((b, i) => ({ id: `base:${b.id}`, name: b.name, latitude: b.latitude, longitude: b.longitude, label: String(i + 1) }));
 }
 
+type TripViewProps = { initialTrip: Trip; readOnly?: boolean; chat?: boolean };
+
 /**
  * `chat`: mostra a gaveta da conversa (desligada no link compartilhado; nunca aparece em `readOnly`).
+ * Só a viagem pronta tem dias para mostrar: um rascunho (entrevista, esqueleto) que chegue aqui segue para a conversa
+ * (a página do servidor já o desvia; isto é a rede de segurança) e nada é desenhado.
  */
-export function TripView({ initialTrip, readOnly = false, chat = true }: { initialTrip: Trip; readOnly?: boolean; chat?: boolean }) {
+export function TripView(props: TripViewProps) {
+  if (tripStage(props.initialTrip) !== "ready") return <ToChat id={props.initialTrip.id} go={!props.readOnly} />;
+  return <ReadyTripView {...props} />;
+}
+
+/** Leva o rascunho para a conversa dele (`go`; quem só lê não tem conversa) sem desenhar nada. */
+function ToChat({ id, go }: { id: string; go: boolean }) {
+  const router = useRouter();
+  useEffect(() => {
+    if (go) router.replace(`/chat/${encodeURIComponent(id)}`);
+  }, [go, id, router]);
+  return null;
+}
+
+function ReadyTripView({ initialTrip, readOnly = false, chat = true }: TripViewProps) {
   const router = useRouter();
   const locale = useLocale();
   const t = useT();
@@ -131,14 +149,31 @@ export function TripView({ initialTrip, readOnly = false, chat = true }: { initi
   // a última escrita da página terminou em conflito (quem abriu um painel fecha-o: a posição pode não valer mais)
   const conflictedRef = useRef(false);
   const writeLock = useMemo(() => ({ begin: beginWrite, end: endWrite }), [beginWrite, endWrite]);
+  // cada escrita da página gravada deixa uma linha de registro na conversa: a gaveta relê o histórico
+  const [chatHistoryKey, setChatHistoryKey] = useState(0);
+
+  /**
+   * Põe na tela a viagem lida ou gravada. Uma que não está pronta (desfeita até o rascunho, em outra aba) não tem dias
+   * para desenhar: a página segue para a conversa dela e fica como estava até sair. Devolve se a viagem entrou.
+   */
+  const showTrip = useCallback(
+    (next: Trip) => {
+      if (tripStage(next) !== "ready") {
+        router.replace(`/chat/${encodeURIComponent(next.id)}`);
+        return false;
+      }
+      setTrip(next);
+      return true;
+    },
+    [router],
+  );
 
   /** Busca a versão gravada da viagem e põe na tela (lança se a carga falhar). */
   const loadLatest = useCallback(async () => {
     const res = await fetch(`/api/trips/${trip.id}`, { cache: "no-store" });
     if (!res.ok) throw new Error(String(res.status));
-    setTrip((await res.json()) as Trip);
-    setZoomTo(undefined);
-  }, [trip.id]);
+    if (showTrip((await res.json()) as Trip)) setZoomTo(undefined);
+  }, [trip.id, showTrip]);
 
   /**
    * Conflito (a viagem mudou em outra aba): carrega a versão atual e mostra a mensagem do servidor
@@ -222,7 +257,8 @@ export function TripView({ initialTrip, readOnly = false, chat = true }: { initi
         }
         if (!done) throw new Error(failure?.message ?? tx.saveFailed);
         const next: Trip = done;
-        setTrip(next);
+        setChatHistoryKey((k) => k + 1);
+        if (!showTrip(next)) return false;
         setZoomTo(undefined);
         showToast(typeof toastMsg === "function" ? toastMsg(next) : toastMsg, { ms: allowUndo ? 5500 : 3500, canUndo: allowUndo });
         return true;
@@ -233,7 +269,7 @@ export function TripView({ initialTrip, readOnly = false, chat = true }: { initi
         endWrite();
       }
     },
-    [trip, beginWrite, endWrite, showToast, showProgress, reloadOnConflict, tx.saveFailed, tx.conflictFallback, t.logistics.working],
+    [trip, beginWrite, endWrite, showToast, showProgress, showTrip, reloadOnConflict, tx.saveFailed, tx.conflictFallback, t.logistics.working],
   );
 
   /** Desfazer do servidor: volta a versão anterior inteira; só avisa "desfeito" quando o servidor confirmou. */
@@ -251,7 +287,8 @@ export function TripView({ initialTrip, readOnly = false, chat = true }: { initi
         return;
       }
       if (!res.ok || !body.trip) throw new Error(body.error ?? tx.undoFailed);
-      setTrip(body.trip);
+      setChatHistoryKey((k) => k + 1);
+      if (!showTrip(body.trip)) return;
       setZoomTo(undefined);
       showToast(tx.undone);
     } catch (e) {
@@ -259,7 +296,7 @@ export function TripView({ initialTrip, readOnly = false, chat = true }: { initi
     } finally {
       endWrite();
     }
-  }, [trip, beginWrite, endWrite, showToast, reloadOnConflict, tx.undoFailed, tx.conflictFallback, tx.undone]);
+  }, [trip, beginWrite, endWrite, showToast, showTrip, reloadOnConflict, tx.undoFailed, tx.conflictFallback, tx.undone]);
 
   const byId = useMemo(() => new Map(trip.places.map((p) => [p.id, p])), [trip.places]);
   // achados por dia, para o selo da linha do tempo (a lista completa fica na Logística)
@@ -949,6 +986,7 @@ export function TripView({ initialTrip, readOnly = false, chat = true }: { initi
           onTurn={onChatTurn}
           onWorking={setAgentWorking}
           prefill={chatPrefill}
+          historyKey={chatHistoryKey}
         />
       )}
 
