@@ -148,7 +148,11 @@ export function createTripStore(dir: string) {
         await unlink(join(folder, `${n}.json`)).catch(() => undefined);
       }
     },
-    async popVersion(id: string): Promise<{ trip: Trip; label: string } | null> {
+    /**
+     * Tira e devolve a versão anterior mais nova. `accept`: a versão que não passa fica guardada e nada sai (null),
+     * como se não houvesse histórico (ex.: a de antes da montagem, que voltaria a viagem pronta ao rascunho).
+     */
+    async popVersion(id: string, accept?: (trip: Trip) => boolean): Promise<{ trip: Trip; label: string } | null> {
       const nums = await versionNumbers(id);
       // percorre da mais nova para a mais antiga, pulando arquivos ilegíveis
       for (const n of nums.reverse()) {
@@ -156,6 +160,7 @@ export function createTripStore(dir: string) {
         try {
           const raw = JSON.parse(await readFile(file, "utf8")) as { trip?: unknown; label?: unknown };
           const parsed = TripSchema.safeParse(raw.trip);
+          if (parsed.success && accept && !accept(parsed.data)) return null;
           await unlink(file);
           if (parsed.success) return { trip: parsed.data, label: typeof raw.label === "string" ? raw.label : "" };
           console.warn(`[trips] versão inválida descartada: viagem ${id}, arquivo ${n}.json`);

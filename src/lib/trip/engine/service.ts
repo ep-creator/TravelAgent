@@ -1,7 +1,7 @@
 import type { Place } from "@/lib/tools/places";
 import { localeOrDefault, type Locale } from "@/lib/i18n/locale";
 import { checkTrip, type Finding } from "../checks";
-import { TripSchema, tripVersion, type Trip } from "../schema";
+import { TripSchema, tripStage, tripVersion, type Trip } from "../schema";
 import { withTripLock, type TripStore } from "../store";
 import { applyOps, type OpContext } from "./apply";
 import { TripOpError, type OpChange, type TripOp } from "./ops";
@@ -75,12 +75,15 @@ export function runOps(o: {
 /**
  * Restaura a versão anterior inteira. O conteúdo restaurado é salvo com `versão atual + 1` (os números só crescem,
  * então um push futuro nunca sobrescreve um arquivo do histórico) e a desfeita não entra no histórico: não há refazer.
- * Os metadados de acesso (link de compartilhamento, dono) ficam os atuais.
+ * Os metadados de acesso (link de compartilhamento, dono) ficam os atuais. Numa viagem pronta, a versão anterior de
+ * outro estágio (a de antes da montagem) não é restaurada: conta como nada a desfazer, e ela fica no histórico.
  */
 export function undoTrip(o: { store: TripStore; tripId: string; baseVersion: number }): Promise<{ trip: Trip; label: string }> {
   return withTripLock(o.tripId, async () => {
     const current = await loadChecked(o.store, o.tripId, o.baseVersion);
-    const popped = await o.store.popVersion(o.tripId);
+    // viagem pronta não volta ao rascunho: a versão de antes da montagem (outro estágio) não é desfeita
+    const stage = tripStage(current);
+    const popped = await o.store.popVersion(o.tripId, stage === "ready" ? (prev) => tripStage(prev) === "ready" : undefined);
     if (!popped) throw new NoHistoryError(TEXT[localeOrDefault(current.lang)].nothingToUndo);
     const restored: Trip = {
       ...popped.trip,

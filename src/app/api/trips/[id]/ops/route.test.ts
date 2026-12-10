@@ -105,6 +105,27 @@ describe("POST /api/trips/[id]/ops", () => {
     expect((await res.json()).error).toBe("The trip changed in another tab. I loaded the latest version.");
   });
 
+  it("viagem ainda não pronta (esqueleto): setNights → 400 localizado; nome e regras passam (I1b)", async () => {
+    const { exampleFrame } = await import("@/lib/frame/__fixtures__/frame");
+    await defaultTripStore().save({ ...tripFixture, days: [], stage: "frame", frame: { ...exampleFrame(), status: "approved" } });
+    const res = await post({ baseVersion: 0, ops: [{ kind: "setNights", base: "lisboa", nights: 2 }] });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "Esta viagem ainda não está pronta; continue na conversa." });
+    const en = await post({ baseVersion: 0, ops: [{ kind: "removeItem", day: 1, index: 0 }] }, ID, { cookie: "ta_lang=en" });
+    expect(en.status).toBe(400);
+    expect((await en.json()).error).toBe("This trip isn't ready yet; continue in the chat.");
+    // um lote misto também é recusado inteiro
+    expect((await post({ baseVersion: 0, ops: [{ kind: "renameTrip", title: "A" }, { kind: "setCar", base: "lisboa", use: true }] })).status).toBe(400);
+    expect((await defaultTripStore().get(ID))?.version).toBeUndefined();
+
+    const ok = await post({ baseVersion: 0, ops: [{ kind: "renameTrip", title: "Rascunho" }, { kind: "addRule", rule: { text: "Sem pressa", kind: "free" } }] });
+    expect(ok.status).toBe(200);
+    expect((await events(ok)).at(-1)?.type).toBe("done");
+    const saved = await defaultTripStore().get(ID);
+    expect(saved?.stage).toBe("frame");
+    expect(saved?.title).toBe("Rascunho");
+  });
+
   it("corpo inválido: 400 (sem operações, operação desconhecida, mais de 10)", async () => {
     expect((await post({ baseVersion: 0, ops: [] })).status).toBe(400);
     expect((await post({ baseVersion: 0, ops: [{ kind: "nope" }] })).status).toBe(400);

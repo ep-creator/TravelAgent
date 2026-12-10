@@ -330,3 +330,49 @@ describe("operações internas inválidas", () => {
     expect(await store.versionCount(ID)).toBe(0);
   });
 });
+
+describe("desfazer não atravessa a montagem (I1a)", () => {
+  const setDays = (title = "Chegada"): TripOp => ({
+    kind: "setDays",
+    days: [{ n: 1, type: "travel", title, summary: "", items: [] }],
+    places: [],
+    overview: { why: "", neighborhoods: [], checklist: [] },
+    climate: null,
+  });
+  const draftFrame = async () => {
+    const { exampleFrame } = await import("@/lib/frame/__fixtures__/frame");
+    return baseTrip({ days: [], stage: "frame", frame: { ...exampleFrame(), status: "approved" } });
+  };
+
+  it("logo depois de montar: nada a desfazer, a viagem continua pronta e o histórico intacto", async () => {
+    const store = await setup(await draftFrame());
+    const built = await run(store, 0, [setDays()]);
+    expect(built.trip.stage).toBe("ready");
+    await expect(undoTrip({ store, tripId: ID, baseVersion: 1 })).rejects.toBeInstanceOf(NoHistoryError);
+    const saved = (await store.get(ID))!;
+    expect(saved.stage).toBe("ready");
+    expect(saved.version).toBe(1);
+    expect(saved.days.map((d) => d.title)).toEqual(["Chegada"]);
+    // a versão de antes da montagem não é apagada nem restaurada
+    expect(await store.versionCount(ID)).toBe(1);
+  });
+
+  it("depois de montar e mudar algo: desfaz a mudança, e o próximo desfazer não volta ao rascunho", async () => {
+    const store = await setup(await draftFrame());
+    await run(store, 0, [setDays()]);
+    await run(store, 1, [rename("Novo")]);
+    const u = await undoTrip({ store, tripId: ID, baseVersion: 2 });
+    expect(u.trip.stage).toBe("ready");
+    expect(u.trip.title).toBe("Título antigo");
+    await expect(undoTrip({ store, tripId: ID, baseVersion: 3 })).rejects.toThrow("Não há o que desfazer.");
+    expect((await store.get(ID))?.stage).toBe("ready");
+  });
+
+  it("no rascunho (entrevista e esqueleto) o desfazer continua valendo", async () => {
+    const store = await setup(baseTrip({ days: [], stage: "interview" }));
+    await run(store, 0, [{ kind: "setProfile", patch: { pacing: "slow" } }]);
+    const u = await undoTrip({ store, tripId: ID, baseVersion: 1 });
+    expect(u.trip.stage).toBe("interview");
+    expect(u.trip.profile.pacing).toBeUndefined();
+  });
+});

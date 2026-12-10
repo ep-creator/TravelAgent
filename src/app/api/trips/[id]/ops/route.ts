@@ -6,10 +6,10 @@ import { logScreenChange } from "@/lib/chat/screen-log";
 import { clientKey, structuralLimiter, swapLimiter, tooManyRequests } from "@/lib/ratelimit";
 import { canEditTrip } from "@/lib/trip/access";
 import { isUserError } from "@/lib/trip/engine/http";
-import { LONG_OPS, MODEL_OPS, OPS_DEADLINE_MS, PublicTripOpSchema, STRUCTURAL_DEADLINE_MS, STRUCTURAL_OPS } from "@/lib/trip/engine/ops";
+import { LONG_OPS, MODEL_OPS, OPS_DEADLINE_MS, PublicTripOpSchema, STRUCTURAL_DEADLINE_MS, STRUCTURAL_OPS, type TripOp } from "@/lib/trip/engine/ops";
 import { runOps, TripConflictError } from "@/lib/trip/engine/service";
 import { ndjsonStream } from "@/lib/trip/ndjson";
-import { tripVersion } from "@/lib/trip/schema";
+import { tripStage, tripVersion } from "@/lib/trip/schema";
 import { defaultTripStore } from "@/lib/trip/store";
 import { localizeError, msg } from "@/lib/i18n/api";
 import { localeFromRequest } from "@/lib/i18n/request";
@@ -17,6 +17,9 @@ import { localeFromRequest } from "@/lib/i18n/request";
 export const maxDuration = 800;
 
 const BodySchema = z.object({ baseVersion: z.number().int().min(0), ops: z.array(PublicTripOpSchema).min(1).max(10) });
+
+/** O que a rota aceita numa viagem que ainda não está pronta: nada que dependa dos dias ou do esqueleto aprovado. */
+const DRAFT_OPS: ReadonlySet<TripOp["kind"]> = new Set<TripOp["kind"]>(["renameTrip", "addRule", "removeRule"]);
 
 
 /** Aplica um lote de operações como uma única versão. Responde em NDJSON: progresso e, no fim, done ou error. */
@@ -36,6 +39,11 @@ export async function POST(req: Request, ctx: RouteContext<"/api/trips/[id]/ops"
   const body = BodySchema.safeParse(await req.json().catch(() => null));
   if (!body.success) return Response.json({ error: msg(req).invalidOps }, { status: 400 });
   const { baseVersion, ops } = body.data;
+
+  // rascunho (entrevista, esqueleto): sem dias, só o nome e as regras mudam pela tela; o resto segue na conversa
+  if (tripStage(trip) !== "ready" && ops.some((op) => !DRAFT_OPS.has(op.kind))) {
+    return Response.json({ error: msg(req).notReady }, { status: 400 });
+  }
 
   // operação demorada (IA ou busca) segura a trava da viagem: uma por lote
   if (ops.filter((op) => LONG_OPS.has(op.kind)).length > 1) return Response.json({ error: msg(req).oneLongOp }, { status: 400 });
