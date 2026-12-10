@@ -36,6 +36,7 @@ vi.mock("@/lib/trip/build", async (orig) => {
         overview: { why: "Uma cidade.", neighborhoods: [], checklist: [] },
         title: "Lisboa sem pressa",
         frame: opts.frame,
+        ...(opts.frame?.lang === "en" ? { lang: "en" as const } : {}),
       };
       return trip;
     },
@@ -131,6 +132,18 @@ describe("POST /api/trips/[id]/build", () => {
     });
     expect((await post()).status).toBe(400);
     expect(built.calls).toHaveLength(0);
+  });
+
+  it("o idioma da viagem montada vale o do conteúdo (o do esqueleto), nos dois sentidos (M2)", async () => {
+    await defaultTripStore().save({ ...draftTrip(profile, { ...approved(), lang: "en" }), id: ID });
+    await events(await post());
+    expect((await defaultTripStore().get(ID))?.lang).toBe("en");
+
+    await defaultTripStore().remove(ID);
+    await defaultTripStore().save({ ...draftTrip(profile, approved()), id: ID, lang: "en" });
+    const evs = await events(await post());
+    expect(evs.at(-1)?.type).toBe("done");
+    expect((await defaultTripStore().get(ID))?.lang).toBeUndefined();
   });
 
   it("esqueleto aprovado: monta com perfil, esqueleto e falas guardadas e grava na mesma viagem (versão +1, histórico 1)", async () => {

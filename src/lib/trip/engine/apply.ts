@@ -304,8 +304,12 @@ function applyInternalOp(trip: Trip, op: InternalOp): Trip {
       return { ...trip, frame: op.frame, stage: "frame" };
     case "setDays": {
       if (stage !== "frame" || trip.frame?.status !== "approved") throw new TripOpError(T.daysNeedFrame);
+      // o idioma acompanha o conteúdo; português não grava o campo (como as viagens antigas)
+      const { lang: _lang, ...rest } = trip;
+      void _lang;
+      const base: Trip = op.lang === undefined ? trip : op.lang === "en" ? { ...rest, lang: "en" } : rest;
       return {
-        ...trip,
+        ...base,
         days: op.days,
         places: op.places,
         overview: op.overview,

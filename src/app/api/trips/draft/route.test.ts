@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { defaultTripStore } from "@/lib/trip/store";
 import { tripStage } from "@/lib/trip/schema";
+import { defaultChatStore } from "@/lib/chat/store";
+import { tripLimiter } from "@/lib/ratelimit";
 import { POST } from "./route";
 
 let cwd: string;
@@ -39,6 +41,30 @@ describe("POST /api/trips/draft", () => {
     const res = await post({ cookie: "ta_lang=en" });
     const { id } = (await res.json()) as { id: string };
     expect((await defaultTripStore().get(id))!.lang).toBe("en");
+  });
+
+  it("reaproveita o rascunho intocado (mesmo dono e idioma, sem conversa) como o /chat; com conversa, cria outro (M3)", async () => {
+    const first = (await (await post()).json()) as { id: string };
+    const again = await post();
+    expect(again.status).toBe(200);
+    expect(((await again.json()) as { id: string }).id).toBe(first.id);
+    const en = (await (await post({ cookie: "ta_lang=en" })).json()) as { id: string };
+    expect(en.id).not.toBe(first.id);
+    await defaultChatStore().append(first.id, [{ id: "u1", role: "user", parts: [{ type: "text", text: "oi" }] }]);
+    const fresh = await post();
+    expect(fresh.status).toBe(201);
+    expect(((await fresh.json()) as { id: string }).id).not.toBe(first.id);
+  });
+
+  it("reaproveitar não conta no limite de criação; criar no limite: 429", async () => {
+    const headers = { "x-forwarded-for": "10.9.9.9" };
+    const first = (await (await post(headers)).json()) as { id: string };
+    for (let i = 0; i < 10; i++) tripLimiter.check("10.9.9.9");
+    const reused = await post(headers);
+    expect(reused.status).toBe(200);
+    expect(((await reused.json()) as { id: string }).id).toBe(first.id);
+    await defaultChatStore().append(first.id, [{ id: "u1", role: "user", parts: [{ type: "text", text: "oi" }] }]);
+    expect((await post(headers)).status).toBe(429);
   });
 
   it("com login ligado e sem sessão: 401", async () => {

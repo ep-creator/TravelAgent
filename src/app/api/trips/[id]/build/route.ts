@@ -81,6 +81,8 @@ export async function POST(req: Request, ctx: RouteContext<"/api/trips/[id]/buil
                 ...(built.costs ? { costs: built.costs } : {}),
                 ...(built.title ? { title: built.title } : {}),
                 ...(built.coverImage ? { coverImage: built.coverImage } : {}),
+                // o idioma em que os dias foram escritos (o do esqueleto), não o da tela em que o rascunho nasceu
+                lang: built.lang ?? "pt",
               },
             ],
             source: "ui",

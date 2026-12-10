@@ -52,6 +52,8 @@ export const InternalOps = [
     climate: ClimateSchema.nullable(),
     title: z.string().trim().min(1).max(80).optional(),
     coverImage: z.url({ protocol: /^https?$/ }).optional(),
+    /** Idioma em que os dias foram escritos (o do esqueleto): a viagem passa a ele; ausente, fica o dela. */
+    lang: z.enum(["pt", "en"]).optional(),
   }),
 ] as const;
 
