@@ -7,6 +7,13 @@ import type { Trip } from "../schema";
 import { createTripStore } from "../store";
 import { NoHistoryError, TripConflictError, rememberPlaces, runOps, undoTrip, updateTripMeta } from "./service";
 import { TripOpError, type TripOp } from "./ops";
+import { applyOps } from "./apply";
+
+// o lote real, com um gancho para o teste agir logo depois de o lote terminar
+vi.mock("./apply", async (orig) => {
+  const m = await orig<typeof import("./apply")>();
+  return { ...m, applyOps: vi.fn(m.applyOps) };
+});
 
 const ID = "abcdefghij";
 
@@ -193,6 +200,41 @@ describe("falhas e integridade do histórico", () => {
     expect(await store.get(ID)).toEqual(before);
     // e o desfazer não vê entrada fantasma
     await expect(undoTrip({ store, tripId: ID, baseVersion: 2 })).rejects.toBeInstanceOf(NoHistoryError);
+  });
+
+  it("cancelado depois de o lote terminar (antes de salvar): TripOpError e nada salvo nem empilhado (M6)", async () => {
+    const store = await setup(baseTrip({ version: 3 }));
+    const before = await store.get(ID);
+    const ctrl = new AbortController();
+    const real = (await vi.importActual<typeof import("./apply")>("./apply")).applyOps;
+    vi.mocked(applyOps).mockImplementationOnce(async (...a) => {
+      const r = await real(...a);
+      ctrl.abort();
+      return r;
+    });
+    const save = vi.spyOn(store, "save");
+    await expect(runOps({ store, tripId: ID, baseVersion: 3, ops: [rename("Novo")], source: "ui", ctx: { signal: ctrl.signal } })).rejects.toThrow(
+      new TripOpError("Operação cancelada."),
+    );
+    expect(save).not.toHaveBeenCalled();
+    expect(await store.versionCount(ID)).toBe(0);
+    expect(await store.get(ID)).toEqual(before);
+  });
+
+  it("cancelado enquanto empilha a versão anterior: nada salvo e a entrada sai do histórico (M6)", async () => {
+    const store = await setup(baseTrip({ version: 3, lang: "en" }));
+    const before = await store.get(ID);
+    const ctrl = new AbortController();
+    const push = store.pushVersion.bind(store);
+    vi.spyOn(store, "pushVersion").mockImplementationOnce(async (...a) => {
+      await push(...a);
+      ctrl.abort();
+    });
+    const save = vi.spyOn(store, "save");
+    await expect(runOps({ store, tripId: ID, baseVersion: 3, ops: [rename("Novo")], source: "ui", ctx: { signal: ctrl.signal } })).rejects.toThrow("Operation cancelled.");
+    expect(save).not.toHaveBeenCalled();
+    expect(await store.versionCount(ID)).toBe(0);
+    expect(await store.get(ID)).toEqual(before);
   });
 
   it("lote que gera viagem inválida no schema: rejeita antes de empilhar", async () => {

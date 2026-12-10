@@ -18,8 +18,8 @@ export class NoHistoryError extends Error {}
 export type RunResult = { trip: Trip; changes: OpChange[]; findings: Finding[]; summary?: string };
 
 const TEXT = {
-  pt: { notFound: "Viagem não encontrada.", nothingToUndo: "Não há o que desfazer." },
-  en: { notFound: "Trip not found.", nothingToUndo: "Nothing to undo." },
+  pt: { notFound: "Viagem não encontrada.", nothingToUndo: "Não há o que desfazer.", aborted: "Operação cancelada." },
+  en: { notFound: "Trip not found.", nothingToUndo: "Nothing to undo.", aborted: "Operation cancelled." },
 } satisfies Record<Locale, unknown>;
 
 /** Carrega a viagem (dentro da trava) e confere a versão; viagem inexistente não tem idioma, vale o padrão. */
@@ -33,7 +33,7 @@ async function loadChecked(store: TripStore, tripId: string, baseVersion: number
 
 /**
  * Aplica um lote de operações como uma única versão: guarda a anterior no histórico e salva a nova com `baseVersion + 1`.
- * Qualquer erro antes do `save` deixa viagem e histórico como estavam.
+ * Qualquer erro antes do `save` (cancelamento inclusive) deixa viagem e histórico como estavam.
  */
 export function runOps(o: {
   store: TripStore;
@@ -46,11 +46,17 @@ export function runOps(o: {
   return withTripLock(o.tripId, async () => {
     const before = await loadChecked(o.store, o.tripId, o.baseVersion);
     const applied = await applyOps(before, o.ops, o.ctx);
+    // cancelado depois do lote (o pedido caiu, o prazo venceu): nada é salvo
+    const checkAbort = () => {
+      if (o.ctx.signal?.aborted) throw new TripOpError(TEXT[localeOrDefault(before.lang)].aborted);
+    };
+    checkAbort();
     const next: Trip = { ...applied.trip, version: o.baseVersion + 1 };
     // valida antes de empilhar: o lote não pode gerar uma viagem que o `save` recusaria
     TripSchema.parse(next);
     await o.store.pushVersion(before, { source: o.source, label: applied.changes.map((c) => c.label).join(" ") });
     try {
+      checkAbort();
       await o.store.save(next);
     } catch (e) {
       // sem `save`, a entrada recém-empilhada seria um fantasma igual ao estado atual
