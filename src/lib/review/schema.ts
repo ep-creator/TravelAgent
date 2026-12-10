@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { PublicTripOpSchema } from "@/lib/trip/engine/ops";
+import type { Trip } from "@/lib/trip/schema";
 
 export const REVIEW_CATEGORIES = ["documents", "age", "openingDays", "bookings", "car", "logistics", "health", "money", "other"] as const;
 
@@ -28,3 +29,13 @@ export const ReviewFindingSchema = z.object(findingShape);
 export const ModelFindingSchema = z.object({ ...findingShape, id: findingShape.id.optional() });
 
 export type ReviewFinding = z.infer<typeof ReviewFindingSchema>;
+
+/** Os achados guardados que ainda passam no esquema (um item estragado no arquivo não derruba os outros). */
+export function storedFindings(trip: Trip): ReviewFinding[] {
+  const out: ReviewFinding[] = [];
+  for (const raw of trip.review?.findings ?? []) {
+    const p = ReviewFindingSchema.safeParse(raw);
+    if (p.success) out.push(p.data);
+  }
+  return out;
+}

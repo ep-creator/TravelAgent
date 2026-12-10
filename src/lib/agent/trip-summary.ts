@@ -1,6 +1,7 @@
 import type { TripFrame } from "@/lib/frame/schema";
 import { frameSummary } from "@/lib/frame/summary";
 import type { Locale } from "@/lib/i18n/locale";
+import { storedFindings } from "@/lib/review/schema";
 import { checkTrip, WEEKDAY, weekdayKeyOf } from "@/lib/trip/checks";
 import type { Trip } from "@/lib/trip/schema";
 import { effectiveRules, ruleLines } from "@/lib/trip/traveler-rules";
@@ -15,6 +16,10 @@ const MAX_TITLE = 80;
 const MAX_FINDING = 200;
 /** Teto do rótulo da opção de voo ("cheapest" ou "best"). */
 const MAX_FLIGHT_LABEL = 40;
+/** Teto do id de um achado da revisão. */
+const MAX_REVIEW_ID = 120;
+/** Teto da mensagem de um achado da revisão. */
+const MAX_REVIEW_MESSAGE = 400;
 
 /**
  * Texto da viagem (digitado pela pessoa ou vindo de buscas) numa linha só e cortado: uma quebra de linha num título
@@ -64,6 +69,7 @@ const WORDS = {
     findings: "Achados da checagem",
     noFindings: "Achados da checagem: nenhum.",
     severity: { high: "alto", medium: "médio", low: "baixo" },
+    review: "Achados abertos da revisão do viajante experiente (id: mensagem; a pessoa os vê na Logística)",
   },
   en: {
     title: "Title",
@@ -76,14 +82,16 @@ const WORDS = {
     findings: "Check results",
     noFindings: "Check results: none.",
     severity: { high: "high", medium: "medium", low: "low" },
+    review: "Open findings from the experienced-traveler review (id: message; the person sees them in Logistics)",
   },
 } satisfies Record<Locale, unknown>;
 
 /**
  * O retrato da viagem pronta para o prompt: título, esqueleto (bases, noites, bairro e hotel escolhidos, voo), os dias
- * com os itens indexados (as operações de dia usam esses números), as regras em vigor com id e os achados da checagem.
+ * com os itens indexados (as operações de dia usam esses números), as regras em vigor com id, os achados da checagem e
+ * os achados abertos da revisão do viajante experiente (`review: false` os deixa de fora: o próprio revisor não os lê).
  */
-export function readyTripSummary(trip: Trip, locale: Locale): string {
+export function readyTripSummary(trip: Trip, locale: Locale, o: { review?: boolean } = {}): string {
   const W = WORDS[locale];
   const baseName = (id?: string) => (id ? line(trip.frame?.bases.find((b) => b.id === id)?.name ?? id, MAX_TITLE) : undefined);
   const days = trip.days.map((d) => {
@@ -95,12 +103,16 @@ export function readyTripSummary(trip: Trip, locale: Locale): string {
   });
   const rules = effectiveRules(trip.profile, trip.frame);
   const findings = checkTrip(trip, locale).slice(0, MAX_FINDINGS);
+  const review = o.review === false ? [] : storedFindings(trip);
   return [
     ...(trip.title ? [`${W.title}: ${line(trip.title, MAX_TITLE)}`] : []),
     trip.frame ? `${W.outline}:\n${frameSummary(flatFrame(trip.frame), trip.profile)}` : W.noOutline,
     `${W.days}:\n${days.join("\n")}`,
     ...(rules.length ? [`${W.rules}:\n${ruleLines(rules, locale).join("\n")}`] : []),
     findings.length ? `${W.findings}:\n${findings.map((f) => `- (${W.severity[f.severity]}) ${line(f.message, MAX_FINDING)}`).join("\n")}` : W.noFindings,
+    ...(review.length
+      ? [`${W.review}:\n${review.map((f) => `- ${line(f.id, MAX_REVIEW_ID)}: ${line(f.message, MAX_REVIEW_MESSAGE)}`).join("\n")}`]
+      : []),
   ].join("\n\n");
 }
 
@@ -187,6 +199,6 @@ export function reviewTripSummary(trip: Trip, locale: Locale): string {
     ...(bases.length ? [`${W.bases}:\n${bases.join("\n")}`] : []),
     ...(places.length ? [`${W.places}:\n${places.join("\n")}`] : []),
     ...(facts.length ? [`${W.facts}:\n${facts.join("\n")}`] : []),
-    readyTripSummary(trip, locale),
+    readyTripSummary(trip, locale, { review: false }),
   ].join("\n\n");
 }

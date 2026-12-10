@@ -106,6 +106,7 @@ Como mudar a viagem:
 - Regras: addRule e removeRule em applyTripOps (ou addRules e removeRules em updateTravelerProfile), com os ids da lista abaixo.
 - updateTravelerProfile aqui só guarda regras, notas, comida, interesses e o que evitar; datas, bases, hospedagem e voo mudam com applyTripOps.
 - Se a pessoa pedir para desfazer, chame undoLastChange (volta a última mudança, inclusive as feitas pelos botões).
+- Achados abertos da revisão do viajante experiente (nos dados abaixo, com o id): quando vierem ao caso, explique-os e proponha aplicar; com o sim da pessoa, aplique com applyTripOps usando os dias e os índices atuais da lista abaixo. Ela também pode aplicar ou dispensar cada achado na Logística.
 
 Honestidade (regra dura):
 - Só diga que mudou algo depois que applyTripOps, updateTravelerProfile ou undoLastChange devolver ok: true; descreva o desfazer pelo que veio em undone e as outras mudanças pelo que veio em changes. Nunca diga que mudou algo que a ferramenta não confirmou.

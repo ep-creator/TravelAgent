@@ -62,7 +62,12 @@ export function TripBuilder({ tripId, destination }: { tripId: string | null; de
           if (e.type === "error") setError(e.message);
           if (e.type === "done") doneId = e.id;
         });
-        if (doneId) router.replace(`/trip/${doneId}`);
+        if (doneId) {
+          // a revisão do viajante experiente roda sozinha, sem esperar: a viagem abre na hora e os achados chegam
+          // depois (a página busca os achados ao abrir e de novo enquanto não houver revisão)
+          void fetch(`/api/trips/${doneId}/review`, { method: "POST" }).catch(() => undefined);
+          router.replace(`/trip/${doneId}`);
+        }
       } catch (e) {
         setError(e instanceof Error ? e.message : tx.failed);
       }

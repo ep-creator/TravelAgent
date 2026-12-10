@@ -31,6 +31,7 @@ import { numberFmt } from "@/lib/i18n/format";
 import { SiteHeader } from "../SiteHeader";
 import { ItemRow } from "./ItemRow";
 import { Logistics } from "./Logistics";
+import { ReviewFindings, useTripReview } from "./logistics/ReviewFindings";
 
 const AddStopForm = dynamic(() => import("./AddStopForm").then((m) => m.AddStopForm), { ssr: false });
 const SwapPanel = dynamic(() => import("./SwapPanel").then((m) => m.SwapPanel), { ssr: false });
@@ -218,23 +219,36 @@ function ReadyTripView({ initialTrip, readOnly = false, chat = true }: TripViewP
    * Edição direta pelo motor (`/ops`, uma operação, com a versão que a tela conhece); o aviso oferece desfazer.
    * `toastMsg` pode ler a viagem nova (ex.: o nome do hotel achado). `long`: operação demorada (busca ou dias gerados
    * pela IA); o aviso mostra o progresso do NDJSON enquanto ela roda.
+   * `at`: aplica um lote (ex.: a correção de um achado da revisão) sobre outra versão (`baseVersion`, a da revisão) e,
+   * num conflito, recarrega uma vez e mostra `conflictMessage` no lugar do aviso genérico.
    */
   const patchTrip = useCallback(
-    async (edit: TripOp, toastMsg: string | ((next: Trip) => string), allowUndo = true, long = false) => {
+    async (
+      edit: TripOp | TripOp[],
+      toastMsg: string | ((next: Trip) => string),
+      allowUndo = true,
+      long = false,
+      at?: { baseVersion: number; conflictMessage: string },
+    ) => {
       if (!beginWrite()) return false;
       conflictedRef.current = false;
       if (long) showProgress(t.logistics.working);
+      const onConflict = async (message: string) => {
+        conflictedRef.current = true;
+        if (!at) return reloadOnConflict(message);
+        await loadLatest().catch(() => undefined);
+        showToast(at.conflictMessage, { ms: 7000 });
+      };
       try {
         const res = await fetch(`/api/trips/${trip.id}/ops`, {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ baseVersion: tripVersion(trip), ops: [edit] }),
+          body: JSON.stringify({ baseVersion: at?.baseVersion ?? tripVersion(trip), ops: Array.isArray(edit) ? edit : [edit] }),
         });
         if (!res.ok || !res.body) {
           const body = (await res.json().catch(() => ({}))) as { error?: string };
           if (res.status === 409) {
-            conflictedRef.current = true;
-            await reloadOnConflict(body.error ?? tx.conflictFallback);
+            await onConflict(body.error ?? tx.conflictFallback);
             return false;
           }
           throw new Error(body.error ?? tx.saveFailed);
@@ -251,8 +265,7 @@ function ReadyTripView({ initialTrip, readOnly = false, chat = true }: TripViewP
           if (e.type === "error") failure = { message: e.error ?? e.message ?? (e.conflict === true ? tx.conflictFallback : tx.saveFailed), conflict: e.conflict === true };
         });
         if (failure?.conflict) {
-          conflictedRef.current = true;
-          await reloadOnConflict(failure.message);
+          await onConflict(failure.message);
           return false;
         }
         if (!done) throw new Error(failure?.message ?? tx.saveFailed);
@@ -269,7 +282,7 @@ function ReadyTripView({ initialTrip, readOnly = false, chat = true }: TripViewP
         endWrite();
       }
     },
-    [trip, beginWrite, endWrite, showToast, showProgress, showTrip, reloadOnConflict, tx.saveFailed, tx.conflictFallback, t.logistics.working],
+    [trip, beginWrite, endWrite, showToast, showProgress, showTrip, reloadOnConflict, loadLatest, tx.saveFailed, tx.conflictFallback, t.logistics.working],
   );
 
   /** Desfazer do servidor: volta a versão anterior inteira; só avisa "desfeito" quando o servidor confirmou. */
@@ -297,6 +310,19 @@ function ReadyTripView({ initialTrip, readOnly = false, chat = true }: TripViewP
       endWrite();
     }
   }, [trip, beginWrite, endWrite, showToast, showTrip, reloadOnConflict, tx.undoFailed, tx.conflictFallback, tx.undone]);
+
+  /** Aplica a correção de um achado da revisão: o lote vai com a versão da revisão; um conflito tem aviso próprio. */
+  const applyReviewOps = useCallback(
+    async (ops: TripOp[], baseVersion: number, conflictMessage: string) => {
+      conflictedRef.current = false;
+      const ok = await patchTrip(ops, t.review.applied, true, true, { baseVersion, conflictMessage });
+      return ok ? ("ok" as const) : conflictedRef.current ? ("conflict" as const) : ("failed" as const);
+    },
+    [patchTrip, t.review.applied],
+  );
+  const bumpChatHistory = useCallback(() => setChatHistoryKey((k) => k + 1), []);
+  // a revisão do viajante experiente: só para quem edita (fora do link compartilhado e da leitura)
+  const review = useTripReview({ trip, enabled: showChat, loadLatest, showToast, applyOps: applyReviewOps, onLogged: bumpChatHistory });
 
   const byId = useMemo(() => new Map(trip.places.map((p) => [p.id, p])), [trip.places]);
   // achados por dia, para o selo da linha do tempo (a lista completa fica na Logística)
@@ -877,6 +903,7 @@ function ReadyTripView({ initialTrip, readOnly = false, chat = true }: TripViewP
                   busy={patching}
                   // o desfazer do servidor volta a versão inteira, regras e esqueleto inclusive
                   onEdit={readOnly ? undefined : (op, doneMsg, opts) => patchTrip(op, doneMsg, true, opts?.long)}
+                  review={showChat ? <ReviewFindings trip={trip} review={review} busy={patching} onUndo={() => void handleUndo()} /> : undefined}
                 />
               ) : (
                 <DayTimeline

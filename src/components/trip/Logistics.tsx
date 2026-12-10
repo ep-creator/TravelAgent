@@ -38,17 +38,20 @@ const SEVERITY_DOT: Record<Finding["severity"], string> = { high: "bg-warn", med
  * tudo é só leitura. Cada controle manda uma operação do motor com o aviso a mostrar ao terminar; `long` marca as
  * demoradas (busca ou dias gerados pela IA). `onEdit` pode devolver se salvou: com `false` o texto digitado fica no campo.
  * `busy`: outra escrita da viagem está em andamento; os controles ficam desligados até ela acabar.
+ * `review`: o bloco da revisão do viajante experiente (só para quem edita), acima dos alertas da checagem.
  */
 export function Logistics({
   trip,
   onEdit,
   readOnly = false,
   busy = false,
+  review,
 }: {
   trip: Trip;
   onEdit?: (op: TripOp, done: DoneMsg, opts?: { long?: boolean }) => void | Promise<boolean>;
   readOnly?: boolean;
   busy?: boolean;
+  review?: React.ReactNode;
 }) {
   const locale = useLocale();
   const t = useT();
@@ -101,6 +104,7 @@ export function Logistics({
       </p>
 
       <div className="mt-6 flex flex-col gap-7">
+        {!readOnly && review}
         {findings.length > 0 && (
           <Block title={tc.title}>
             <ul className="flex flex-col gap-2 text-[15px]">

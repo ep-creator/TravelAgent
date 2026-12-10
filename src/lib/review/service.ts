@@ -4,11 +4,14 @@ import type { Locale } from "@/lib/i18n/locale";
 import type { OpChange, TripOp } from "@/lib/trip/engine/ops";
 import { TripOpError } from "@/lib/trip/engine/ops";
 import { runOps, updateTripMeta } from "@/lib/trip/engine/service";
-import { tripStage, tripVersion, type ReviewState, type Trip } from "@/lib/trip/schema";
+import { tripStage, tripVersion, type ReviewState } from "@/lib/trip/schema";
 import type { TripStore } from "@/lib/trip/store";
 import { runReview } from "./run";
-import { ReviewFindingSchema, type ReviewFinding } from "./schema";
+import { storedFindings, type ReviewFinding } from "./schema";
 import { REVIEW_TEXT } from "./service.text";
+
+// a leitura validada mora no esquema (o resumo do agente também a usa); fica exportada aqui para as rotas
+export { storedFindings };
 
 /** Revisões por viagem por dia (UTC). */
 export const MAX_RUNS_PER_DAY = 3;
@@ -33,16 +36,6 @@ export class ReviewBusyError extends Error {
 const reviewing = new Set<string>();
 
 const utcDay = (d: Date) => d.toISOString().slice(0, 10);
-
-/** Os achados guardados que ainda passam no esquema (um item estragado no arquivo não derruba os outros). */
-export function storedFindings(trip: Trip): ReviewFinding[] {
-  const out: ReviewFinding[] = [];
-  for (const raw of trip.review?.findings ?? []) {
-    const p = ReviewFindingSchema.safeParse(raw);
-    if (p.success) out.push(p.data);
-  }
-  return out;
-}
 
 const runsToday = (review: ReviewState | undefined, today: string) => (review?.runs.date === today ? review.runs.count : 0);
 
