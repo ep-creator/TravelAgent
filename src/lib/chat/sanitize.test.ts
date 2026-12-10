@@ -50,4 +50,14 @@ describe("userTextsOf", () => {
     ]);
     expect(out).toEqual(["quero praia", "e sossego"]);
   });
+
+  it("fica com as 30 falas mais recentes e corta cada uma em 2000 caracteres (M7.2)", () => {
+    const many = Array.from({ length: 35 }, (_, i) => msg("user", `u${i}`, [{ type: "text", text: `fala ${i}` }]));
+    const long = msg("user", "longa", [{ type: "text", text: "a".repeat(2500) }]);
+    const out = userTextsOf([...many, long]);
+    expect(out).toHaveLength(30);
+    expect(out[0]).toBe("fala 6");
+    expect(out[28]).toBe("fala 34");
+    expect(out[29]).toBe("a".repeat(2000));
+  });
 });

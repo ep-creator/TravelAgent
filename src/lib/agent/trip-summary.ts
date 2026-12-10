@@ -13,6 +13,8 @@ const MAX_ITEM_TITLE = 60;
 const MAX_TITLE = 80;
 /** Teto de cada achado da checagem. */
 const MAX_FINDING = 200;
+/** Teto do rótulo da opção de voo ("cheapest" ou "best"). */
+const MAX_FLIGHT_LABEL = 40;
 
 /**
  * Texto da viagem (digitado pela pessoa ou vindo de buscas) numa linha só e cortado: uma quebra de linha num título
@@ -23,7 +25,7 @@ export const line = (t: string, max: number) => {
   return flat.length <= max ? flat : `${flat.slice(0, max - 1)}…`;
 };
 
-/** O esqueleto com os nomes (bases, bairros, hotéis, trechos, notas) já em uma linha, para o resumo dele. */
+/** O esqueleto com os nomes (bases, bairros, hotéis, trechos, voo, notas) já em uma linha, para o resumo dele. */
 function flatFrame(frame: TripFrame): TripFrame {
   const name = (t: string) => line(t, MAX_TITLE);
   return {
@@ -34,6 +36,18 @@ function flatFrame(frame: TripFrame): TripFrame {
       areas: b.areas.map((a) => ({ ...a, name: name(a.name), stays: a.stays.map((st) => ({ ...st, name: name(st.name) })) })),
     })),
     legs: frame.legs.map((l) => ({ ...l, from: name(l.from), to: name(l.to) })),
+    // o voo: o rótulo e as escalas entram no texto da linha do voo; as companhias e a nota vão junto, por garantia
+    flights: {
+      ...frame.flights,
+      ...(frame.flights.note !== undefined ? { note: line(frame.flights.note, MAX_FINDING) } : {}),
+      options: frame.flights.options.map((o) => ({
+        ...o,
+        label: line(String(o.label), MAX_FLIGHT_LABEL) as typeof o.label,
+        airlines: o.airlines.map(name),
+        // número de escalas; o que não for número (dado corrompido) vira 0 em vez de texto no prompt
+        stops: Number.isFinite(o.stops) ? o.stops : 0,
+      })),
+    },
     notes: frame.notes.map((n) => line(n, MAX_FINDING)),
   };
 }
