@@ -18,7 +18,7 @@ import { reconcileDays } from "./days";
 import { findHotelByName, frameText, requireFrame, resolveBase } from "./hotels";
 import { OPS_TEXT } from "./ops.text";
 import { tripStage } from "../schema";
-import { TripOpError, type OpChange, type TripOp } from "./ops";
+import { InternalOps, TripOpError, type OpChange, type TripOp } from "./ops";
 
 export type OpContext = {
   model?: LanguageModel;
@@ -272,6 +272,11 @@ type InternalOp = Extract<TripOp, { kind: "setProfile" | "setOutline" | "setDays
 function applyInternalOp(trip: Trip, op: InternalOp): Trip {
   const T = OPS_TEXT[localeOrDefault(trip.lang)];
   const stage = tripStage(trip);
+  // vem de saída de modelo: confere o formato aqui, para um erro de pedido (400) e não um 502 na gravação
+  const [profileSchema, outlineSchema, daysSchema] = InternalOps;
+  const bad = { setProfile: T.patchBad, setOutline: T.outlineBad, setDays: T.daysBad }[op.kind];
+  const schema = { setProfile: profileSchema, setOutline: outlineSchema, setDays: daysSchema }[op.kind];
+  if (!schema.safeParse(op).success) throw new TripOpError(bad);
   switch (op.kind) {
     case "setProfile": {
       let profile;

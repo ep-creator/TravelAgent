@@ -40,7 +40,7 @@ const PublicOps = [
 ] as const;
 
 /** Operações internas: só o servidor (a conversa) as aplica; a rota pública `/ops` não as aceita. */
-const InternalOps = [
+export const InternalOps = [
   z.object({ kind: z.literal("setProfile"), patch: ProfilePatchSchema }),
   z.object({ kind: z.literal("setOutline"), frame: TripFrameSchema }),
   z.object({

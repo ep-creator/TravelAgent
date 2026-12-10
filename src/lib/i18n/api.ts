@@ -106,6 +106,9 @@ const KNOWN: Record<string, string> = {
   [OPS_TEXT.pt.outlineInReady]: OPS_TEXT.en.outlineInReady,
   [OPS_TEXT.pt.daysNeedFrame]: OPS_TEXT.en.daysNeedFrame,
   [OPS_TEXT.pt.profileInvalid]: OPS_TEXT.en.profileInvalid,
+  [OPS_TEXT.pt.outlineBad]: OPS_TEXT.en.outlineBad,
+  [OPS_TEXT.pt.daysBad]: OPS_TEXT.en.daysBad,
+  [OPS_TEXT.pt.patchBad]: OPS_TEXT.en.patchBad,
   "Esta operação precisa de IA e ela não está disponível agora.": "This operation needs AI and it isn't available right now.",
   // ajuste do esqueleto (frame/adjust.ts), nas operações do motor
   "A pessoa disse que ninguém vai dirigir; confirme antes de pôr carro.": "The person said nobody will drive; confirm before adding a car.",

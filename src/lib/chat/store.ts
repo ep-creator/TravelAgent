@@ -36,8 +36,13 @@ export function createChatStore(dir: string) {
         const file = fileOf(tripId);
         // grava em arquivo temporário e renomeia: nunca deixa um JSON pela metade
         const tmp = `${file}.${process.pid}.tmp`;
-        await writeFile(tmp, JSON.stringify(next), "utf8");
-        await rename(tmp, file);
+        try {
+          await writeFile(tmp, JSON.stringify(next), "utf8");
+          await rename(tmp, file);
+        } catch (e) {
+          await rm(tmp, { force: true }).catch(() => undefined);
+          throw e;
+        }
       });
     },
     async remove(tripId: string): Promise<void> {

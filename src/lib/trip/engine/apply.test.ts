@@ -847,4 +847,13 @@ describe("operações internas da conversa", () => {
     expect(out.trip.title).toBe("Lisboa clássica");
     expect(out.changes[0].label).toBe("Roteiro montado.");
   });
+
+  it("payload malformado nas três operações internas → TripOpError (pt e en)", async () => {
+    const approved = { ...draft(), frame: { ...exampleFrame(), status: "approved" as const } };
+    const badDays = { ...setDaysOp(), days: [{ n: "um" }] } as unknown as TripOp;
+    await expect(applyOps(approved, [badDays], ctx())).rejects.toThrow("O roteiro gerado veio inválido; tente de novo.");
+    await expect(applyOps({ ...approved, lang: "en" }, [badDays], ctx())).rejects.toThrow("The generated itinerary was invalid; try again.");
+    await expect(applyOps(interview(), [{ kind: "setOutline", frame: { version: 1 } } as unknown as TripOp], ctx())).rejects.toBeInstanceOf(TripOpError);
+    await expect(applyOps(draft(), [{ kind: "setProfile", patch: { party: { size: "muitos" } } } as unknown as TripOp], ctx())).rejects.toBeInstanceOf(TripOpError);
+  });
 });

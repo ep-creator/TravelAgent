@@ -317,3 +317,16 @@ describe("falhas e integridade do histórico", () => {
     }
   });
 });
+
+describe("operações internas inválidas", () => {
+  it("setDays com dia malformado → TripOpError e a viagem/versões ficam como estavam", async () => {
+    const { exampleFrame } = await import("@/lib/frame/__fixtures__/frame");
+    const trip = baseTrip({ days: [], stage: "frame", frame: { ...exampleFrame(), status: "approved" } });
+    const store = await setup(trip);
+    const before = await store.get(ID);
+    const bad = { kind: "setDays", days: [{ n: "um" }], places: [], overview: { why: "", neighborhoods: [], checklist: [] }, climate: null } as unknown as TripOp;
+    await expect(run(store, 0, [bad])).rejects.toBeInstanceOf(TripOpError);
+    expect(await store.get(ID)).toEqual(before);
+    expect(await store.versionCount(ID)).toBe(0);
+  });
+});
