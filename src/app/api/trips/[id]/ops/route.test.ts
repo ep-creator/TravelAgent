@@ -6,7 +6,7 @@ import { defaultTripStore } from "@/lib/trip/store";
 import type { Trip } from "@/lib/trip/schema";
 import { readNdjson } from "@/lib/trip/ndjson";
 import * as service from "@/lib/trip/engine/service";
-import { tripLimiter } from "@/lib/ratelimit";
+import { structuralLimiter } from "@/lib/ratelimit";
 import { POST } from "./route";
 
 const ID = "AbCdEf1234";
@@ -162,9 +162,20 @@ describe("POST /api/trips/[id]/ops", () => {
     }
   });
 
-  it("operação estrutural conta no limite de geração: esgotado, 429 (pt e en); a operação barata do mesmo cliente passa (I5)", async () => {
+  it("15 operações estruturais seguidas passam; a 16ª recebe 429 (I5, R7)", async () => {
+    const headers = { "x-forwarded-for": "10.9.9.8" };
+    for (let i = 0; i < 15; i++) {
+      const res = await post({ baseVersion: 0, ops: [{ kind: "setNights", base: "x", nights: 2 }] }, ID, headers);
+      expect(res.status, `pedido ${i + 1}`).not.toBe(429);
+      await res.body?.cancel();
+    }
+    const over = await post({ baseVersion: 0, ops: [{ kind: "setNights", base: "x", nights: 2 }] }, ID, headers);
+    expect(over.status).toBe(429);
+  });
+
+  it("operação estrutural conta no limite próprio: esgotado, 429 (pt e en); a operação barata do mesmo cliente passa (I5)", async () => {
     const ip = "10.9.9.9";
-    for (let i = 0; i < 5; i++) tripLimiter.check(ip);
+    for (let i = 0; i < 15; i++) structuralLimiter.check(ip);
     const headers = { "x-forwarded-for": ip };
     const res = await post({ baseVersion: 0, ops: [{ kind: "setNights", base: "x", nights: 2 }] }, ID, headers);
     expect(res.status).toBe(429);

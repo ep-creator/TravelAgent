@@ -49,4 +49,6 @@ export function tooManyRequests(retryAfterS: number, locale: Locale = "pt") {
 export const chatLimiter = createRateLimiter({ limit: 30, windowMs: 60_000 });
 export const tripLimiter = createRateLimiter({ limit: 5, windowMs: 10 * 60_000 });
 export const swapLimiter = createRateLimiter({ limit: 20, windowMs: 10 * 60_000 });
+// operações estruturais do esqueleto (noites, bases, datas): podem gerar dias com IA, mas são um controle direto da tela
+export const structuralLimiter = createRateLimiter({ limit: 15, windowMs: 10 * 60_000 });
 export const authLimiter = createRateLimiter({ limit: 12, windowMs: 15 * 60_000 });

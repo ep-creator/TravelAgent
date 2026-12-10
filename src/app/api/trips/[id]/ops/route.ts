@@ -2,7 +2,7 @@ import { z } from "zod";
 import { plannerModel } from "@/lib/agent/model";
 import { friendlyModelError } from "@/lib/agent/fallback";
 import { requireApiUser } from "@/lib/auth/session";
-import { clientKey, swapLimiter, tooManyRequests, tripLimiter } from "@/lib/ratelimit";
+import { clientKey, structuralLimiter, swapLimiter, tooManyRequests } from "@/lib/ratelimit";
 import { canEditTrip } from "@/lib/trip/access";
 import { isUserError } from "@/lib/trip/engine/http";
 import { LONG_OPS, MODEL_OPS, STRUCTURAL_OPS, TripOpSchema } from "@/lib/trip/engine/ops";
@@ -43,10 +43,10 @@ export async function POST(req: Request, ctx: RouteContext<"/api/trips/[id]/ops"
   // operação demorada (IA ou busca) segura a trava da viagem: uma por lote
   if (ops.filter((op) => LONG_OPS.has(op.kind)).length > 1) return Response.json({ error: msg(req).oneLongOp }, { status: 400 });
 
-  // operação estrutural gera dias com a mesma IA que gera a viagem: conta também no limite de geração
+  // operação estrutural pode chamar a planejadora e gerar dias: conta também num limite próprio, mais apertado
   const structural = ops.some((op) => STRUCTURAL_OPS.has(op.kind));
   if (structural) {
-    const heavy = tripLimiter.check(key);
+    const heavy = structuralLimiter.check(key);
     if (!heavy.ok) return tooManyRequests(heavy.retryAfterS, localeFromRequest(req));
   }
 
