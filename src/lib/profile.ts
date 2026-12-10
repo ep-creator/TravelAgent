@@ -416,3 +416,14 @@ export function nextTopic(profile: TravelerProfile): ProfileKey | null {
   }
   return null;
 }
+
+/** O que o esqueleto usa do perfil: se mudar, o esqueleto do turno fica velho. O mês só conta sem data de ida (a data manda). */
+export function frameInputs(p: TravelerProfile): string {
+  const d = p.destination;
+  return JSON.stringify([
+    d && [d.name, d.latitude, d.longitude],
+    p.origin,
+    [p.party?.size, p.party?.children, p.party?.childrenAges],
+    [p.when?.days, p.when?.startDate, p.when?.endDate, p.when?.startDate ? undefined : p.when?.month],
+  ]);
+}

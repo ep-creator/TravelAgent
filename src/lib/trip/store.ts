@@ -173,6 +173,8 @@ export function createTripStore(dir: string) {
     async remove(id: string): Promise<boolean> {
       if (!isTripId(id)) return false;
       await rm(versionsDir(id), { recursive: true, force: true }).catch(() => undefined);
+      // a conversa da viagem (chats/<id>.json, ver chat/store.ts) some junto
+      await rm(join(dir, "chats", `${id}.json`), { force: true }).catch(() => undefined);
       try {
         await unlink(join(dir, `${id}.json`));
         return true;

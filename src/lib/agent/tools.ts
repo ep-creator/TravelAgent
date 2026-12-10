@@ -6,6 +6,7 @@ import { CHAT_PLACES_DEADLINE_MS } from "@/lib/chat/sanitize";
 import { PlacesInputSchema, searchPlaces } from "@/lib/tools/places";
 import {
   droppedRules,
+  frameInputs,
   MAX_RULES,
   mergeProfile,
   missingForFrame,
@@ -123,17 +124,6 @@ What the person wants: ${wish}`,
     },
   },
 } satisfies Record<Locale, unknown>;
-
-/** O que o esqueleto usa do perfil: se mudar, o esqueleto do turno fica velho. O mês só conta sem data de ida (a data manda). */
-function frameInputs(p: TravelerProfile): string {
-  const d = p.destination;
-  return JSON.stringify([
-    d && [d.name, d.latitude, d.longitude],
-    p.origin,
-    [p.party?.size, p.party?.children, p.party?.childrenAges],
-    [p.when?.days, p.when?.startDate, p.when?.endDate, p.when?.startDate ? undefined : p.when?.month],
-  ]);
-}
 
 type FrameResult = { ok: true; frame: TripFrame; profile?: TravelerProfile } | { ok: false; error: string };
 

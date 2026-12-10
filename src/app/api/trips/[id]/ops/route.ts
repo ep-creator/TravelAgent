@@ -5,7 +5,7 @@ import { requireApiUser } from "@/lib/auth/session";
 import { clientKey, structuralLimiter, swapLimiter, tooManyRequests } from "@/lib/ratelimit";
 import { canEditTrip } from "@/lib/trip/access";
 import { isUserError } from "@/lib/trip/engine/http";
-import { LONG_OPS, MODEL_OPS, STRUCTURAL_OPS, TripOpSchema } from "@/lib/trip/engine/ops";
+import { LONG_OPS, MODEL_OPS, PublicTripOpSchema, STRUCTURAL_OPS } from "@/lib/trip/engine/ops";
 import { runOps, TripConflictError } from "@/lib/trip/engine/service";
 import { ndjsonStream } from "@/lib/trip/ndjson";
 import { tripVersion } from "@/lib/trip/schema";
@@ -15,7 +15,7 @@ import { localeFromRequest } from "@/lib/i18n/request";
 
 export const maxDuration = 800;
 
-const BodySchema = z.object({ baseVersion: z.number().int().min(0), ops: z.array(TripOpSchema).min(1).max(10) });
+const BodySchema = z.object({ baseVersion: z.number().int().min(0), ops: z.array(PublicTripOpSchema).min(1).max(10) });
 
 /** Prazo do lote sob a trava (abaixo do `maxDuration`): uma busca presa não segura a viagem para sempre. */
 const OPS_DEADLINE_MS = 230_000;

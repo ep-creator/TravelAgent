@@ -46,6 +46,14 @@ const events = async (res: Response) => {
 };
 
 describe("POST /api/trips/[id]/ops", () => {
+  it("operações internas (setOutline, setProfile, setDays) → 400", async () => {
+    for (const op of [{ kind: "setOutline", frame: {} }, { kind: "setProfile", patch: {} }, { kind: "setDays", days: [] }]) {
+      const res = await post({ baseVersion: 0, ops: [op] });
+      expect(res.status).toBe(400);
+    }
+    expect((await defaultTripStore().get(ID))?.version).toBeUndefined();
+  });
+
   it("renameTrip com baseVersion certo termina em done com version 1", async () => {
     const res = await post({ baseVersion: 0, ops: [{ kind: "renameTrip", title: "Novo" }] });
     expect(res.status).toBe(200);

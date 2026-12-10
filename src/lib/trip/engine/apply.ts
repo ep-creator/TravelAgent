@@ -1,5 +1,6 @@
 import type { LanguageModel } from "ai";
-import { mergeProfile } from "@/lib/profile";
+import { z } from "zod";
+import { frameInputs, mergeProfile } from "@/lib/profile";
 import { fold } from "@/lib/frame/rules";
 import { localeOrDefault, type Locale } from "@/lib/i18n/locale";
 import { adjustFrame, approveFrame, baseIndex, FrameChangeError, type FrameChange } from "@/lib/frame/adjust";
@@ -15,6 +16,8 @@ import type { Item, Trip } from "../schema";
 import { applySwap } from "../swap";
 import { reconcileDays } from "./days";
 import { findHotelByName, frameText, requireFrame, resolveBase } from "./hotels";
+import { OPS_TEXT } from "./ops.text";
+import { tripStage } from "../schema";
 import { TripOpError, type OpChange, type TripOp } from "./ops";
 
 export type OpContext = {
@@ -60,6 +63,9 @@ const LABELS: Record<Locale, LabelFns> = {
     setDates: (o) => `Datas: ${o.start} a ${o.end}.`,
     cheaper: () => "Roteiro mais barato.",
     frameCustom: () => "Esqueleto ajustado.",
+    setProfile: () => "Perfil atualizado.",
+    setOutline: () => "Esqueleto proposto.",
+    setDays: () => "Roteiro montado.",
   },
   en: {
     moveItem: (o) => `Day ${o.day} reordered.`,
@@ -87,6 +93,9 @@ const LABELS: Record<Locale, LabelFns> = {
     setDates: (o) => `Dates: ${o.start} to ${o.end}.`,
     cheaper: () => "Cheaper itinerary.",
     frameCustom: () => "Outline adjusted.",
+    setProfile: () => "Profile updated.",
+    setOutline: () => "Outline proposed.",
+    setDays: () => "Itinerary built.",
   },
 };
 
@@ -257,6 +266,48 @@ function touchedItem(trip: Trip, op: TripOp): Item | undefined {
   }
 }
 
+type InternalOp = Extract<TripOp, { kind: "setProfile" | "setOutline" | "setDays" }>;
+
+/** Operações internas da conversa: perfil, esqueleto inteiro e dias inteiros; cada uma mexe no estágio. */
+function applyInternalOp(trip: Trip, op: InternalOp): Trip {
+  const T = OPS_TEXT[localeOrDefault(trip.lang)];
+  const stage = tripStage(trip);
+  switch (op.kind) {
+    case "setProfile": {
+      let profile;
+      try {
+        profile = mergeProfile(trip.profile, op.patch);
+      } catch (e) {
+        if (e instanceof z.ZodError) throw new TripOpError(T.profileInvalid);
+        throw e;
+      }
+      const next: Trip = { ...trip, profile };
+      // destino, origem, grupo ou datas mudaram com o esqueleto ainda em rascunho/aprovação: ele não vale mais
+      if (stage === "frame" && trip.frame && frameInputs(profile) !== frameInputs(trip.profile)) {
+        return { ...next, frame: undefined, stage: "interview" };
+      }
+      return next;
+    }
+    case "setOutline":
+      if (stage === "ready") throw new TripOpError(T.outlineInReady);
+      return { ...trip, frame: op.frame, stage: "frame" };
+    case "setDays": {
+      if (stage !== "frame" || trip.frame?.status !== "approved") throw new TripOpError(T.daysNeedFrame);
+      return {
+        ...trip,
+        days: op.days,
+        places: op.places,
+        overview: op.overview,
+        climate: op.climate,
+        ...(op.costs ? { costs: op.costs } : {}),
+        ...(op.title ? { title: op.title } : {}),
+        ...(op.coverImage ? { coverImage: op.coverImage } : {}),
+        stage: "ready",
+      };
+    }
+  }
+}
+
 function labelOf(op: Labelled, locale: Locale): string {
   return (LABELS[locale][op.kind] as (o: Labelled) => string)(op);
 }
@@ -341,6 +392,8 @@ export async function applyOps(
       current = await applyStructuralOp(current, op, i, ctx);
       // noites: o rótulo diz também quem pagou (ou recebeu) a noite
       if (named && op.kind === "setNights") labelled = { ...op, base: named.name, others: nightShifts(beforeBases, current.frame?.bases ?? [], named.id) };
+    } else if (op.kind === "setProfile" || op.kind === "setOutline" || op.kind === "setDays") {
+      current = applyInternalOp(current, op);
     } else if (op.kind === "swapDays") {
       // os itens trocam de dia com o check-in e o café junto: devolve cada um ao seu dia
       current = reconcileLodging(applyTripEdit(current, op), { days: [op.dayA, op.dayB] });

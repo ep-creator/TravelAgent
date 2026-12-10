@@ -781,3 +781,70 @@ describe("applyOps: operações estruturais", () => {
     expect(en.changes[0].label).toBe("Lisboa: 2 nights (Porto: 3).");
   });
 });
+
+describe("operações internas da conversa", () => {
+  const ctx = () => ({});
+  const draft = (): Trip => ({
+    ...baseTrip(),
+    days: [],
+    places: [],
+    stage: "frame",
+    frame: exampleFrame(),
+  });
+  const interview = (): Trip => ({ ...draft(), frame: undefined, stage: "interview" });
+  const setDaysOp = (): Extract<TripOp, { kind: "setDays" }> => ({
+    kind: "setDays",
+    days: baseTrip().days,
+    places: baseTrip().places,
+    overview: { why: "Novo", neighborhoods: [], checklist: [] },
+    climate: null,
+    title: "Lisboa clássica",
+  });
+
+  it("setProfile mescla o perfil; sem mudança nas entradas do esqueleto, ele fica", async () => {
+    const out = await applyOps(draft(), [{ kind: "setProfile", patch: { interests: ["museus"] } }], ctx());
+    expect(out.trip.profile.interests).toContain("museus");
+    expect(out.trip.frame).toBeDefined();
+    expect(out.trip.stage).toBe("frame");
+    expect(out.changes[0].label).toBe("Perfil atualizado.");
+  });
+
+  it("setProfile com destino novo e esqueleto em frame: descarta o esqueleto e volta a interview", async () => {
+    const out = await applyOps(
+      draft(),
+      [{ kind: "setProfile", patch: { destination: { name: "Roma", latitude: 41.9, longitude: 12.5 } } }],
+      ctx(),
+    );
+    expect(out.trip.frame).toBeUndefined();
+    expect(out.trip.stage).toBe("interview");
+  });
+
+  it("setProfile em ready mescla e mantém o esqueleto", async () => {
+    const out = await applyOps(
+      baseTrip(),
+      [{ kind: "setProfile", patch: { destination: { name: "Roma", latitude: 41.9, longitude: 12.5 } } }],
+      ctx(),
+    );
+    expect(out.trip.frame).toBeDefined();
+    expect(out.trip.profile.destination?.name).toBe("Roma");
+  });
+
+  it("setOutline grava o esqueleto e põe frame; em ready → TripOpError (pt e en)", async () => {
+    const out = await applyOps(interview(), [{ kind: "setOutline", frame: exampleFrame() }], ctx());
+    expect(out.trip.stage).toBe("frame");
+    expect(out.trip.frame?.status).toBe("draft");
+    await expect(applyOps(baseTrip(), [{ kind: "setOutline", frame: exampleFrame() }], ctx())).rejects.toBeInstanceOf(TripOpError);
+    await expect(applyOps({ ...baseTrip(), lang: "en" }, [{ kind: "setOutline", frame: exampleFrame() }], ctx())).rejects.toThrow(/already has an itinerary/);
+  });
+
+  it("setDays sem esqueleto aprovado → TripOpError; com ele, grava e põe ready", async () => {
+    await expect(applyOps(draft(), [setDaysOp()], ctx())).rejects.toBeInstanceOf(TripOpError);
+    await expect(applyOps(interview(), [setDaysOp()], ctx())).rejects.toBeInstanceOf(TripOpError);
+    const approved = { ...draft(), frame: { ...exampleFrame(), status: "approved" as const } };
+    const out = await applyOps(approved, [setDaysOp()], ctx());
+    expect(out.trip.stage).toBe("ready");
+    expect(out.trip.days).toHaveLength(2);
+    expect(out.trip.title).toBe("Lisboa clássica");
+    expect(out.changes[0].label).toBe("Roteiro montado.");
+  });
+});

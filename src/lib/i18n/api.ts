@@ -1,4 +1,5 @@
 import { ADJ } from "@/lib/frame/adjust.text";
+import { OPS_TEXT } from "@/lib/trip/engine/ops.text";
 import { SINGLE_BASE_TEXT } from "@/lib/frame/single-base.text";
 import type { Locale } from "./locale";
 import { localeFromRequest } from "./request";
@@ -102,6 +103,9 @@ const KNOWN: Record<string, string> = {
   "Operação cancelada.": "Operation cancelled.",
   "O roteiro não tem dias.": "The itinerary has no days.",
   "Aprove o esqueleto primeiro.": "Approve the trip outline first.",
+  [OPS_TEXT.pt.outlineInReady]: OPS_TEXT.en.outlineInReady,
+  [OPS_TEXT.pt.daysNeedFrame]: OPS_TEXT.en.daysNeedFrame,
+  [OPS_TEXT.pt.profileInvalid]: OPS_TEXT.en.profileInvalid,
   "Esta operação precisa de IA e ela não está disponível agora.": "This operation needs AI and it isn't available right now.",
   // ajuste do esqueleto (frame/adjust.ts), nas operações do motor
   "A pessoa disse que ninguém vai dirigir; confirme antes de pôr carro.": "The person said nobody will drive; confirm before adding a car.",

@@ -1,9 +1,12 @@
 import { z } from "zod";
-import { LodgingType } from "@/lib/profile";
+import { LodgingType, ProfilePatchSchema } from "@/lib/profile";
+import { TripFrameSchema } from "@/lib/frame/schema";
+import { PlaceSchema } from "@/lib/tools/places";
+import { ClimateSchema, CostsSchema, DaySchema, OverviewSchema } from "../schema";
 import { DayNum, ItemIdx, TripEditSchema } from "../edit";
 
 /** Catálogo das operações que mudam uma viagem salva. Uma chamada leva uma lista delas, aplicada como lote atômico. */
-export const TripOpSchema = z.discriminatedUnion("kind", [
+const PublicOps = [
   ...TripEditSchema.options,
   z.object({
     kind: z.literal("swapStop"),
@@ -34,7 +37,28 @@ export const TripOpSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("setDates"), start: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), end: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }),
   z.object({ kind: z.literal("cheaper") }),
   z.object({ kind: z.literal("frameCustom"), instruction: z.string().trim().min(3).max(300) }),
-]);
+] as const;
+
+/** Operações internas: só o servidor (a conversa) as aplica; a rota pública `/ops` não as aceita. */
+const InternalOps = [
+  z.object({ kind: z.literal("setProfile"), patch: ProfilePatchSchema }),
+  z.object({ kind: z.literal("setOutline"), frame: TripFrameSchema }),
+  z.object({
+    kind: z.literal("setDays"),
+    days: z.array(DaySchema).min(1),
+    places: z.array(PlaceSchema),
+    overview: OverviewSchema,
+    costs: CostsSchema.optional(),
+    climate: ClimateSchema.nullable(),
+    title: z.string().trim().min(1).max(80).optional(),
+    coverImage: z.url({ protocol: /^https?$/ }).optional(),
+  }),
+] as const;
+
+export const TripOpSchema = z.discriminatedUnion("kind", [...PublicOps, ...InternalOps]);
+
+/** O que a rota pública aceita: o catálogo sem as operações internas. */
+export const PublicTripOpSchema = z.discriminatedUnion("kind", [...PublicOps]);
 
 export type TripOp = z.infer<typeof TripOpSchema>;
 
