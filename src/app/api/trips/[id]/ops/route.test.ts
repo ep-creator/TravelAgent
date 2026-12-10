@@ -80,6 +80,29 @@ describe("POST /api/trips/[id]/ops", () => {
     expect((await post({ baseVersion: 0, ops: many })).status).toBe(400);
   });
 
+  it("mais de uma operação demorada no lote: 400 localizado e nada muda (M-a)", async () => {
+    const ops = [
+      { kind: "pinHotel", base: "lisboa", name: "Hotel X" },
+      { kind: "setStayType", type: "guesthouse" },
+    ];
+    const res = await post({ baseVersion: 0, ops });
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: "Uma operação demorada por vez." });
+    const en = await post({ baseVersion: 0, ops }, ID, { cookie: "ta_lang=en" });
+    expect((await en.json()).error).toBe("One long operation at a time.");
+    expect((await defaultTripStore().get(ID))?.version).toBeUndefined();
+  });
+
+  it("o lote corre com um prazo de 230 s somado ao signal do pedido (M-c)", async () => {
+    const ctrl = new AbortController();
+    ctrl.abort();
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(ctrl.signal);
+    const res = await post({ baseVersion: 0, ops: [{ kind: "renameTrip", title: "x" }] });
+    expect(timeout).toHaveBeenCalledWith(230_000);
+    expect((await events(res)).at(-1)).toEqual({ type: "error", error: "Operação cancelada." });
+    expect((await defaultTripStore().get(ID))?.version).toBeUndefined();
+  });
+
   it("viagem inexistente: 404", async () => {
     const res = await post({ baseVersion: 0, ops: [{ kind: "renameTrip", title: "x" }] }, "ZzZzZz9999");
     expect(res.status).toBe(404);

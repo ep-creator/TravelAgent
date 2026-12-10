@@ -56,6 +56,17 @@ describe("/api/trips/[id]/refine", () => {
     expect((await res.json()).error).toBe("The trip changed in another tab. I loaded the latest version.");
   });
 
+  it("o ajuste corre com um prazo de 85 s somado ao signal do pedido (M-c)", async () => {
+    const ctrl = new AbortController();
+    ctrl.abort();
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(ctrl.signal);
+    const res = await POST(req({ scope: "day", day: 1, instruction: "mais calmo", baseVersion: 1 }), ctx);
+    expect(timeout).toHaveBeenCalledWith(85_000);
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe("Operação cancelada.");
+    expect(await defaultTripStore().versionCount(ID)).toBe(0);
+  });
+
   it("baseVersion inválida: 400", async () => {
     const res = await POST(req({ scope: "trip", instruction: "slower", baseVersion: -1 }), ctx);
     expect(res.status).toBe(400);

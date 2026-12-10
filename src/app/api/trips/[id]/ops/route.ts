@@ -5,7 +5,7 @@ import { requireApiUser } from "@/lib/auth/session";
 import { clientKey, swapLimiter, tooManyRequests } from "@/lib/ratelimit";
 import { canEditTrip } from "@/lib/trip/access";
 import { isUserError } from "@/lib/trip/engine/http";
-import { TripOpSchema } from "@/lib/trip/engine/ops";
+import { LONG_OPS, TripOpSchema } from "@/lib/trip/engine/ops";
 import { runOps, TripConflictError } from "@/lib/trip/engine/service";
 import { ndjsonStream } from "@/lib/trip/ndjson";
 import { tripVersion } from "@/lib/trip/schema";
@@ -16,6 +16,9 @@ import { localeFromRequest } from "@/lib/i18n/request";
 export const maxDuration = 240;
 
 const BodySchema = z.object({ baseVersion: z.number().int().min(0), ops: z.array(TripOpSchema).min(1).max(10) });
+
+/** Prazo do lote sob a trava (abaixo do `maxDuration`): uma busca presa não segura a viagem para sempre. */
+const OPS_DEADLINE_MS = 230_000;
 
 /** Aplica um lote de operações como uma única versão. Responde em NDJSON: progresso e, no fim, done ou error. */
 export async function POST(req: Request, ctx: RouteContext<"/api/trips/[id]/ops">) {
@@ -33,6 +36,9 @@ export async function POST(req: Request, ctx: RouteContext<"/api/trips/[id]/ops"
   const body = BodySchema.safeParse(await req.json().catch(() => null));
   if (!body.success) return Response.json({ error: msg(req).invalidOps }, { status: 400 });
   const { baseVersion, ops } = body.data;
+
+  // operação demorada (IA ou busca) segura a trava da viagem: uma por lote
+  if (ops.filter((op) => LONG_OPS.has(op.kind)).length > 1) return Response.json({ error: msg(req).oneLongOp }, { status: 400 });
 
   // só o refino usa IA; o resto do lote funciona sem a chave
   const needsModel = ops.some((op) => op.kind === "refineDays");
@@ -56,7 +62,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/trips/[id]/ops"
           source: "ui",
           ctx: {
             ...(needsModel ? { model: plannerModel(auth.user?.id) } : {}),
-            signal: req.signal,
+            signal: AbortSignal.any([req.signal, AbortSignal.timeout(OPS_DEADLINE_MS)]),
             onProgress: (e) => send({ type: "progress", ...e }),
           },
         });

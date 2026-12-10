@@ -13,6 +13,9 @@ import { localeFromRequest } from "@/lib/i18n/request";
 
 export const maxDuration = 90;
 
+/** Prazo do ajuste sob a trava (abaixo do `maxDuration`). */
+const REFINE_DEADLINE_MS = 85_000;
+
 /** Refina um dia ou a viagem inteira com IA + busca de lugares reais. */
 export async function POST(req: Request, ctx: RouteContext<"/api/trips/[id]/refine">) {
   if (!process.env.GOOGLE_GENERATIVE_AI_API_KEY) {
@@ -43,7 +46,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/trips/[id]/refi
       baseVersion: base.data ?? tripVersion(trip),
       ops: [{ kind: "refineDays", instruction, ...(body.data.scope === "day" ? { day: body.data.day } : {}) }],
       source: "ui",
-      ctx: { model: plannerModel(auth.user?.id), signal: req.signal },
+      ctx: { model: plannerModel(auth.user?.id), signal: AbortSignal.any([req.signal, AbortSignal.timeout(REFINE_DEADLINE_MS)]) },
     });
     return Response.json({ trip: result.trip, summary: result.summary ?? "" });
   } catch (error) {
