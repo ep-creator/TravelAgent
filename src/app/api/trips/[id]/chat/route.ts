@@ -6,14 +6,14 @@ import { runAgent } from "@/lib/agent/run";
 import { requireApiUser } from "@/lib/auth/session";
 import { dropIncompleteToolCalls, userTextsOf } from "@/lib/chat/sanitize";
 import { defaultChatStore } from "@/lib/chat/store";
-import { chatLimiter, clientKey, tooManyRequests } from "@/lib/ratelimit";
+import { chatLimiter, clientKey, structuralLimiter, tooManyRequests } from "@/lib/ratelimit";
 import { canEditTrip } from "@/lib/trip/access";
 import { defaultTripStore } from "@/lib/trip/store";
 import { msg } from "@/lib/i18n/api";
 import { localeFromRequest } from "@/lib/i18n/request";
 
-// proposeFrame tem prazo de 165 s (2,5 min para a planejadora + buscas); sobra para a conversa antes e depois
-export const maxDuration = 240;
+// como a rota /ops: uma mudança estrutural pelo applyTripOps tem até 780 s (STRUCTURAL_DEADLINE_MS); proposeFrame, 165 s
+export const maxDuration = 800;
 /** Limite por modelo na planejadora do esqueleto antes de trocar para a reserva, dentro dos 150 s totais. */
 const FRAME_MODEL_TIMEOUT_MS = 120_000;
 
@@ -116,6 +116,8 @@ export async function POST(req: Request, ctx: RouteContext<"/api/trips/[id]/chat
     signal: req.signal,
     // o idioma da tela (botão PT/EN ou navegador): a agente responde nele
     locale,
+    // mudança estrutural pela conversa conta no mesmo limite da rota /ops
+    limitStructural: () => structuralLimiter.check(clientKey(req, auth.user?.id)),
   });
 
   return result.toUIMessageStreamResponse({

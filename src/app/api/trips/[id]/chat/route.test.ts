@@ -12,6 +12,9 @@ import { emptyProfile, mergeProfile, type TravelerProfile } from "@/lib/profile"
 import { exampleFrame } from "@/lib/frame/__fixtures__/frame";
 import { plannerMock } from "@/lib/frame/__fixtures__/plan";
 import { draftTrip } from "@/lib/agent/__fixtures__/trip";
+import { lodgingTrip } from "@/lib/trip/engine/__fixtures__/trip";
+import { STRUCTURAL_DEADLINE_MS } from "@/lib/trip/engine/ops";
+import { structuralLimiter } from "@/lib/ratelimit";
 import { resetServerHealth } from "@/lib/tools/places";
 
 // a rota usa os modelos simulados daqui
@@ -136,8 +139,31 @@ describe("POST /api/trips/[id]/chat", () => {
     await defaultTripStore().save({ ...draftTrip(emptyProfile()), id: ID });
   });
 
-  it("maxDuration cabe a planejadora do esqueleto", () => {
-    expect(maxDuration).toBe(240);
+  it("maxDuration cabe uma mudança estrutural com o prazo da rota /ops", () => {
+    expect(maxDuration).toBe(800);
+    expect(maxDuration * 1000).toBeGreaterThan(STRUCTURAL_DEADLINE_MS);
+  });
+
+  it("mudança estrutural pela conversa conta no limite da rota /ops: esgotado, a ferramenta volta o texto do 429 e nada muda", async () => {
+    await defaultTripStore().save({ ...lodgingTrip(), id: ID });
+    const key = "10.66.0.1";
+    for (let i = 0; i < 15; i++) structuralLimiter.check(key);
+    const chat = new MockLanguageModelV4({
+      doStream: [
+        {
+          stream: convertArrayToReadableStream([
+            toolCall("c1", "applyTripOps", { ops: [{ kind: "setNights", base: "lisboa", nights: 2 }] }),
+            { type: "finish", finishReason: { unified: "tool-calls", raw: undefined }, usage },
+          ]),
+        },
+        says("Não deu agora."),
+      ],
+    });
+    models.chat = chat;
+    await (await post({ message: userMsg("uma noite a menos em Lisboa") }, { headers: { "x-forwarded-for": key } })).text();
+    const toolMsg = JSON.stringify(chat.doStreamCalls[1].prompt.filter((m) => m.role === "tool"));
+    expect(toolMsg).toContain("Muitas solicitações seguidas");
+    expect((await defaultTripStore().get(ID))?.version ?? 0).toBe(0);
   });
 
   it("grava a pergunta e a resposta no chat store", async () => {

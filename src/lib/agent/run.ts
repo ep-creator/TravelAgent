@@ -38,6 +38,8 @@ export async function runAgent(
     signal?: AbortSignal;
     /** Idioma da conversa (padrão português). */
     locale?: Locale;
+    /** O limite das operações estruturais (o mesmo da rota /ops), conferido pelo applyTripOps. */
+    limitStructural?: () => { ok: true } | { ok: false; retryAfterS: number };
   },
 ) {
   const { trip, tripStore } = opts;
@@ -48,6 +50,7 @@ export async function runAgent(
     userTexts: opts.userTexts ?? userTextsOf(opts.messages),
     signal: opts.signal,
     locale: opts.locale,
+    limitStructural: opts.limitStructural,
     onTrip: (next) => {
       current = next;
     },

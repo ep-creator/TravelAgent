@@ -78,6 +78,11 @@ export const STRUCTURAL_OPS: ReadonlySet<TripOp["kind"]> = new Set<TripOp["kind"
   "frameCustom",
 ]);
 
+/** Prazo de um lote sob a trava (abaixo do `maxDuration` das rotas): uma busca presa não segura a viagem para sempre. */
+export const OPS_DEADLINE_MS = 230_000;
+/** Prazo quando o lote muda a estrutura do esqueleto (planejadora, buscas e geração dos dias novos). */
+export const STRUCTURAL_DEADLINE_MS = 780_000;
+
 /** Operações que usam IA ou busca (lentas): a rota as trata com progresso. */
 export const LONG_OPS: ReadonlySet<TripOp["kind"]> = new Set<TripOp["kind"]>(["refineDays", "setArea", "setStayType", "pinHotel", ...STRUCTURAL_OPS]);
 

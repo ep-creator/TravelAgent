@@ -30,7 +30,16 @@ import { checkTrip, type Finding } from "@/lib/trip/checks";
 import type { OpContext } from "@/lib/trip/engine/apply";
 import { isUserError } from "@/lib/trip/engine/http";
 import { searchHotels } from "@/lib/trip/engine/hotels";
-import { LONG_OPS, PublicTripOpSchema, TripOpError, type OpChange, type TripOp } from "@/lib/trip/engine/ops";
+import {
+  LONG_OPS,
+  OPS_DEADLINE_MS,
+  PublicTripOpSchema,
+  STRUCTURAL_DEADLINE_MS,
+  STRUCTURAL_OPS,
+  TripOpError,
+  type OpChange,
+  type TripOp,
+} from "@/lib/trip/engine/ops";
 import { NoHistoryError, runOps, TripConflictError, undoTrip, type RunResult } from "@/lib/trip/engine/service";
 import { tripStage, tripVersion, type Trip, type TripStage } from "@/lib/trip/schema";
 import type { TripStore } from "@/lib/trip/store";
@@ -264,6 +273,8 @@ export function buildTools(
     locale?: Locale;
     /** Avisado a cada viagem nova gravada no turno (o `runAgent` troca as ferramentas e o prompt do passo seguinte). */
     onTrip?: (trip: Trip) => void;
+    /** O limite das operações estruturais da rota /ops, para quem chama (a rota da conversa passa o `structuralLimiter`). */
+    limitStructural?: () => { ok: true } | { ok: false; retryAfterS: number };
   } = {},
 ) {
   const locale = deps.locale ?? "pt";
@@ -294,10 +305,18 @@ export function buildTools(
   let discarded: number | undefined;
   // impede o modelo de chamar proposeFrame em loop no mesmo turno após uma falha ou timeout
   let proposeFailedThisTurn = false;
+  // a viagem mudou fora da conversa neste turno: toda mudança seguinte volta o conflito na hora (sem planejadora nem buscas)
+  let conflicted = false;
+  // uma mudança estrutural por turno (planejadora, buscas e dias novos sob a trava da viagem)
+  let structuralThisTurn = false;
+  const conflictResult = (): OpFailure => ({ ok: false, conflict: true, error: T.conflict });
 
   /** O erro de uma mudança como resultado da ferramenta: o modelo descreve a falha, nada mudou. */
   const failure = (tool: string, e: unknown): OpFailure => {
-    if (e instanceof TripConflictError) return { ok: false, conflict: true, error: T.conflict };
+    if (e instanceof TripConflictError) {
+      conflicted = true;
+      return conflictResult();
+    }
     // "nada a desfazer" vem no idioma da viagem; vale o da conversa
     if (e instanceof NoHistoryError) return { ok: false, error: apiText(locale).nothingToUndo };
     if (isUserError(e)) return { ok: false, error: localizeError(e.message, locale) };
@@ -307,6 +326,7 @@ export function buildTools(
 
   /** Grava um lote pelo motor a partir da viagem corrente do turno. */
   const commit = async (tool: string, ops: TripOp[], ctx: OpContext = opCtx): Promise<{ ok: true; run: RunResult } | OpFailure> => {
+    if (conflicted) return conflictResult();
     try {
       const run = await runOps({ store: tripStore, tripId: trip.id, baseVersion: tripVersion(trip), ops, source: "chat", ctx });
       setTrip(run.trip);
@@ -372,6 +392,7 @@ export function buildTools(
       inputSchema: describedIn(ProfilePatchSchema, locale),
       execute: (input) =>
         serial(async () => {
+          if (conflicted) return { ...conflictResult(), profile: trip.profile };
           let patch = input;
           const d = patch.destination;
           if (d) {
@@ -425,6 +446,7 @@ export function buildTools(
       inputSchema: z.object({}),
       execute: (): Promise<FrameResult> =>
         serial(async () => {
+          if (conflicted) return conflictResult();
           if (proposeFailedThisTurn) {
             return {
               ok: false,
@@ -459,6 +481,7 @@ export function buildTools(
       inputSchema: describedIn(z.object({ change: FrameChangeSchema }), locale),
       execute: ({ change }): Promise<FrameResult> =>
         serial(async () => {
+          if (conflicted) return conflictResult();
           const current = trip.frame;
           if (!current) return { ok: false, error: NO_FRAME };
           if (!deps.planner) return { ok: false, error: ADJUST_FAILED };
@@ -499,6 +522,7 @@ export function buildTools(
       inputSchema: z.object({}),
       execute: (_input, { toolCallId }): Promise<FrameResult> =>
         serial(async () => {
+          if (conflicted) return conflictResult();
           if (!trip.frame) return { ok: false, error: NO_FRAME };
           const r = await commit("approveFrame", [{ kind: "setOutline", frame: approveFrame(trip.frame) }]);
           if (!r.ok) return r;
@@ -578,9 +602,21 @@ export function buildTools(
       inputSchema: describedIn(ApplyTripOpsInput, locale),
       execute: ({ ops }) =>
         serial(async () => {
+          if (conflicted) return conflictResult();
           // operação demorada (IA ou busca) segura a trava da viagem: uma por lote, como na rota /ops
           if (ops.filter((op) => LONG_OPS.has(op.kind)).length > 1) return { ok: false as const, error: apiText(locale).oneLongOp };
-          const r = await commit("applyTripOps", ops, { ...opCtx, ...(deps.planner ? { model: deps.planner } : {}) });
+          const structural = ops.some((op) => STRUCTURAL_OPS.has(op.kind));
+          if (structural) {
+            // uma estrutural por turno, e o mesmo limite da rota /ops (com o texto do 429 dela)
+            if (structuralThisTurn) return { ok: false as const, error: apiText(locale).oneLongOp };
+            const limit = deps.limitStructural?.();
+            if (limit && !limit.ok) return { ok: false as const, error: apiText(locale).tooMany(limit.retryAfterS) };
+            structuralThisTurn = true;
+          }
+          // o prazo da rota /ops: uma busca presa não segura a trava da viagem até o fim do pedido
+          const deadline = AbortSignal.timeout(structural ? STRUCTURAL_DEADLINE_MS : OPS_DEADLINE_MS);
+          const signal = deps.signal ? AbortSignal.any([deps.signal, deadline]) : deadline;
+          const r = await commit("applyTripOps", ops, { ...opCtx, signal, ...(deps.planner ? { model: deps.planner } : {}) });
           if (!r.ok) return r;
           return {
             ok: true as const,
@@ -597,6 +633,7 @@ export function buildTools(
       inputSchema: z.object({}),
       execute: () =>
         serial(async () => {
+          if (conflicted) return conflictResult();
           try {
             const r = await undoTrip({ store: tripStore, tripId: trip.id, baseVersion: tripVersion(trip) });
             setTrip(r.trip);

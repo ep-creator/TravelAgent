@@ -5,6 +5,7 @@ import { buildTools, toolsForStage, type AgentTools } from "./tools";
 import { cleanupTripCtxs, draftTrip, storedTrip, tripCtx } from "./__fixtures__/trip";
 import { lodgingTrip } from "@/lib/trip/engine/__fixtures__/trip";
 import { runOps } from "@/lib/trip/engine/service";
+import { OPS_DEADLINE_MS, STRUCTURAL_DEADLINE_MS } from "@/lib/trip/engine/ops";
 import { emptyProfile, mergeProfile, ProfilePatchSchema, type ProfilePatch, type TravelerProfile } from "@/lib/profile";
 import { missingText } from "@/lib/chat/readiness";
 import { exampleFrame } from "@/lib/frame/__fixtures__/frame";
@@ -691,5 +692,66 @@ describe("ferramentas por estágio, pelo motor", () => {
     expect(only.ok).toBe(false);
     expect(only.error).toContain("applyTripOps");
     expect((await tripStore.get(trip.id))?.version).toBe(1);
+  });
+});
+
+describe("applyTripOps: limites da rota /ops e conflito no turno", () => {
+  const nofetch = (async () => new Response("{}")) as unknown as typeof fetch;
+  afterEach(() => vi.restoreAllMocks());
+
+  it("com o limite das estruturais esgotado, a mudança estrutural volta ok false com o texto do 429, sem tocar no store", async () => {
+    const { trip, tripStore } = await storedTrip(lodgingTrip());
+    const tools = buildTools({ trip, tripStore }, nofetch, undefined, { limitStructural: () => ({ ok: false, retryAfterS: 42 }) });
+    const out = await tools.applyTripOps.execute!({ ops: [{ kind: "setNights", base: "lisboa", nights: 2 }] }, ctx);
+    expect(out).toEqual({ ok: false, error: "Muitas solicitações seguidas. Tente de novo em 42 s." });
+    expect((await tripStore.get(trip.id))?.version ?? 0).toBe(0);
+    // o limite só vale para as estruturais
+    expect(await tools.applyTripOps.execute!({ ops: [{ kind: "renameTrip", title: "Ainda dá" }] }, ctx)).toMatchObject({ ok: true });
+  });
+
+  it("uma mudança estrutural por turno: o segundo lote estrutural volta ok false", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { trip, tripStore } = await storedTrip(lodgingTrip());
+    const limit = vi.fn(() => ({ ok: true as const }));
+    const tools = buildTools({ trip, tripStore }, nofetch, undefined, { limitStructural: limit });
+    await tools.applyTripOps.execute!({ ops: [{ kind: "setNights", base: "lisboa", nights: 2 }] }, ctx);
+    const second = await tools.applyTripOps.execute!({ ops: [{ kind: "removeBase", base: "porto" }] }, ctx);
+    expect(second).toEqual({ ok: false, error: "Uma operação demorada por vez." });
+    expect(limit).toHaveBeenCalledTimes(1);
+  });
+
+  it("o lote roda com o prazo da rota /ops (o estrutural, com o prazo longo)", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const timeout = vi.spyOn(AbortSignal, "timeout");
+    const { trip, tripStore } = await storedTrip(lodgingTrip());
+    await buildTools({ trip, tripStore }, nofetch).applyTripOps.execute!({ ops: [{ kind: "renameTrip", title: "Com prazo" }] }, ctx);
+    expect(timeout).toHaveBeenCalledWith(OPS_DEADLINE_MS);
+    expect(timeout).not.toHaveBeenCalledWith(STRUCTURAL_DEADLINE_MS);
+    const again = await storedTrip(lodgingTrip());
+    await buildTools(again, nofetch).applyTripOps.execute!({ ops: [{ kind: "setNights", base: "lisboa", nights: 2 }] }, ctx);
+    expect(timeout).toHaveBeenCalledWith(STRUCTURAL_DEADLINE_MS);
+  });
+
+  it("depois de um conflito no turno, toda mudança volta o conflito na hora, sem planejadora nem desfazer", async () => {
+    const profile = mergeProfile(emptyProfile(), { origin: "Recife" });
+    const { trip, tripStore } = await storedTrip(draftTrip(profile, exampleFrame()));
+    const planner = plannerMock();
+    const tools = buildTools({ trip, tripStore }, nofetch, new Date(), { planner });
+    // outra aba muda a viagem depois que o turno a leu
+    await runOps({ store: tripStore, tripId: trip.id, baseVersion: 0, ops: [{ kind: "setProfile", patch: { notes: ["outra aba"] } }], source: "ui", ctx: {} });
+    expect(await tools.updateTravelerProfile.execute!({ interests: ["vinho"] }, ctx)).toMatchObject({ ok: false, conflict: true });
+    const conflict = { ok: false, conflict: true, error: expect.stringContaining("fora desta conversa") };
+    expect(await tools.adjustFrame.execute!({ change: { kind: "custom", instruction: "trocar o voo por trem" } }, ctx)).toEqual(conflict);
+    expect(await tools.proposeFrame.execute!({}, ctx)).toEqual(conflict);
+    expect(await tools.approveFrame.execute!({}, ctx)).toEqual(conflict);
+    expect(await tools.applyTripOps.execute!({ ops: [{ kind: "renameTrip", title: "Por cima" }] }, ctx)).toEqual(conflict);
+    expect(await tools.undoLastChange.execute!({}, ctx)).toEqual(conflict);
+    expect(await tools.updateTravelerProfile.execute!({ pacing: "slow" }, ctx)).toMatchObject({ ok: false, conflict: true });
+    expect(planner.doGenerateCalls).toHaveLength(0);
+    // a mudança da outra aba continua lá (o desfazer não rodou)
+    const saved = await tripStore.get(trip.id);
+    expect(saved?.version).toBe(1);
+    expect(saved?.profile.notes).toEqual(["outra aba"]);
+    expect(saved?.frame?.status).toBe(trip.frame?.status);
   });
 });

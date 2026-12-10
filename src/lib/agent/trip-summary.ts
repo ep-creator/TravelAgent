@@ -1,3 +1,4 @@
+import type { TripFrame } from "@/lib/frame/schema";
 import { frameSummary } from "@/lib/frame/summary";
 import type { Locale } from "@/lib/i18n/locale";
 import { checkTrip } from "@/lib/trip/checks";
@@ -8,8 +9,34 @@ import { effectiveRules, ruleLines } from "@/lib/trip/traveler-rules";
 const MAX_FINDINGS = 12;
 /** Teto do título de cada item na lista de dias. */
 const MAX_ITEM_TITLE = 60;
+/** Teto do título da viagem, do título de um dia e dos nomes (bases, bairros, hotéis). */
+const MAX_TITLE = 80;
+/** Teto de cada achado da checagem. */
+const MAX_FINDING = 200;
 
-const clip = (t: string, max: number) => (t.length <= max ? t : `${t.slice(0, max - 1)}…`);
+/**
+ * Texto da viagem (digitado pela pessoa ou vindo de buscas) numa linha só e cortado: uma quebra de linha num título
+ * não abre uma linha nova no prompt, que pareceria instrução. Aspas triplas viram uma, para não fechar o bloco de dados.
+ */
+export const line = (t: string, max: number) => {
+  const flat = t.replace(/\s+/g, " ").replace(/"{3,}/g, '"').trim();
+  return flat.length <= max ? flat : `${flat.slice(0, max - 1)}…`;
+};
+
+/** O esqueleto com os nomes (bases, bairros, hotéis, trechos, notas) já em uma linha, para o resumo dele. */
+function flatFrame(frame: TripFrame): TripFrame {
+  const name = (t: string) => line(t, MAX_TITLE);
+  return {
+    ...frame,
+    bases: frame.bases.map((b) => ({
+      ...b,
+      name: name(b.name),
+      areas: b.areas.map((a) => ({ ...a, name: name(a.name), stays: a.stays.map((st) => ({ ...st, name: name(st.name) })) })),
+    })),
+    legs: frame.legs.map((l) => ({ ...l, from: name(l.from), to: name(l.to) })),
+    notes: frame.notes.map((n) => line(n, MAX_FINDING)),
+  };
+}
 
 const WORDS = {
   pt: {
@@ -44,21 +71,21 @@ const WORDS = {
  */
 export function readyTripSummary(trip: Trip, locale: Locale): string {
   const W = WORDS[locale];
-  const baseName = (id?: string) => (id ? (trip.frame?.bases.find((b) => b.id === id)?.name ?? id) : undefined);
+  const baseName = (id?: string) => (id ? line(trip.frame?.bases.find((b) => b.id === id)?.name ?? id, MAX_TITLE) : undefined);
   const days = trip.days.map((d) => {
     const where = baseName(d.base);
     const items = d.items.length
-      ? d.items.map((it, i) => `${i} ${it.slot}: ${clip(it.title, MAX_ITEM_TITLE)}${it.role === "lodging" ? " [check-in]" : ""}`).join("; ")
+      ? d.items.map((it, i) => `${i} ${it.slot}: ${line(it.title, MAX_ITEM_TITLE)}${it.role === "lodging" ? " [check-in]" : ""}`).join("; ")
       : W.empty;
-    return `- ${W.day} ${d.n}${where ? ` (${where})` : ""} — ${d.title}: ${items}`;
+    return `- ${W.day} ${d.n}${where ? ` (${where})` : ""} — ${line(d.title, MAX_TITLE)}: ${items}`;
   });
   const rules = effectiveRules(trip.profile, trip.frame);
   const findings = checkTrip(trip, locale).slice(0, MAX_FINDINGS);
   return [
-    ...(trip.title ? [`${W.title}: ${trip.title}`] : []),
-    trip.frame ? `${W.outline}:\n${frameSummary(trip.frame, trip.profile)}` : W.noOutline,
+    ...(trip.title ? [`${W.title}: ${line(trip.title, MAX_TITLE)}`] : []),
+    trip.frame ? `${W.outline}:\n${frameSummary(flatFrame(trip.frame), trip.profile)}` : W.noOutline,
     `${W.days}:\n${days.join("\n")}`,
     ...(rules.length ? [`${W.rules}:\n${ruleLines(rules, locale).join("\n")}`] : []),
-    findings.length ? `${W.findings}:\n${findings.map((f) => `- (${W.severity[f.severity]}) ${f.message}`).join("\n")}` : W.noFindings,
+    findings.length ? `${W.findings}:\n${findings.map((f) => `- (${W.severity[f.severity]}) ${line(f.message, MAX_FINDING)}`).join("\n")}` : W.noFindings,
   ].join("\n\n");
 }
