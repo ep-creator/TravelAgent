@@ -33,7 +33,7 @@ const ModelOutputSchema = z.object({ findings: z.array(z.unknown()) });
 
 type Source = { url: string; title: string };
 
-const OPS_HELP = `moveItem {day, index, toIndex}; moveToDay {fromDay, index, toDay, slot?}; swapDays {dayA, dayB}; updateItem {day, index, patch: {slot?, time?, note?, title?}}; removeItem {day, index}; addItem {day, slot, title, note?, time?}; setHotel {base, area, stay}; setCar {base, use}; setNights {base, nights}; setDates {start, end}; addRule {rule: {text, kind}}; removeRule {id}; refineDays {day?, instruction}`;
+const OPS_HELP = `moveItem {day, index, toIndex}; moveToDay {fromDay, index, toDay, slot?}; swapDays {dayA, dayB}; updateItem {day, index, patch: {slot?, time?, note?, title?}}; removeItem {day, index}; addItem {day, slot, title, note?, time?}; setHotel {base, area, stay}; setCar {base, use}; setNights {base, nights}; setDates {start, end}; addRule {rule: {text, kind}}; removeRule {id}; swapStop {day, index, placeId, why?}; refineDays {day?, instruction}`;
 
 const TEXT = {
   pt: {

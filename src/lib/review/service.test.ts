@@ -124,12 +124,61 @@ describe("reviewTrip", () => {
     expect((await store.get(ID))?.review?.runs).toEqual({ date: "2026-12-11", count: 1 });
   });
 
-  it("falha do modelo não gasta o teto e não mexe na viagem", async () => {
+  it("falha do modelo ainda conta no teto; a viagem não muda além da reserva", async () => {
     mockRun.mockRejectedValue(new Error("quota"));
     await expect(review()).rejects.toThrow("quota");
-    expect((await store.get(ID))?.review).toBeUndefined();
+    const r = (await store.get(ID))!.review!;
+    expect(r.runs).toEqual({ date: "2026-12-10", count: 1 });
+    expect(r.findings).toEqual([]);
     mockRun.mockResolvedValue([]);
     await review(); // o bloqueio de "em andamento" foi liberado
+    expect((await store.get(ID))?.review?.runs.count).toBe(2);
+  });
+
+  it("recusa por 'em andamento' não gasta a vaga", async () => {
+    let release!: () => void;
+    mockRun.mockImplementation(() => new Promise((res) => (release = () => res([]))));
+    const first = review();
+    await vi.waitFor(() => expect(mockRun).toHaveBeenCalled());
+    await expect(review()).rejects.toBeInstanceOf(ReviewBusyError);
+    expect((await store.get(ID))?.review?.runs.count).toBe(1);
+    release();
+    await first;
+  });
+
+  it("version: sem lote é a versão do início; com lote, a de depois", async () => {
+    mockRun.mockResolvedValue([warnOnly]);
+    expect((await review()).version).toBe(0);
+    expect((await store.get(ID))?.review?.version).toBe(0);
+    mockRun.mockResolvedValue([autoFix]);
+    const r = await review();
+    expect(r.version).toBe(1);
+    expect((await store.get(ID))?.review?.version).toBe(1);
+  });
+
+  it("com lote aplicado, ask por dia/posição vira warn sem correção (mesmo id); ask por base fica", async () => {
+    const byIndex = mk({ message: "Mover Sintra.", day: 3, action: "ask", fix: [{ kind: "moveToDay", fromDay: 3, index: 0, toDay: 1 }] });
+    const byOptions = mk({ message: "Trocar Ribeira.", day: 4, action: "ask", options: [{ label: "x", ops: [{ kind: "removeItem", day: 4, index: 0 }] }] });
+    const byBase = mk({ message: "Menos noites.", day: 5, action: "ask", fix: [{ kind: "setNights", base: "porto", nights: 1 }] });
+    mockRun.mockResolvedValue([autoFix, byIndex, byOptions, byBase]);
+    const r = await review();
+    const by = Object.fromEntries(r.findings.map((f) => [f.id, f]));
+    expect(by[byIndex.id].action).toBe("warn");
+    expect(by[byIndex.id].fix).toBeUndefined();
+    expect(by[byIndex.id].message).toBe("Mover Sintra. (revise de novo para corrigir)");
+    expect(by[byOptions.id].options).toBeUndefined();
+    expect(by[byOptions.id].action).toBe("warn");
+    expect(by[byBase.id].action).toBe("ask");
+    expect(by[byBase.id].fix).toEqual(byBase.fix);
+  });
+
+  it("sem lote aplicado, ask por posição continua ask; em inglês o aviso é em inglês", async () => {
+    const byIndex = mk({ message: "Move Sintra.", day: 3, action: "ask", fix: [{ kind: "moveToDay", fromDay: 3, index: 0, toDay: 1 }] });
+    mockRun.mockResolvedValue([byIndex]);
+    expect((await review()).findings[0].action).toBe("ask");
+    mockRun.mockResolvedValue([autoFix, byIndex]);
+    const r = await reviewTrip({ store, tripId: ID, model, locale: "en", now: NOW });
+    expect(r.findings[0].message).toBe("Move Sintra. (review again to fix)");
   });
 
   it("uma revisão por viagem de cada vez", async () => {

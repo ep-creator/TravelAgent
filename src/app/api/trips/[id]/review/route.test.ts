@@ -44,13 +44,14 @@ describe("GET /api/trips/[id]/review", () => {
   it("viagem antiga: findings vazio e at nulo", async () => {
     const res = await GET(new Request(url), ctx);
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ findings: [], at: null });
+    expect(await res.json()).toEqual({ findings: [], at: null, version: null });
   });
 
   it("depois de uma revisão devolve os achados guardados", async () => {
     await POST(post(), ctx);
-    const body = (await (await GET(new Request(url), ctx)).json()) as { findings: ReviewFinding[]; at: string };
+    const body = (await (await GET(new Request(url), ctx)).json()) as { findings: ReviewFinding[]; at: string; version: number };
     expect(body.findings).toEqual([finding]);
+    expect(body.version).toBe(0);
     expect(body.at).toMatch(/^\d{4}-\d\d-\d\dT/);
   });
 
@@ -64,7 +65,7 @@ describe("POST /api/trips/[id]/review", () => {
   it("devolve achados e o que foi aplicado", async () => {
     const res = await POST(post(), ctx);
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ findings: [finding], applied: [] });
+    expect(await res.json()).toEqual({ findings: [finding], applied: [], version: 0 });
   });
 
   it("rascunho: 400", async () => {

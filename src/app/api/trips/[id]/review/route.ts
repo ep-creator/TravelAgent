@@ -23,7 +23,7 @@ export async function GET(req: Request, ctx: RouteContext<"/api/trips/[id]/revie
   const { id } = await ctx.params;
   const trip = await defaultTripStore().get(id);
   if (!trip || !canEditTrip(trip, auth.user)) return Response.json({ error: msg(req).tripNotFound }, { status: 404 });
-  return Response.json({ findings: storedFindings(trip), at: trip.review?.at || null });
+  return Response.json({ findings: storedFindings(trip), at: trip.review?.at || null, version: trip.review?.version ?? null });
 }
 
 /** Roda a revisão do viajante experiente: aplica o que é seguro (`auto`) e devolve os achados e o que foi aplicado. */

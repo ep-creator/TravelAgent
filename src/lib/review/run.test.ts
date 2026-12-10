@@ -242,6 +242,7 @@ describe("runReview", () => {
       const model = structModel([]);
       await run(searchModel(), model);
       expect(promptText(model)).toContain("removeRule {id}");
+      expect(promptText(model)).toContain("swapStop {day, index, placeId");
     });
 
     it("as notas vão achatadas: cada linha com '- ', espaços colapsados, nenhuma linha de título", async () => {

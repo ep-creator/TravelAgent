@@ -249,3 +249,13 @@ describe("estágio da viagem", () => {
     expect(list.find((t) => t.id === "klmnopqrst")!.stage).toBe("ready");
   });
 });
+
+describe("review malformado", () => {
+  it("a viagem carrega sem review quando o review está estragado", async () => {
+    const { TripSchema } = await import("./schema");
+    const base = { id: "abcdefghij", createdAt: "x", profile: { inferred: [] }, climate: null, places: [], days: [{ n: 1, title: "d", summary: "", items: [] }], overview: { why: "", neighborhoods: [], checklist: [] } };
+    const r = TripSchema.safeParse({ ...base, review: { findings: "nope", runs: 3 } });
+    expect(r.success).toBe(true);
+    expect(r.success && r.data.review).toBeUndefined();
+  });
+});

@@ -105,6 +105,8 @@ export const ReviewStateSchema = z.object({
   dismissed: z.array(z.string().max(120)).max(200),
   /** Revisões do dia (data UTC AAAA-MM-DD): o teto diário. */
   runs: z.object({ date: z.string(), count: z.number().int().min(0) }),
+  /** Versão da viagem a que os achados se referem (os índices de dia/item valem nela). */
+  version: z.number().int().min(0).optional(),
 });
 export type ReviewState = z.infer<typeof ReviewStateSchema>;
 
@@ -132,7 +134,7 @@ export const TripSchema = z.object({
   /** Estágio da viagem; ausente (viagens antigas) = `ready`. */
   stage: z.enum(TRIP_STAGES).optional(),
   /** Última revisão do viajante experiente; viagens antigas não têm. */
-  review: ReviewStateSchema.optional(),
+  review: ReviewStateSchema.optional().catch(undefined),
 }).superRefine((trip, ctx) => {
   if ((trip.stage ?? "ready") === "ready" && trip.days.length < 1) {
     ctx.addIssue({ code: "too_small", origin: "array", minimum: 1, inclusive: true, path: ["days"], message: "days precisa de ao menos 1 item" });
