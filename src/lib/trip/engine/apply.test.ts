@@ -648,8 +648,8 @@ describe("applyOps: operações estruturais", () => {
 
   it("os erros estruturais (noites, única base, datas, base repetida, prazo) traduzem para o idioma do pedido", async () => {
     const { localizeError } = await import("@/lib/i18n/api");
-    const { ADJ } = await import("@/lib/frame/adjust");
-    const { SINGLE_BASE_TEXT: S } = await import("@/lib/frame/single-base");
+    const { ADJ } = await import("@/lib/frame/adjust.text");
+    const { SINGLE_BASE_TEXT: S } = await import("@/lib/frame/single-base.text");
     const ptTrip = readyTrip();
     const enTrip: Trip = { ...readyTrip(), lang: "en", frame: { ...readyTrip().frame!, lang: "en" } };
     const single = (t: Trip): Trip => ({ ...t, frame: { ...t.frame!, bases: [{ ...t.frame!.bases[0], nights: 5 }] } });

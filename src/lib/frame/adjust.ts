@@ -97,75 +97,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 const money = (r: Range) => (r.low === r.high ? `${r.low}` : `${r.low}–${r.high}`);
 const listed = (items: string[], none: string) => (items.length ? items.map((s, i) => `${i} ${s}`).join(", ") : none);
 
-/** O que o ajuste diz (à agente, à planejadora e nas notas), no idioma do esqueleto. */
-export const ADJ = {
-  pt: {
-    flightLabel: { cheapest: "mais barato", best: "melhor" },
-    night: ["noite", "noites"] as const,
-    none: "nenhum",
-    noneOption: "nenhuma",
-    noStaysYet: "nenhuma ainda; escolha o bairro para eu buscar",
-    cheaper: "Deixe a viagem mais barata: proponha cortes concretos: menos noites em bases caras, bairros mais baratos, voo com escala.",
-    noDriving: "A pessoa disse que ninguém vai dirigir; confirme antes de pôr carro.",
-    noBase: (ref: string, bases: string) => `Não achei a base '${ref}'. Bases: ${bases}.`,
-    noArea: (name: string, base: string, areas: string) => `Não achei o bairro ${name} em ${base}. Bairros: ${areas}.`,
-    onlyBaseNights: (base: string, nights: string) => `${base} é a única base e fica com as ${nights} da viagem; para mudar, mude as datas.`,
-    maxNights: (base: string, nights: string, days: number) => `${base} pode ter no máximo ${nights} nesta viagem de ${days} dias; para mais, mude as datas ou tire uma base.`,
-    needsModel: "Esta mudança precisa da planejadora (IA) e ela não está disponível agora.",
-    noDestination: "Falta o destino no perfil; sem ele não dá para conferir as bases.",
-    noStay: (ref: string, area: string, base: string, valid: string) => `Não achei a estadia ${ref} em ${area} (${base}). Estadias: ${valid}.`,
-    noFlight: (ref: string, valid: string) => `Não achei a opção de voo ${ref}. Opções: ${valid}.`,
-    badDate: (d: string) => `A data ${d} não existe; use AAAA-MM-DD.`,
-    badRange: (a: string, b: string) => `Datas inválidas: ${a} a ${b}. A volta precisa ser no mesmo dia ou depois da ida.`,
-    past: (a: string, today: string) => `A ida (${a}) já passou; escolha uma data a partir de hoje (${today}).`,
-    onlyBase: (base: string) => `${base} é a única base; não dá para tirar. Para trocar de cidade, acrescente outra base antes.`,
-    replan: (summary: string, request: string) => `Já existe um esqueleto desta viagem:
-${summary}
-
-Pedido da pessoa: ${request}
-Devolva o esqueleto COMPLETO com o pedido aplicado. Mantenha as bases, os bairros e os trechos que o pedido não muda, com os mesmos nomes.`,
-    missingAdded: (name: string) => `A planejadora não incluiu ${name}; tente de novo.`,
-    otherPosition: (name: string, after: string) => `${name} ficou em outra posição, não logo depois de ${after}.`,
-    carAsked: "A pessoa pediu carro aqui.",
-    carDeclined: "A pessoa preferiu sem carro.",
-    baseExists: (name: string, bases: string) => `Já existe a base '${name}'. Bases: ${bases}.`,
-    addBase: (name: string, nights: string, after: string) =>
-      `Acrescente a base ${name} com ${nights}, logo depois de ${after}. Tire as noites das outras bases para a soma continuar fechando.`,
-  },
-  en: {
-    flightLabel: { cheapest: "cheapest", best: "best" },
-    night: ["night", "nights"] as const,
-    none: "none",
-    noneOption: "none",
-    noStaysYet: "none yet; choose the neighborhood so I can search",
-    cheaper: "Make the trip cheaper: propose concrete cuts: fewer nights at expensive bases, cheaper neighborhoods, a flight with a layover.",
-    noDriving: "The person said nobody will drive; confirm before adding a car.",
-    noBase: (ref: string, bases: string) => `Couldn't find the base '${ref}'. Bases: ${bases}.`,
-    noArea: (name: string, base: string, areas: string) => `Couldn't find the neighborhood ${name} in ${base}. Neighborhoods: ${areas}.`,
-    onlyBaseNights: (base: string, nights: string) => `${base} is the only base and keeps the trip's ${nights}; to change that, change the dates.`,
-    maxNights: (base: string, nights: string, days: number) => `${base} can have at most ${nights} on this ${days}-day trip; for more, change the dates or remove a base.`,
-    needsModel: "This change needs the planner (AI) and it isn't available right now.",
-    noDestination: "The profile has no destination; without it the bases can't be checked.",
-    noStay: (ref: string, area: string, base: string, valid: string) => `Couldn't find the stay ${ref} in ${area} (${base}). Stays: ${valid}.`,
-    noFlight: (ref: string, valid: string) => `Couldn't find the flight option ${ref}. Options: ${valid}.`,
-    badDate: (d: string) => `The date ${d} doesn't exist; use YYYY-MM-DD.`,
-    badRange: (a: string, b: string) => `Invalid dates: ${a} to ${b}. The return must be on the same day as the departure or later.`,
-    past: (a: string, today: string) => `The departure (${a}) has already passed; pick a date from today (${today}) on.`,
-    onlyBase: (base: string) => `${base} is the only base; it can't be removed. To switch cities, add another base first.`,
-    replan: (summary: string, request: string) => `A trip outline for this trip already exists:
-${summary}
-
-The person's request: ${request}
-Return the COMPLETE outline with the request applied. Keep the bases, neighborhoods and legs the request doesn't change, with the same names.`,
-    missingAdded: (name: string) => `The planner didn't include ${name}; try again.`,
-    otherPosition: (name: string, after: string) => `${name} ended up in a different position, not right after ${after}.`,
-    carAsked: "The person asked for a car here.",
-    carDeclined: "The person preferred no car.",
-    baseExists: (name: string, bases: string) => `The base '${name}' already exists. Bases: ${bases}.`,
-    addBase: (name: string, nights: string, after: string) =>
-      `Add the base ${name} with ${nights}, right after ${after}. Take the nights from the other bases so the total still adds up.`,
-  },
-} satisfies Record<Locale, unknown>;
+import { ADJ } from "./adjust.text";
 
 /** Os textos no idioma do esqueleto (ausente = português). */
 export const adj = (frame: TripFrame) => ADJ[localeOrDefault(frame.lang)];

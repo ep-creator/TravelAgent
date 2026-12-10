@@ -1,5 +1,5 @@
-import { ADJ } from "@/lib/frame/adjust";
-import { SINGLE_BASE_TEXT } from "@/lib/frame/single-base";
+import { ADJ } from "@/lib/frame/adjust.text";
+import { SINGLE_BASE_TEXT } from "@/lib/frame/single-base.text";
 import type { Locale } from "./locale";
 import { localeFromRequest } from "./request";
 
@@ -160,35 +160,29 @@ function derived<N extends number>(n: N, pt: (...a: never[]) => string, en: (...
   return [new RegExp(`^${src}$`), (m) => (en as (...a: string[]) => string)(...m.slice(1).map(nightsEn))];
 }
 
-let derivedCache: { known: Record<string, string>; patterns: [RegExp, (m: RegExpMatchArray) => string][] } | undefined;
-/** Montada na 1ª tradução (os módulos de ajuste importam este por ciclo; só dá para ler os textos depois de carregados). */
-function derivedTexts() {
-  if (derivedCache) return derivedCache;
-  const S = SINGLE_BASE_TEXT;
-  derivedCache = {
-    known: { [S.pt.plannerTimeout]: S.en.plannerTimeout },
-    patterns: [
-      derived(1, S.pt.alreadyBase, S.en.alreadyBase),
-      derived(2, S.pt.badPosition, S.en.badPosition),
-      // o plural da base está dentro do texto: o número é o que varia
-      [/^Esta viagem já está com o máximo de (\d+) bases?\.$/, (m) => S.en.tooMany(Number(m[1]))],
-      derived(1, ADJ.pt.onlyBase, ADJ.en.onlyBase),
-      derived(2, ADJ.pt.onlyBaseNights, ADJ.en.onlyBaseNights),
-      derived(3, ADJ.pt.maxNights, ADJ.en.maxNights),
-      derived(1, ADJ.pt.badDate, ADJ.en.badDate),
-      derived(2, ADJ.pt.badRange, ADJ.en.badRange),
-      derived(2, ADJ.pt.past, ADJ.en.past),
-      derived(2, ADJ.pt.baseExists, ADJ.en.baseExists),
-    ],
-  };
-  return derivedCache;
-}
+const S = SINGLE_BASE_TEXT;
+const DERIVED: { known: Record<string, string>; patterns: [RegExp, (m: RegExpMatchArray) => string][] } = {
+  known: { [S.pt.plannerTimeout]: S.en.plannerTimeout },
+  patterns: [
+    derived(1, S.pt.alreadyBase, S.en.alreadyBase),
+    derived(2, S.pt.badPosition, S.en.badPosition),
+    // o plural da base está dentro do texto: o número é o que varia
+    [/^Esta viagem já está com o máximo de (\d+) bases?\.$/, (m) => S.en.tooMany(Number(m[1]))],
+    derived(1, ADJ.pt.onlyBase, ADJ.en.onlyBase),
+    derived(2, ADJ.pt.onlyBaseNights, ADJ.en.onlyBaseNights),
+    derived(3, ADJ.pt.maxNights, ADJ.en.maxNights),
+    derived(1, ADJ.pt.badDate, ADJ.en.badDate),
+    derived(2, ADJ.pt.badRange, ADJ.en.badRange),
+    derived(2, ADJ.pt.past, ADJ.en.past),
+    derived(2, ADJ.pt.baseExists, ADJ.en.baseExists),
+  ],
+};
 
 /** A mensagem no idioma pedido; uma mensagem desconhecida passa como está. */
 export function localizeError(message: string, l: Locale): string {
   if (l === "pt") return message;
   if (KNOWN[message]) return KNOWN[message];
-  const d = derivedTexts();
+  const d = DERIVED;
   if (d.known[message]) return d.known[message];
   for (const [re, make] of [...PATTERNS, ...d.patterns]) {
     const m = message.match(re);
