@@ -107,6 +107,12 @@ export const ReviewStateSchema = z.object({
   runs: z.object({ date: z.string(), count: z.number().int().min(0) }),
   /** Versão da viagem a que os achados se referem (os índices de dia/item valem nela). */
   version: z.number().int().min(0).optional(),
+  /** O que a última revisão corrigiu sozinha: rótulo de cada operação e o id do achado. */
+  applied: z.array(z.object({ label: z.string().max(300), id: z.string().max(120) })).max(40).optional(),
+  /** Versão da viagem logo depois das correções automáticas (o "desfazer" só vale enquanto ela for a de agora). */
+  appliedVersion: z.number().int().min(0).optional(),
+  /** Ids de achados já corrigidos sozinhos (os 200 mais recentes): não são aplicados sozinhos de novo. */
+  autoApplied: z.array(z.string().max(120)).max(200).optional(),
 });
 export type ReviewState = z.infer<typeof ReviewStateSchema>;
 

@@ -15,7 +15,7 @@ export const maxDuration = 300;
 /** Prazo da revisão (pesquisa na web + estrutura + lote). */
 const REVIEW_DEADLINE_MS = 280_000;
 
-/** Os achados guardados da última revisão (vazio para viagem antiga, que nunca foi revisada). */
+/** Os achados guardados da última revisão e o que ela corrigiu sozinha (vazio para viagem antiga, nunca revisada). */
 export async function GET(req: Request, ctx: RouteContext<"/api/trips/[id]/review">) {
   const auth = await requireApiUser(req);
   if (!auth.ok) return auth.response;
@@ -23,7 +23,15 @@ export async function GET(req: Request, ctx: RouteContext<"/api/trips/[id]/revie
   const { id } = await ctx.params;
   const trip = await defaultTripStore().get(id);
   if (!trip || !canEditTrip(trip, auth.user)) return Response.json({ error: msg(req).tripNotFound }, { status: 404 });
-  return Response.json({ findings: storedFindings(trip), at: trip.review?.at || null, version: trip.review?.version ?? null });
+  const r = trip.review;
+  return Response.json({
+    findings: storedFindings(trip),
+    at: r?.at || null,
+    version: r?.version ?? null,
+    // o que a última revisão corrigiu sozinha (também a rodada em segundo plano): a tela mostra e oferece desfazer
+    applied: r?.applied ?? [],
+    appliedVersion: r?.appliedVersion ?? null,
+  });
 }
 
 /** Roda a revisão do viajante experiente: aplica o que é seguro (`auto`) e devolve os achados e o que foi aplicado. */

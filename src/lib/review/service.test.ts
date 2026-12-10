@@ -9,7 +9,8 @@ import { createTripStore } from "@/lib/trip/store";
 import { defaultChatStore } from "@/lib/chat/store";
 import { findingId } from "./policy";
 import type { ReviewFinding } from "./schema";
-import { dismissFinding, ReviewBusyError, ReviewCapError, reviewTrip, storedFindings } from "./service";
+import { dismissFinding, MAX_RUNS_PER_DAY, ReviewBusyError, ReviewCapError, reviewTrip, storedFindings } from "./service";
+import { REVIEW_TEXT } from "./service.text";
 import { runReview } from "./run";
 
 vi.mock("./run", () => ({ runReview: vi.fn() }));
@@ -69,7 +70,7 @@ describe("reviewTrip", () => {
   });
 
   it("lote auto que falha no motor: nada aplicado, o achado vira ask com a mesma correção e o mesmo id", async () => {
-    const bad = mk({ message: "Mover o item 9.", action: "auto", fix: [{ kind: "updateItem", day: 1, index: 9, patch: { slot: "afternoon" } }] });
+    const bad = mk({ message: "Mover o item 9.", day: 2, action: "auto", fix: [{ kind: "updateItem", day: 2, index: 9, patch: { slot: "afternoon" } }] });
     mockRun.mockResolvedValue([autoFix, bad]);
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const r = await review();
@@ -204,5 +205,64 @@ describe("reviewTrip", () => {
     expect(d).toHaveLength(200);
     expect(d[0]).toBe("x5");
     expect(d.filter((x) => x === "x204")).toHaveLength(1);
+  });
+  it("I5: dois auto no mesmo dia: só o primeiro entra no lote; o outro vira ask e, com o lote aplicado, warn", async () => {
+    const sameDay = mk({ message: "Trocar a ordem do dia 1.", action: "auto", fix: [{ kind: "moveItem", day: 1, index: 1, toIndex: 0 }] });
+    mockRun.mockResolvedValue([autoFix, sameDay]);
+    const r = await review();
+    expect(r.applied.map((a) => a.id)).toEqual([autoFix.id]);
+    const left = r.findings.find((f) => f.id === sameDay.id)!;
+    expect(left.action).toBe("warn");
+    expect(left.fix).toBeUndefined();
+    expect((await store.get(ID))?.version).toBe(1);
+  });
+
+  it("I8: o que foi corrigido sozinho fica guardado (rótulo + id) com a versão; a rodada seguinte sem lote limpa", async () => {
+    mockRun.mockResolvedValue([autoFix, warnOnly]);
+    const r = await review();
+    expect(r.applied).toEqual([{ label: "Parada do dia 1 atualizada.", id: autoFix.id }]);
+    expect(r.appliedVersion).toBe(1);
+    let saved = (await store.get(ID))!.review!;
+    expect(saved.applied).toEqual([{ label: "Parada do dia 1 atualizada.", id: autoFix.id }]);
+    expect(saved.appliedVersion).toBe(1);
+
+    mockRun.mockResolvedValue([warnOnly]);
+    const again = await review();
+    expect(again.applied).toEqual([]);
+    expect(again.appliedVersion).toBeNull();
+    saved = (await store.get(ID))!.review!;
+    expect(saved.applied).toEqual([]);
+    expect(saved.appliedVersion).toBeUndefined();
+  });
+
+  it("I9: achado já corrigido sozinho não é aplicado de novo (vira ask com a correção); autoApplied guarda o id", async () => {
+    mockRun.mockResolvedValue([autoFix]);
+    await review();
+    expect((await store.get(ID))?.review?.autoApplied).toEqual([autoFix.id]);
+    // a pessoa desfez; a próxima revisão traz o mesmo achado
+    mockRun.mockResolvedValue([autoFix]);
+    const r = await review();
+    expect(r.applied).toEqual([]);
+    expect(r.findings).toEqual([{ ...autoFix, action: "ask" }]);
+    expect((await store.get(ID))?.version).toBe(1);
+    expect((await store.get(ID))?.review?.autoApplied).toEqual([autoFix.id]);
+  });
+
+  it("I9: autoApplied guarda no máximo 200 (os mais recentes)", async () => {
+    const seed = Array.from({ length: 200 }, (_, i) => `y${i}`);
+    await updateTripMeta({ store, tripId: ID, patch: { review: { findings: [], at: "", dismissed: [], runs: { date: "", count: 0 }, autoApplied: seed } } });
+    mockRun.mockResolvedValue([autoFix]);
+    await review();
+    const a = (await store.get(ID))!.review!.autoApplied!;
+    expect(a).toHaveLength(200);
+    expect(a[0]).toBe("y1");
+    expect(a[199]).toBe(autoFix.id);
+  });
+});
+
+describe("M-c: texto do teto", () => {
+  it("usa MAX_RUNS_PER_DAY (pt e en)", () => {
+    expect(REVIEW_TEXT.pt.cap).toContain(`${MAX_RUNS_PER_DAY} vezes`);
+    expect(REVIEW_TEXT.en.cap).toContain(`${MAX_RUNS_PER_DAY} times`);
   });
 });

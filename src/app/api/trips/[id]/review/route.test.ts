@@ -44,7 +44,7 @@ describe("GET /api/trips/[id]/review", () => {
   it("viagem antiga: findings vazio e at nulo", async () => {
     const res = await GET(new Request(url), ctx);
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ findings: [], at: null, version: null });
+    expect(await res.json()).toEqual({ findings: [], at: null, version: null, applied: [], appliedVersion: null });
   });
 
   it("depois de uma revisão devolve os achados guardados", async () => {
@@ -53,6 +53,17 @@ describe("GET /api/trips/[id]/review", () => {
     expect(body.findings).toEqual([finding]);
     expect(body.version).toBe(0);
     expect(body.at).toMatch(/^\d{4}-\d\d-\d\dT/);
+  });
+
+  it("I8: devolve o que a revisão corrigiu sozinha e a versão de depois (também para a rodada em segundo plano)", async () => {
+    const a = { category: "logistics", severity: "medium", action: "auto", day: 1, message: "Passeio à tarde.", fix: [{ kind: "updateItem", day: 1, index: 0, patch: { slot: "afternoon" } }] } as ReviewFinding;
+    const auto: ReviewFinding = { ...a, id: findingId(a) };
+    mockRun.mockResolvedValue([auto, finding]);
+    await POST(post(), ctx);
+    const body = (await (await GET(new Request(url), ctx)).json()) as { applied: unknown; appliedVersion: number; version: number };
+    expect(body.applied).toEqual([{ label: "Parada do dia 1 atualizada.", id: auto.id }]);
+    expect(body.appliedVersion).toBe(1);
+    expect(body.version).toBe(1);
   });
 
   it("viagem que não existe: 404", async () => {
@@ -65,7 +76,7 @@ describe("POST /api/trips/[id]/review", () => {
   it("devolve achados e o que foi aplicado", async () => {
     const res = await POST(post(), ctx);
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ findings: [finding], applied: [], version: 0 });
+    expect(await res.json()).toEqual({ findings: [finding], applied: [], version: 0, appliedVersion: null });
   });
 
   it("rascunho: 400", async () => {

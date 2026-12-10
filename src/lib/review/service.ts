@@ -6,17 +6,22 @@ import { TripOpError } from "@/lib/trip/engine/ops";
 import { runOps, updateTripMeta } from "@/lib/trip/engine/service";
 import { tripStage, tripVersion, type ReviewState } from "@/lib/trip/schema";
 import type { TripStore } from "@/lib/trip/store";
+import { autoBatch } from "./policy";
 import { runReview } from "./run";
 import { storedFindings, type ReviewFinding } from "./schema";
-import { REVIEW_TEXT } from "./service.text";
+import { MAX_RUNS_PER_DAY, REVIEW_TEXT } from "./service.text";
+import { findingOps, usesIndex } from "./stale";
 
 // a leitura validada mora no esquema (o resumo do agente também a usa); fica exportada aqui para as rotas
-export { storedFindings };
+export { storedFindings, MAX_RUNS_PER_DAY };
 
-/** Revisões por viagem por dia (UTC). */
-export const MAX_RUNS_PER_DAY = 3;
 /** Ids dispensados guardados (os mais recentes). */
 export const MAX_DISMISSED = 200;
+/** Ids de achados já corrigidos sozinhos guardados (os mais recentes). */
+export const MAX_AUTO_APPLIED = 200;
+
+/** Uma correção automática aplicada: o rótulo do motor e o achado de onde veio. */
+export type AppliedFix = { label: string; id: string };
 
 /** Teto diário de revisões da viagem. */
 export class ReviewCapError extends Error {
@@ -39,15 +44,13 @@ const utcDay = (d: Date) => d.toISOString().slice(0, 10);
 
 const runsToday = (review: ReviewState | undefined, today: string) => (review?.runs.date === today ? review.runs.count : 0);
 
-/** Operações por dia/posição: depois de um lote aplicado, os índices mudaram e a correção não vale mais. */
-const INDEX_OPS: ReadonlySet<string> = new Set(["moveItem", "moveToDay", "swapDays", "swapStop", "updateItem", "removeItem", "addItem"]);
 const STALE = { pt: " (revise de novo para corrigir)", en: " (review again to fix)" } satisfies Record<Locale, string>;
 
 /** Achado `ask` cuja correção usa dia/posição vira `warn` sem correção (o id fica). */
 function neutralizeStale(f: ReviewFinding, locale: Locale): ReviewFinding {
   if (f.action !== "ask") return f;
-  const ops = [...(f.fix ?? []), ...(f.options ?? []).flatMap((o) => o.ops)];
-  if (!ops.some((op) => INDEX_OPS.has(op.kind))) return f;
+  // por dia/posição (stale.ts): depois de um lote aplicado, os índices mudaram e a correção não vale mais
+  if (!usesIndex(findingOps(f))) return f;
   const { fix: _fix, options: _options, ...rest } = f;
   void _fix;
   void _options;
@@ -58,7 +61,10 @@ const emptyReview = (): ReviewState => ({ findings: [], at: "", dismissed: [], r
 
 /**
  * Revisa a viagem pronta: IA (runReview), aplica num único lote (source "auto") as correções `auto` e guarda o resto.
- * Se o lote falhar (conflito, erro do motor), nada é aplicado e esses achados viram `ask`, com a mesma correção.
+ * Entram no lote só as que não mexem no mesmo dia e as que nunca foram aplicadas sozinhas (autoBatch); as outras
+ * viram `ask`. Se o lote falhar (conflito, erro do motor), nada é aplicado e esses achados viram `ask`, com a mesma
+ * correção. O que foi aplicado fica guardado (`applied`, `appliedVersion`) para a tela mostrar e desfazer, e os ids
+ * entram em `autoApplied`.
  * Só uma revisão por viagem de cada vez; o teto é de 3 por dia (UTC): a vaga é reservada antes de chamar o modelo
  * e só volta se o pedido for recusado antes de qualquer trabalho do modelo.
  */
@@ -69,7 +75,7 @@ export async function reviewTrip(o: {
   locale: Locale;
   signal?: AbortSignal;
   now?: Date;
-}): Promise<{ findings: ReviewFinding[]; applied: OpChange[]; version: number }> {
+}): Promise<{ findings: ReviewFinding[]; applied: AppliedFix[]; version: number; appliedVersion: number | null }> {
   const now = o.now ?? new Date();
   const today = utcDay(now);
   const trip = await o.store.get(o.tripId);
@@ -101,18 +107,23 @@ export async function reviewTrip(o: {
       now,
     });
 
-    // todas as correções `auto` num só lote: tudo ou nada
-    const autos = found.filter((f) => f.action === "auto");
-    let applied: OpChange[] = [];
+    // as correções `auto` que podem ir juntas, num só lote: tudo ou nada
+    const batched = autoBatch(found, { autoApplied: trip.review?.autoApplied });
+    const autos = batched.filter((f) => f.action === "auto");
+    let applied: AppliedFix[] = [];
     let appliedIds = new Set<string>();
     let version = startVersion;
+    let appliedVersion: number | null = null;
     if (autos.length) {
       const ops: TripOp[] = autos.flatMap((f) => f.fix ?? []);
+      // de que achado veio cada operação (o motor devolve um rótulo por operação, na ordem)
+      const owner = autos.flatMap((f) => (f.fix ?? []).map(() => f.id));
       try {
         const r = await runOps({ store: o.store, tripId: o.tripId, baseVersion: startVersion, ops, source: "auto", ctx: { signal: o.signal } });
-        applied = r.changes;
+        applied = r.changes.map((c: OpChange, i) => ({ label: c.label, id: owner[i] ?? owner[owner.length - 1] }));
         appliedIds = new Set(autos.map((f) => f.id));
         version = tripVersion(r.trip);
+        appliedVersion = version;
         await logScreenChange(o.tripId, r.trip.lang, { review: applied.map((c) => c.label) });
       } catch (e) {
         o.signal?.throwIfAborted();
@@ -120,7 +131,7 @@ export async function reviewTrip(o: {
       }
     }
     // o id fica o mesmo (a política já o calculou); só a ação muda
-    let findings = found
+    let findings = batched
       .filter((f) => !appliedIds.has(f.id))
       .map((f): ReviewFinding => (f.action === "auto" ? { ...f, action: "ask" } : f));
     // com um lote aplicado, as correções por dia/posição dos que sobraram ficaram velhas
@@ -133,10 +144,23 @@ export async function reviewTrip(o: {
       patch: (current) => {
         const review = current.review ?? emptyReview();
         const skip = new Set(review.dismissed);
-        return { review: { ...review, findings: findings.filter((f) => !skip.has(f.id)), at: now.toISOString(), version } };
+        const before = (review.autoApplied ?? []).filter((id) => !appliedIds.has(id));
+        const { appliedVersion: _old, ...rest } = review;
+        void _old;
+        return {
+          review: {
+            ...rest,
+            findings: findings.filter((f) => !skip.has(f.id)),
+            at: now.toISOString(),
+            version,
+            applied,
+            ...(appliedVersion !== null ? { appliedVersion } : {}),
+            autoApplied: [...before, ...appliedIds].slice(-MAX_AUTO_APPLIED),
+          },
+        };
       },
     });
-    return { findings: storedFindings(saved), applied, version };
+    return { findings: storedFindings(saved), applied, version, appliedVersion };
   } finally {
     reviewing.delete(o.tripId);
   }
