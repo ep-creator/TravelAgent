@@ -1,5 +1,3 @@
-import type { ReviewFinding } from "./schema";
-
 /**
  * Operações por dia/posição: valem só na versão da viagem em que a revisão as escreveu (os números de dia e índices
  * de item mudam a cada edição). As outras (por base, regra, datas) valem em qualquer versão e vão com a versão de agora.
@@ -8,12 +6,14 @@ import type { ReviewFinding } from "./schema";
 export const INDEX_OPS: ReadonlySet<string> = new Set(["moveItem", "moveToDay", "swapDays", "swapStop", "updateItem", "removeItem", "addItem"]);
 
 type Op = { kind: string };
+/** O que importa de um achado aqui: as operações da correção única e das opções. */
+type Fixes = { fix?: readonly Op[]; options?: readonly { ops: readonly Op[] }[] };
 
 /** A lista de operações usa dia/posição? */
 export const usesIndex = (ops: readonly Op[]): boolean => ops.some((op) => INDEX_OPS.has(op.kind));
 
 /** Todas as operações de um achado (a correção única e as das opções). */
-export const findingOps = (f: Pick<ReviewFinding, "fix" | "options">): Op[] => [...(f.fix ?? []), ...(f.options ?? []).flatMap((o) => o.ops)];
+export const findingOps = (f: Fixes): Op[] => [...(f.fix ?? []), ...(f.options ?? []).flatMap((o) => o.ops)];
 
 /**
  * A correção de um achado ficou para trás? Só a que usa dia/posição, e só quando a viagem não está mais na versão
@@ -21,7 +21,7 @@ export const findingOps = (f: Pick<ReviewFinding, "fix" | "options">): Op[] => [
  * chegaram. Correção por base nunca fica para trás por isso: vai com a versão de agora.
  */
 export function isStale(
-  f: Pick<ReviewFinding, "fix" | "options">,
+  f: Fixes,
   o: { reviewVersion: number | null; tripVersion: number; appliedSince: boolean },
 ): boolean {
   if (!usesIndex(findingOps(f))) return false;

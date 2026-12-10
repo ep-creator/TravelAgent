@@ -1,8 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useT } from "@/lib/i18n/client";
+import { useLocale, useT } from "@/lib/i18n/client";
 import type { ReviewFinding } from "@/lib/review/schema";
+import { baseVersionFor, isStale } from "@/lib/review/stale";
+import { describeOps } from "@/lib/trip/engine/labels";
 import type { TripOp } from "@/lib/trip/engine/ops";
 import { tripVersion, type Trip } from "@/lib/trip/schema";
 
@@ -11,7 +13,9 @@ const POLL_MS = 30_000;
 /** Quantas buscas depois da primeira, enquanto não há revisão: cobre o prazo da revisão (~4,5 min). */
 const MAX_POLLS = 9;
 
-type ReviewData = { findings: ReviewFinding[]; at: string | null; version: number | null };
+/** Uma correção que a revisão aplicou sozinha: o rótulo do motor e o achado de onde veio. */
+type AppliedFix = { label: string; id: string };
+type ReviewData = { findings: ReviewFinding[]; at: string | null; version: number | null; applied: AppliedFix[]; appliedVersion: number | null };
 type ApplyResult = "ok" | "conflict" | "failed";
 
 /** Bases (ordem e noites) e datas: quando mudam, a revisão ficou para trás e a página oferece revisar de novo. */
@@ -26,8 +30,10 @@ export type TripReview = ReturnType<typeof useTripReview>;
 /**
  * Estado da revisão do viajante experiente na página da viagem: os achados vêm só de `GET /review` (validados lá),
  * buscados ao abrir e de novo a cada 30 s enquanto não houver revisão. `applyOps` é o `patchTrip` da TripView (trava,
- * conflito, desfazer): a correção vai com a versão da revisão. Depois de aplicar uma, as outras correções ficam para
- * trás (índices e versão velhos) e só voltam numa nova revisão. `enabled` desliga tudo (leitura, link compartilhado).
+ * conflito, desfazer). A correção por dia/posição vai com a versão da revisão e fica para trás (stale.ts) quando a viagem
+ * muda ou outra é aplicada; a por base vai com a versão de agora e não fica. O que a revisão corrigiu sozinha (também
+ * em segundo plano) vem do servidor e aparece com "desfazer" enquanto for a última mudança da viagem.
+ * `enabled` desliga tudo (leitura, link compartilhado).
  */
 export function useTripReview(o: {
   trip: Trip;
@@ -43,9 +49,7 @@ export function useTripReview(o: {
   const tripId = trip.id;
   const [data, setData] = useState<ReviewData | null>(null);
   const [running, setRunning] = useState(false);
-  // rótulos do que a última revisão rodada nesta página corrigiu sozinha
-  const [applied, setApplied] = useState<string[]>([]);
-  // as correções em aberto ficaram para trás (aplicou-se uma, ou houve conflito)
+  // aplicou-se uma correção (ou houve conflito) desde que os achados chegaram: as por dia/posição ficaram para trás
   const [staleMark, setStaleMark] = useState(false);
   // o achado com uma ação em andamento (aplicar ou dispensar)
   const [pending, setPending] = useState<string | null>(null);
@@ -75,7 +79,7 @@ export function useTripReview(o: {
       const at = body?.at ?? null;
       if (body && at) {
         loadedRef.current = true;
-        setData({ findings: body.findings ?? [], at, version: body.version ?? null });
+        setData({ findings: body.findings ?? [], at, version: body.version ?? null, applied: body.applied ?? [], appliedVersion: body.appliedVersion ?? null });
         setReviewedKey(keyRef.current);
         return;
       }
@@ -105,8 +109,9 @@ export function useTripReview(o: {
       const res = await fetch(`/api/trips/${tripId}/review`, { method: "POST" }).catch(() => null);
       const body = (res ? await res.json().catch(() => ({})) : {}) as {
         findings?: ReviewFinding[];
-        applied?: { label: string }[];
+        applied?: AppliedFix[];
         version?: number;
+        appliedVersion?: number | null;
         error?: string;
       };
       if (!res?.ok) {
@@ -114,14 +119,13 @@ export function useTripReview(o: {
         return;
       }
       const findings = body.findings ?? [];
-      const labels = (body.applied ?? []).map((c) => c.label);
+      const applied = body.applied ?? [];
       syncedRef.current = null;
       loadedRef.current = true;
-      setData({ findings, at: new Date().toISOString(), version: body.version ?? null });
-      setApplied(labels);
+      setData({ findings, at: new Date().toISOString(), version: body.version ?? null, applied, appliedVersion: body.appliedVersion ?? null });
       setStaleMark(false);
       setReviewedKey(keyRef.current);
-      if (labels.length) onLogged();
+      if (applied.length) onLogged();
       showToast(tr.reviewed(findings.length), { ms: 4500 });
     } finally {
       runningRef.current = false;
@@ -166,18 +170,26 @@ export function useTripReview(o: {
 
   const apply = useCallback(
     async (f: ReviewFinding, ops: TripOp[]) => {
-      if (reviewVersion === null) return;
+      // por dia/posição: a versão da revisão (o motor recusa se a viagem mudou); por base: a de agora
+      const baseVersion = baseVersionFor(ops, { reviewVersion, tripVersion: currentVersion });
+      if (baseVersion === null) return;
       setPending(f.id);
       try {
-        const r = await applyOps(ops, reviewVersion, tr.changedSince);
-        // aplicada ou em conflito, as outras correções (índices e versão da revisão) ficaram para trás
+        const r = await applyOps(ops, baseVersion, tr.changedSince);
+        // aplicada ou em conflito, as outras correções por dia/posição ficaram para trás
         if (r !== "failed") setStaleMark(true);
         if (r === "ok") await dismissOnServer(f.id, true);
       } finally {
         setPending(null);
       }
     },
-    [reviewVersion, applyOps, dismissOnServer, tr.changedSince],
+    [reviewVersion, currentVersion, applyOps, dismissOnServer, tr.changedSince],
+  );
+
+  /** Esta correção (a única ou uma das opções) ficou para trás? */
+  const staleOps = useCallback(
+    (ops: TripOp[]) => isStale({ fix: ops }, { reviewVersion, tripVersion: currentVersion, appliedSince: staleMark }),
+    [reviewVersion, currentVersion, staleMark],
   );
 
   return {
@@ -185,10 +197,9 @@ export function useTripReview(o: {
     at: data?.at ?? null,
     running,
     pending,
-    // sem versão (revisão antiga) ou com a viagem em outra versão, as correções não valem mais
-    stale: staleMark || reviewVersion === null || reviewVersion !== currentVersion,
+    staleOps,
     // o que a revisão corrigiu sozinha, enquanto for a última mudança da viagem (o desfazer do servidor volta ela)
-    applied: reviewVersion !== null && reviewVersion === currentVersion ? applied : [],
+    applied: data && data.appliedVersion !== null && data.appliedVersion === currentVersion ? data.applied.map((a) => a.label) : [],
     structureChanged: !!data?.at && reviewedKey !== null && reviewedKey !== structureKey(trip),
     run,
     dismiss,
@@ -208,6 +219,7 @@ const quietCls = "btn-press min-h-9 rounded-full px-3 text-xs text-muted hover:b
  */
 export function ReviewFindings({ trip, review, busy, onUndo }: { trip: Trip; review: TripReview; busy: boolean; onUndo: () => void }) {
   const t = useT();
+  const locale = useLocale();
   const tr = t.review;
   const tc = t.checks;
   const locked = busy || review.running || review.pending !== null;
@@ -247,7 +259,9 @@ export function ReviewFindings({ trip, review, busy, onUndo }: { trip: Trip; rev
         <ul className="flex flex-col">
           {findings.map((f) => {
             const where = [f.day !== undefined ? tc.day(f.day) : undefined, baseName(f.baseId)].filter(Boolean).join(" · ");
-            const fixable = f.action !== "warn" && ((f.fix?.length ?? 0) > 0 || (f.options?.length ?? 0) > 0);
+            // a correção única e as opções, cada uma com o próprio "ficou para trás"
+            const choices = [...(f.fix?.length ? [{ label: tr.apply, ops: f.fix }] : []), ...(f.options ?? [])];
+            const fixable = f.action !== "warn" && choices.length > 0;
             return (
               <li key={f.id} className="border-b border-line py-3 text-[15px] last:border-b-0">
                 <p className="flex items-baseline gap-2.5 leading-snug">
@@ -274,19 +288,17 @@ export function ReviewFindings({ trip, review, busy, onUndo }: { trip: Trip; rev
                   </span>
                 </p>
                 <div className="mt-2 flex flex-wrap items-center gap-2 pl-4">
-                  {fixable && review.stale && <span className="text-xs text-muted">{tr.stale}</span>}
-                  {fixable && !review.stale && f.fix && f.fix.length > 0 && (
-                    <button type="button" disabled={locked} onClick={() => void review.apply(f, f.fix!)} className={actionCls}>
-                      {tr.apply}
-                    </button>
-                  )}
+                  {fixable && choices.some((c) => review.staleOps(c.ops)) && <span className="text-xs text-muted">{tr.stale}</span>}
                   {fixable &&
-                    !review.stale &&
-                    (f.options ?? []).map((opt, i) => (
-                      <button key={i} type="button" disabled={locked} onClick={() => void review.apply(f, opt.ops)} className={actionCls}>
-                        {opt.label}
-                      </button>
-                    ))}
+                    choices
+                      .filter((c) => !review.staleOps(c.ops))
+                      .map((c, i) => (
+                        <button key={i} type="button" disabled={locked} onClick={() => void review.apply(f, c.ops)} className={`${actionCls} h-auto py-1.5 text-left`}>
+                          {c.label}
+                          {/* o que a correção faz, nas palavras do motor (o rótulo acima é o do modelo) */}
+                          <span className="font-normal text-muted"> · {describeOps(c.ops, locale, baseName)}</span>
+                        </button>
+                      ))}
                   <button
                     type="button"
                     disabled={locked}

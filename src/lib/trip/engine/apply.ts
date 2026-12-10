@@ -9,7 +9,7 @@ import { planSingleBase } from "@/lib/frame/single-base";
 import { frameBudget } from "@/lib/frame/budget";
 import type { TripFrame } from "@/lib/frame/schema";
 import { chosenOf } from "../dayview";
-import { nightShifts, nightShiftsText, type NightShift } from "../night-limits";
+import { nightShifts } from "../night-limits";
 import { applyTripEdit, type TripEdit } from "../edit";
 import { reconcileLodging } from "../lodging";
 import { refineTrip, type RefineRequest } from "../refine";
@@ -19,6 +19,7 @@ import { reconcileDays } from "./days";
 import { findHotelByName, frameText, requireFrame, resolveBase } from "./hotels";
 import { OPS_TEXT } from "./ops.text";
 import { tripStage } from "../schema";
+import { labelOf, type Labelled } from "./labels";
 import { InternalOps, TripOpError, type OpChange, type TripOp } from "./ops";
 
 export type OpContext = {
@@ -30,76 +31,6 @@ export type OpContext = {
   onProgress?: (e: { op: number; message: string }) => void;
   /** Teto de buscas na SerpApi de quem chama (o turno da conversa): as buscas do esqueleto o somam ao teto de cada uma. */
   budget?: SearchBudget;
-};
-
-/** O que o rótulo sabe além da operação: o setNights leva as outras bases cujas noites mudaram junto. */
-type LabelExtra = { others?: NightShift[] };
-type Labelled = TripOp & LabelExtra;
-
-/** Um rótulo por tipo de operação: operação nova sem rótulo não compila. */
-type LabelFns = { [K in TripOp["kind"]]: (o: Extract<TripOp, { kind: K }> & LabelExtra) => string };
-
-const LABELS: Record<Locale, LabelFns> = {
-  pt: {
-    moveItem: (o) => `Dia ${o.day} reordenado.`,
-    moveToDay: (o) => `Parada movida para o dia ${o.toDay}.`,
-    updateItem: (o) => `Parada do dia ${o.day} atualizada.`,
-    removeItem: (o) => `Parada removida do dia ${o.day}.`,
-    addItem: (o) => `Parada adicionada ao dia ${o.day}.`,
-    updateDay: (o) => `Dia ${o.day} atualizado.`,
-    swapDays: (o) => `Dias ${o.dayA} e ${o.dayB} trocados.`,
-    renameTrip: () => "Viagem renomeada.",
-    addRule: () => "Regra adicionada.",
-    removeRule: () => "Regra removida.",
-    swapStop: (o) => `Parada trocada no dia ${o.day}.`,
-    refineDays: (o) => (o.day !== undefined ? `Dia ${o.day} ajustado.` : "Roteiro ajustado."),
-    setHotel: () => "Hotel trocado.",
-    setArea: () => "Bairro trocado.",
-    setCar: (o) => (o.use ? "Carro incluído." : "Carro removido."),
-    setFlight: () => "Voo trocado.",
-    setStayType: () => "Tipo de hospedagem trocado.",
-    pinHotel: (o) => `Hotel escolhido: ${o.name}.`,
-    setNights: (o) => `${o.base}: ${o.nights} ${o.nights === 1 ? "noite" : "noites"}${nightShiftsText(o.others)}.`,
-    removeBase: (o) => `Base ${o.base} removida.`,
-    addBase: (o) => `Base ${o.name} adicionada.`,
-    replaceBase: (o) => `Base ${o.base} trocada por ${o.name}.`,
-    setDates: (o) => `Datas: ${o.start} a ${o.end}.`,
-    cheaper: () => "Roteiro mais barato.",
-    frameCustom: () => "Esqueleto ajustado.",
-    setProfile: () => "Perfil atualizado.",
-    setOutline: () => "Esqueleto proposto.",
-    setDays: () => "Roteiro montado.",
-  },
-  en: {
-    moveItem: (o) => `Day ${o.day} reordered.`,
-    moveToDay: (o) => `Stop moved to day ${o.toDay}.`,
-    updateItem: (o) => `Stop on day ${o.day} updated.`,
-    removeItem: (o) => `Stop removed from day ${o.day}.`,
-    addItem: (o) => `Stop added to day ${o.day}.`,
-    updateDay: (o) => `Day ${o.day} updated.`,
-    swapDays: (o) => `Days ${o.dayA} and ${o.dayB} swapped.`,
-    renameTrip: () => "Trip renamed.",
-    addRule: () => "Rule added.",
-    removeRule: () => "Rule removed.",
-    swapStop: (o) => `Stop swapped on day ${o.day}.`,
-    refineDays: (o) => (o.day !== undefined ? `Day ${o.day} adjusted.` : "Itinerary adjusted."),
-    setHotel: () => "Hotel changed.",
-    setArea: () => "Neighborhood changed.",
-    setCar: (o) => (o.use ? "Car added." : "Car removed."),
-    setFlight: () => "Flight changed.",
-    setStayType: () => "Lodging type changed.",
-    pinHotel: (o) => `Hotel chosen: ${o.name}.`,
-    setNights: (o) => `${o.base}: ${o.nights} ${o.nights === 1 ? "night" : "nights"}${nightShiftsText(o.others)}.`,
-    removeBase: (o) => `Base ${o.base} removed.`,
-    addBase: (o) => `Base ${o.name} added.`,
-    replaceBase: (o) => `Base ${o.base} replaced by ${o.name}.`,
-    setDates: (o) => `Dates: ${o.start} to ${o.end}.`,
-    cheaper: () => "Cheaper itinerary.",
-    frameCustom: () => "Outline adjusted.",
-    setProfile: () => "Profile updated.",
-    setOutline: () => "Outline proposed.",
-    setDays: () => "Itinerary built.",
-  },
 };
 
 /** Os textos do motor, no idioma da viagem (pt e en mudam juntos). */
@@ -321,10 +252,6 @@ function applyInternalOp(trip: Trip, op: InternalOp): Trip {
       };
     }
   }
-}
-
-function labelOf(op: Labelled, locale: Locale): string {
-  return (LABELS[locale][op.kind] as (o: Labelled) => string)(op);
 }
 
 /**
