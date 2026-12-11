@@ -9,7 +9,7 @@ import { createTripStore } from "@/lib/trip/store";
 import { defaultChatStore } from "@/lib/chat/store";
 import { findingId } from "./policy";
 import type { ReviewFinding } from "./schema";
-import { dismissFinding, MAX_RUNS_PER_DAY, ReviewBusyError, ReviewCapError, reviewTrip, storedFindings } from "./service";
+import { dismissFinding, MAX_RUNS_PER_DAY, neutralizeStale, ReviewBusyError, ReviewCapError, reviewTrip, storedFindings } from "./service";
 import { REVIEW_TEXT } from "./service.text";
 import { runReview } from "./run";
 
@@ -257,6 +257,49 @@ describe("reviewTrip", () => {
     expect(a).toHaveLength(200);
     expect(a[0]).toBe("y1");
     expect(a[199]).toBe(autoFix.id);
+  });
+});
+
+describe("neutralizeStale (R8 I-1, m-2)", () => {
+  it("com lote aplicado: refineDays com day e setHotel por índice viram warn; por nome e sem day ficam ask", async () => {
+    const refineDay = mk({ message: "Refazer o dia 3.", day: 3, action: "ask", fix: [{ kind: "refineDays", day: 3, instruction: "Começar mais cedo." }] });
+    const refineAll = mk({ message: "Refazer tudo.", day: 4, action: "ask", fix: [{ kind: "refineDays", instruction: "Menos museus." }] });
+    const hotelIdx = mk({ message: "Outro hotel.", day: 5, action: "ask", fix: [{ kind: "setHotel", base: "porto", area: 0, stay: 1 }] });
+    const hotelName = mk({ message: "Hotel com garagem.", day: 2, action: "ask", fix: [{ kind: "setHotel", base: "porto", area: "Ribeira", stay: "Hotel A" }] });
+    mockRun.mockResolvedValue([autoFix, refineDay, refineAll, hotelIdx, hotelName]);
+    const r = await review();
+    const by = Object.fromEntries(r.findings.map((f) => [f.id, f]));
+    expect(by[refineDay.id].action).toBe("warn");
+    expect(by[refineDay.id].fix).toBeUndefined();
+    expect(by[hotelIdx.id].action).toBe("warn");
+    expect(by[refineAll.id].action).toBe("ask");
+    expect(by[hotelName.id].action).toBe("ask");
+    expect(by[hotelName.id].fix).toEqual(hotelName.fix);
+  });
+
+  it("tira só as opções por dia/posição; sobrando uma por base, segue ask; sem nada válido, warn", () => {
+    const mixed = mk({
+      message: "Dia 3 cheio.",
+      day: 3,
+      action: "ask",
+      fix: [{ kind: "removeItem", day: 3, index: 0 }],
+      options: [
+        { label: "Tirar Sintra", ops: [{ kind: "removeItem", day: 3, index: 0 }] },
+        { label: "Mais uma noite", ops: [{ kind: "setNights", base: "lisboa", nights: 4 }] },
+      ],
+    });
+    const out = neutralizeStale(mixed, "pt");
+    expect(out.action).toBe("ask");
+    expect(out.fix).toBeUndefined();
+    expect(out.options).toEqual([{ label: "Mais uma noite", ops: [{ kind: "setNights", base: "lisboa", nights: 4 }] }]);
+    expect(out.message).toBe("Dia 3 cheio.");
+
+    const onlyIndex = { ...mixed, options: [mixed.options![0]] };
+    const gone = neutralizeStale(onlyIndex, "en");
+    expect(gone.action).toBe("warn");
+    expect(gone.fix).toBeUndefined();
+    expect(gone.options).toBeUndefined();
+    expect(gone.message).toBe("Dia 3 cheio. (review again to fix)");
   });
 });
 

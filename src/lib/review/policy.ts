@@ -62,8 +62,9 @@ function opIsAuto(op: Op, trip?: Trip): boolean {
     }
   }
   if (op.kind === "updateItem") {
-    const patch = op.patch as Record<string, unknown>;
-    return Object.entries(patch).every(([k, v]) => v === undefined || k === "slot" || k === "time");
+    // patch vazio não muda nada: não é correção automática
+    const set = Object.entries(op.patch as Record<string, unknown>).filter(([, v]) => v !== undefined);
+    return set.length > 0 && set.every(([k]) => k === "slot" || k === "time");
   }
   return true;
 }

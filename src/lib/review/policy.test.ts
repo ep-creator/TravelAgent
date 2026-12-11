@@ -99,6 +99,10 @@ describe("regras extras", () => {
     const [b] = enforcePolicy([base({ options: [{ label: "x", ops: [{ kind: "moveItem", day: 1, index: 0, toIndex: 1 }] }] })], { dismissed: [] });
     expect(b.action).toBe("ask");
   });
+  it("R8 m-1: updateItem com patch vazio não é auto", () => {
+    expect(act([{ kind: "updateItem", day: 1, index: 0, patch: {} }])).toBe("ask");
+    expect(act([{ kind: "updateItem", day: 1, index: 0, patch: { slot: undefined } }])).toBe("ask");
+  });
   it("time null segue auto; tip null vira ask", () => {
     expect(act([{ kind: "updateItem", day: 1, index: 0, patch: { time: null } }])).toBe("auto");
     expect(act([{ kind: "updateItem", day: 1, index: 0, patch: { tip: null } }])).toBe("ask");

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
+import type { TripOp } from "@/lib/trip/engine/ops";
 import type { ReviewFinding } from "./schema";
-import { baseVersionFor, isStale, usesIndex } from "./stale";
+import { baseVersionFor, isStale, opUsesIndex, usesIndex } from "./stale";
 
 const byIndex: Pick<ReviewFinding, "fix" | "options"> = { fix: [{ kind: "moveToDay", fromDay: 2, index: 0, toDay: 3 }] };
 const byBase: Pick<ReviewFinding, "fix" | "options"> = { fix: [{ kind: "setCar", base: "lisboa", use: false }] };
@@ -44,5 +45,26 @@ describe("baseVersionFor", () => {
     expect(baseVersionFor(byBase.fix!, { reviewVersion: null, tripVersion: 5 })).toBe(5);
     expect(usesIndex([{ kind: "addItem" }])).toBe(true);
     expect(usesIndex([{ kind: "addRule" }])).toBe(false);
+  });
+});
+
+describe("opUsesIndex (R8 I-1): alvo por dia ou posição fora de INDEX_OPS", () => {
+  const fx = (...ops: TripOp[]) => ({ fix: ops });
+  const drift = { reviewVersion: 4, tripVersion: 5, appliedSince: false };
+
+  it("refineDays com day é por dia (fica para trás); sem day, não", () => {
+    expect(opUsesIndex({ kind: "refineDays", day: 2, instruction: "x" } as never)).toBe(true);
+    expect(opUsesIndex({ kind: "refineDays", instruction: "x" } as never)).toBe(false);
+    expect(isStale(fx({ kind: "refineDays", day: 2, instruction: "Começar cedo." }), drift)).toBe(true);
+    expect(isStale(fx({ kind: "refineDays", instruction: "Começar cedo." }), drift)).toBe(false);
+  });
+
+  it("setHotel/setArea com bairro ou hotel por índice são por posição; por nome, não", () => {
+    expect(isStale(fx({ kind: "setHotel", base: "lisboa", area: 0, stay: "Hotel A" }), drift)).toBe(true);
+    expect(isStale(fx({ kind: "setHotel", base: "lisboa", area: "Alfama", stay: 1 }), drift)).toBe(true);
+    expect(isStale(fx({ kind: "setArea", base: "lisboa", area: 2 }), drift)).toBe(true);
+    expect(isStale(fx({ kind: "setHotel", base: "lisboa", area: "Alfama", stay: "Hotel A" }), drift)).toBe(false);
+    expect(isStale(fx({ kind: "setArea", base: "lisboa", area: "Alfama" }), drift)).toBe(false);
+    expect(baseVersionFor([{ kind: "setArea", base: "lisboa", area: 2 }] as never, { reviewVersion: 4, tripVersion: 5 })).toBe(4);
   });
 });

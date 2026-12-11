@@ -239,18 +239,30 @@ function dropNullAt(root: unknown, path: readonly PropertyKey[]): boolean {
 }
 
 /**
- * Uma operação do modelo, validada no esquema público. O `null` que o esquema recusa (opcional mandado como null,
- * ex.: `"slot": null`) sai e a op é validada de novo; o `null` que ele aceita (ex.: `patch.time: null`, limpar o
- * horário) fica. Op que ainda falha: null.
+ * Onde um `null` recusado pode sair: só campos que não apontam o alvo (período, papel, dica, duração e o que vai no
+ * `patch`). Nunca day, index, base, area, stay nem placeId: tirar `refineDays.day` faria a op valer para a viagem
+ * inteira. Op com null nesses campos continua inválida e cai.
+ */
+const NULL_DROPPABLE: ReadonlySet<PropertyKey> = new Set(["slot", "role", "tip", "durationMin"]);
+const nullDroppable = (path: readonly PropertyKey[]) =>
+  (path.length === 1 && NULL_DROPPABLE.has(path[0])) || (path.length === 2 && path[0] === "patch");
+
+/**
+ * Uma operação do modelo, validada no esquema público. O `null` que o esquema recusa num campo que não aponta o alvo
+ * (ex.: `"slot": null`) sai e a op é validada de novo; o `null` que ele aceita (ex.: `patch.time: null`, limpar o
+ * horário) fica. updateItem com `patch` vazio (nada a mudar) não vale. Op que ainda falha: null.
  */
 function cleanOp(raw: unknown): Op | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const cur = structuredClone(raw);
   for (let i = 0; i < 4; i++) {
     const p = PublicTripOpSchema.safeParse(cur);
-    if (p.success) return p.data;
+    if (p.success) {
+      if (p.data.kind === "updateItem" && !Object.values(p.data.patch).some((v) => v !== undefined)) return null;
+      return p.data;
+    }
     let changed = false;
-    for (const issue of p.error.issues) if (dropNullAt(cur, issue.path)) changed = true;
+    for (const issue of p.error.issues) if (nullDroppable(issue.path) && dropNullAt(cur, issue.path)) changed = true;
     if (!changed) return null;
   }
   return null;
@@ -324,9 +336,12 @@ function domainOf(title: string): string {
   return /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(d) ? d : "";
 }
 
+/** Site de uma URL das notas, sem "www."; URL com usuário/senha (`user@host`, que engana o olho) não conta: "". */
 const hostOf = (url: string) => {
   try {
-    return new URL(url).hostname.toLowerCase().replace(/^www\./, "");
+    const u = new URL(url);
+    if (u.username || u.password) return "";
+    return u.hostname.toLowerCase().replace(/^www\./, "");
   } catch {
     return "";
   }
@@ -338,7 +353,8 @@ const hostOf = (url: string) => {
  * Sem fontes da busca, as URLs das notas servem de reserva (não listadas).
  */
 export function reviewSources(grounding: Source[], notes: string): { listed: Source[]; allowed: Set<string>; readable: Map<string, string> } {
-  const noteUrls = [...new Set(urlsIn(notes).filter((u) => u.length <= MAX_URL))];
+  // URL com usuário/senha não serve nem de reserva (hostOf devolve "")
+  const noteUrls = [...new Set(urlsIn(notes).filter((u) => u.length <= MAX_URL && hostOf(u) !== ""))];
   if (!grounding.length) return { listed: [], allowed: new Set(noteUrls), readable: new Map() };
   const listed: Source[] = [];
   const seen = new Set<string>();
@@ -352,7 +368,7 @@ export function reviewSources(grounding: Source[], notes: string): { listed: Sou
     const d = domainOf(s.title);
     const same = d ? noteUrls.filter((u) => {
       const h = hostOf(u);
-      return h === d || h.endsWith(`.${d}`);
+      return h !== "" && (h === d || h.endsWith(`.${d}`));
     }) : [];
     if (!same.length) {
       add(s);

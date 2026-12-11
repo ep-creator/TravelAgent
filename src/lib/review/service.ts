@@ -46,14 +46,18 @@ const runsToday = (review: ReviewState | undefined, today: string) => (review?.r
 
 const STALE = { pt: " (revise de novo para corrigir)", en: " (review again to fix)" } satisfies Record<Locale, string>;
 
-/** Achado `ask` cuja correção usa dia/posição vira `warn` sem correção (o id fica). */
-function neutralizeStale(f: ReviewFinding, locale: Locale): ReviewFinding {
-  if (f.action !== "ask") return f;
-  // por dia/posição (stale.ts): depois de um lote aplicado, os índices mudaram e a correção não vale mais
-  if (!usesIndex(findingOps(f))) return f;
-  const { fix: _fix, options: _options, ...rest } = f;
-  void _fix;
-  void _options;
+/**
+ * Depois de um lote aplicado, as correções por dia/posição (usesIndex, stale.ts) de um achado `ask` ficaram velhas e
+ * saem: a correção única e cada opção, uma a uma. Sobrando alguma por base, o achado segue `ask`; sem nada, vira
+ * `warn` sem correção, com o aviso de revisar de novo (o id fica).
+ */
+export function neutralizeStale(f: ReviewFinding, locale: Locale): ReviewFinding {
+  if (f.action !== "ask" || !usesIndex(findingOps(f))) return f;
+  const { fix, options, ...rest } = f;
+  const keptFix = fix && fix.length && !usesIndex(fix) ? fix : undefined;
+  const keptOptions = (options ?? []).filter((o) => !usesIndex(o.ops));
+  if (keptFix || keptOptions.length)
+    return { ...rest, ...(keptFix ? { fix: keptFix } : {}), ...(keptOptions.length ? { options: keptOptions } : {}) };
   return { ...rest, action: "warn", message: rest.message.slice(0, 400 - STALE[locale].length) + STALE[locale] };
 }
 

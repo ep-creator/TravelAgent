@@ -360,6 +360,35 @@ describe("runReview", () => {
       expect(b.fix).toEqual([{ kind: "updateItem", day: 3, index: 0, patch: { time: null } }]);
     });
 
+    it("R8 I-2: null em campo de alvo nunca sai (refineDays day:null não vira a viagem inteira); a op cai", async () => {
+      const out = await run(
+        structModel([
+          finding({ action: "ask", fix: [{ kind: "refineDays", day: null, instruction: "Começar cedo." }] }),
+          finding({ day: 3, message: "Sintra.", action: "ask", fix: [{ kind: "moveItem", day: 3, index: null, toIndex: 0 }] }),
+          finding({ day: 4, message: "Ribeira.", action: "ask", fix: [{ kind: "setHotel", base: "porto", area: null, stay: 0 }] }),
+          finding({ day: 5, message: "Lello.", action: "ask", fix: [{ kind: "swapStop", day: 5, index: 0, placeId: null, why: "" }] }),
+        ]),
+      );
+      expect(out).toHaveLength(4);
+      for (const f of out) {
+        expect(f.fix).toBeUndefined();
+        expect(f.action).toBe("warn");
+      }
+    });
+
+    it("R8 m-1: updateItem com patch vazio (ou só com null recusado) não vale; nunca vira auto", async () => {
+      const out = await run(
+        structModel([
+          finding({ action: "auto", fix: [{ kind: "updateItem", day: 2, index: 0, patch: {} }] }),
+          finding({ day: 3, message: "Sintra.", action: "auto", fix: [{ kind: "updateItem", day: 3, index: 0, patch: { slot: null } }] }),
+        ]),
+      );
+      for (const f of out) {
+        expect(f.fix).toBeUndefined();
+        expect(f.action).toBe("warn");
+      }
+    });
+
     it("op proibida (removeRule) some da correção pela política: o achado vira warn", async () => {
       const out = await run(structModel([finding({ action: "ask", fix: [{ kind: "removeRule", id: "r1" }] })]));
       expect(out[0].fix).toBeUndefined();
@@ -411,6 +440,23 @@ describe("runReview", () => {
       expect(r.listed[0].title).toBe("kunsthaus.ch");
       expect(r.readable.get(REDIRECT)).toBe("https://www.kunsthaus.ch/en/visit/");
       expect(r.allowed.has("https://naoesta.example/x")).toBe(false);
+    });
+
+    it("R8 m-3: domínio parecido (evil-kunsthaus.ch) não casa com kunsthaus.ch", () => {
+      const r = reviewSources([{ url: REDIRECT, title: "kunsthaus.ch" }], "Ver https://evil-kunsthaus.ch/visit e https://kunsthaus.ch.evil.example/x.");
+      expect(r.listed.map((s) => s.url)).toEqual([REDIRECT]);
+      expect(r.readable.size).toBe(0);
+      expect(r.allowed.has("https://evil-kunsthaus.ch/visit")).toBe(false);
+    });
+
+    it("R8 m-3: URL com usuário (user@host) não casa nem serve de reserva, mesmo apontando o site certo", () => {
+      const tricky = "Ver https://kunsthaus.ch@evil.example/x e https://user@www.kunsthaus.ch/visit.";
+      const r = reviewSources([{ url: REDIRECT, title: "kunsthaus.ch" }], tricky);
+      expect(r.listed.map((s) => s.url)).toEqual([REDIRECT]);
+      expect(r.readable.size).toBe(0);
+      expect(r.allowed.has("https://kunsthaus.ch@evil.example/x")).toBe(false);
+      const fallback = reviewSources([], tricky);
+      expect(fallback.allowed.size).toBe(0);
     });
 
     it("o achado que cita o redirect sai com a URL legível; as fontes vão dentro do bloco de dados", async () => {
