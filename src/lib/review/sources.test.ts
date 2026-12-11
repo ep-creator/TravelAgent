@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { isRedirectUrl, resolveSources } from "./sources";
+import { isFetchable, isRedirectUrl, resolveSources } from "./sources";
 
 const R = (id: string) => `https://vertexaisearch.cloud.google.com/grounding-api-redirect/${id}`;
 const asFetch = (f: unknown) => f as typeof fetch;
@@ -90,5 +90,50 @@ describe("resolveSources", () => {
     const { sources } = await resolveSources([{ url: R("a"), title: "x" }, { url: "https://ok.example/", title: "ok" }], { fetch: asFetch(f) });
     expect(sources.some((s) => isRedirectUrl(s.url))).toBe(false);
     expect(sources).toHaveLength(1);
+  });
+
+  it("nunca faz pedido com usuário/senha, porta ou http", async () => {
+    const f = vi.fn(async () => redirect("https://x.example/"));
+    const bad = [
+      "https://user:pw@vertexaisearch.cloud.google.com/a",
+      "https://vertexaisearch.cloud.google.com:8443/a",
+      "http://vertexaisearch.cloud.google.com/a",
+    ];
+    const { sources } = await resolveSources(bad.map((url) => ({ url, title: "x" })), { fetch: asFetch(f) });
+    expect(f).not.toHaveBeenCalled();
+    expect(sources).toEqual([]);
+    expect(isFetchable(R("a"))).toBe(true);
+  });
+
+  it("host com ponto final conta como o host de redirecionamento", async () => {
+    expect(isRedirectUrl("https://vertexaisearch.cloud.google.com./a")).toBe(true);
+    const f = vi.fn(async () => redirect("https://vertexaisearch.cloud.google.com./b"));
+    const { sources } = await resolveSources([{ url: R("a"), title: "x" }], { fetch: asFetch(f) });
+    expect(sources).toEqual([]);
+  });
+
+  it("o tempo total é duro mesmo com fetch que ignora o sinal", async () => {
+    const f = vi.fn(() => new Promise<Response>(() => {}));
+    const t0 = Date.now();
+    await resolveSources([{ url: R("a"), title: "x" }], { fetch: asFetch(f), timeoutMs: 5000, totalMs: 60 });
+    expect(Date.now() - t0).toBeLessThan(400);
+  });
+
+  it("o sinal externo aborta a resolução", async () => {
+    const f = vi.fn(() => new Promise<Response>(() => {}));
+    const ctl = new AbortController();
+    setTimeout(() => ctl.abort(), 30);
+    const t0 = Date.now();
+    const { sources } = await resolveSources([{ url: R("a"), title: "x" }], { fetch: asFetch(f), timeoutMs: 5000, totalMs: 5000, signal: ctl.signal });
+    expect(sources).toEqual([]);
+    expect(Date.now() - t0).toBeLessThan(400);
+  });
+
+  it("fetch que lança de forma síncrona conta como falha", async () => {
+    const f = vi.fn(() => {
+      throw new Error("boom");
+    });
+    const { sources } = await resolveSources([{ url: R("a"), title: "x" }, { url: "https://ok.example/", title: "ok" }], { fetch: asFetch(f) });
+    expect(sources.map((s) => s.url)).toEqual(["https://ok.example/"]);
   });
 });

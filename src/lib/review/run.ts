@@ -443,7 +443,7 @@ export async function runReview(o: {
   o.signal?.throwIfAborted();
 
   // links temporários da busca viram a URL legível do destino; o que não resolveu fica fora da lista
-  const res = sources.some((s) => isRedirectUrl(s.url)) ? await resolveSources(sources, { fetch: o.fetch }) : null;
+  const res = sources.some((s) => isRedirectUrl(s.url)) ? await resolveSources(sources, { fetch: o.fetch, signal: o.signal }) : null;
   if (res) sources = res.sources.filter((s) => s.url.length <= MAX_URL).concat(sources.filter((s) => isRedirectUrl(s.url) && !res.resolved.has(s.url)));
   o.signal?.throwIfAborted();
 

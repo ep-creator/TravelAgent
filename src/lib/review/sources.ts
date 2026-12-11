@@ -7,10 +7,22 @@ const MAX_CONCURRENT = 8;
 const DEFAULT_TIMEOUT_MS = 3000;
 const DEFAULT_TOTAL_MS = 8000;
 
-/** A URL é um link temporário da busca (hostname exatamente igual ao host de redirecionamento). */
+const hostName = (u: URL) => u.hostname.toLowerCase().replace(/\.+$/, "");
+
+/** A URL é um link temporário da busca (hostname exatamente igual ao host de redirecionamento; vale só para filtrar/gravar). */
 export function isRedirectUrl(url: string): boolean {
   try {
-    return new URL(url).hostname.toLowerCase() === REDIRECT_HOST;
+    return hostName(new URL(url)) === REDIRECT_HOST;
+  } catch {
+    return false;
+  }
+}
+
+/** Só estas URLs recebem pedido: host exato, https, sem usuário/senha e sem porta. */
+export function isFetchable(url: string): boolean {
+  try {
+    const u = new URL(url);
+    return hostName(u) === REDIRECT_HOST && u.protocol === "https:" && !u.username && !u.password && u.port === "";
   } catch {
     return false;
   }
@@ -22,7 +34,7 @@ function acceptTarget(location: string, base: string): string | null {
     const u = new URL(location, base);
     if (u.protocol !== "http:" && u.protocol !== "https:") return null;
     if (u.username || u.password) return null;
-    if (u.hostname.toLowerCase() === REDIRECT_HOST) return null;
+    if (hostName(u) === REDIRECT_HOST) return null;
     return u.href;
   } catch {
     return null;
@@ -43,7 +55,14 @@ async function peek(fetchFn: typeof fetch, method: "HEAD" | "GET", url: string, 
         resolve(null);
       }, timeoutMs);
     });
-    const req = fetchFn(url, { method, redirect: "manual", signal: ctl.signal }).then(
+    const aborted = new Promise<null>((resolve) => outer.addEventListener("abort", () => resolve(null), { once: true }));
+    let started: Promise<Response>;
+    try {
+      started = fetchFn(url, { method, redirect: "manual", signal: ctl.signal });
+    } catch {
+      return null;
+    }
+    const req = started.then(
       (r) => {
         // não lemos o corpo: solta a conexão
         void r.body?.cancel?.().catch(() => {});
@@ -51,7 +70,7 @@ async function peek(fetchFn: typeof fetch, method: "HEAD" | "GET", url: string, 
       },
       () => null,
     );
-    return await Promise.race([req, timeout]);
+    return await Promise.race([req, timeout, aborted]);
   } finally {
     if (timer) clearTimeout(timer);
     outer.removeEventListener("abort", onOuter);
@@ -73,15 +92,24 @@ async function resolveOne(fetchFn: typeof fetch, url: string, timeoutMs: number,
  */
 export async function resolveSources(
   sources: Source[],
-  opts: { fetch?: typeof fetch; timeoutMs?: number; totalMs?: number } = {},
+  opts: { fetch?: typeof fetch; timeoutMs?: number; totalMs?: number; signal?: AbortSignal } = {},
 ): Promise<{ sources: Source[]; resolved: Map<string, string> }> {
   const fetchFn = opts.fetch ?? fetch;
   const timeoutMs = opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const outerCtl = new AbortController();
-  const totalTimer = setTimeout(() => outerCtl.abort(), opts.totalMs ?? DEFAULT_TOTAL_MS);
+  let totalTimer: ReturnType<typeof setTimeout> | undefined;
+  const totalLimit = new Promise<void>((resolve) => {
+    totalTimer = setTimeout(() => {
+      outerCtl.abort();
+      resolve();
+    }, opts.totalMs ?? DEFAULT_TOTAL_MS);
+  });
+  const onExt = () => outerCtl.abort();
+  if (opts.signal?.aborted) outerCtl.abort();
+  else opts.signal?.addEventListener("abort", onExt, { once: true });
   const resolved = new Map<string, string>();
   try {
-    const todo = [...new Set(sources.filter((s) => isRedirectUrl(s.url)).map((s) => s.url))];
+    const todo = [...new Set(sources.filter((s) => isFetchable(s.url)).map((s) => s.url))];
     let next = 0;
     const worker = async () => {
       while (next < todo.length && !outerCtl.signal.aborted) {
@@ -90,17 +118,19 @@ export async function resolveSources(
         if (dest) resolved.set(url, dest);
       }
     };
-    await Promise.all(Array.from({ length: Math.min(MAX_CONCURRENT, todo.length) }, worker));
+    await Promise.race([Promise.all(Array.from({ length: Math.min(MAX_CONCURRENT, todo.length) }, worker)), totalLimit]);
   } finally {
     clearTimeout(totalTimer);
+    opts.signal?.removeEventListener("abort", onExt);
   }
   const out: Source[] = [];
   const seen = new Set<string>();
+  const snapshot = new Map(resolved);
   for (const s of sources) {
-    const url = isRedirectUrl(s.url) ? resolved.get(s.url) : s.url;
+    const url = isRedirectUrl(s.url) ? snapshot.get(s.url) : s.url;
     if (!url || seen.has(url)) continue;
     seen.add(url);
     out.push(isRedirectUrl(s.url) ? { url, title: new URL(url).hostname.replace(/^www\./, "") } : { url, title: s.title });
   }
-  return { sources: out, resolved };
+  return { sources: out, resolved: snapshot };
 }
