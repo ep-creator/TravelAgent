@@ -436,7 +436,7 @@ describe("runReview", () => {
         ],
         notes,
       );
-      expect(r.listed.map((s) => s.url)).toEqual(["https://www.kunsthaus.ch/en/visit/", "https://vertexaisearch.cloud.google.com/grounding-api-redirect/Zz"]);
+      expect(r.listed.map((s) => s.url)).toEqual(["https://www.kunsthaus.ch/en/visit/"]);
       expect(r.listed[0].title).toBe("kunsthaus.ch");
       expect(r.readable.get(REDIRECT)).toBe("https://www.kunsthaus.ch/en/visit/");
       expect(r.allowed.has("https://naoesta.example/x")).toBe(false);
@@ -444,7 +444,7 @@ describe("runReview", () => {
 
     it("R8 m-3: domínio parecido (evil-kunsthaus.ch) não casa com kunsthaus.ch", () => {
       const r = reviewSources([{ url: REDIRECT, title: "kunsthaus.ch" }], "Ver https://evil-kunsthaus.ch/visit e https://kunsthaus.ch.evil.example/x.");
-      expect(r.listed.map((s) => s.url)).toEqual([REDIRECT]);
+      expect(r.listed).toEqual([]);
       expect(r.readable.size).toBe(0);
       expect(r.allowed.has("https://evil-kunsthaus.ch/visit")).toBe(false);
     });
@@ -452,7 +452,7 @@ describe("runReview", () => {
     it("R8 m-3: URL com usuário (user@host) não casa nem serve de reserva, mesmo apontando o site certo", () => {
       const tricky = "Ver https://kunsthaus.ch@evil.example/x e https://user@www.kunsthaus.ch/visit.";
       const r = reviewSources([{ url: REDIRECT, title: "kunsthaus.ch" }], tricky);
-      expect(r.listed.map((s) => s.url)).toEqual([REDIRECT]);
+      expect(r.listed).toEqual([]);
       expect(r.readable.size).toBe(0);
       expect(r.allowed.has("https://kunsthaus.ch@evil.example/x")).toBe(false);
       const fallback = reviewSources([], tricky);
@@ -476,7 +476,8 @@ describe("runReview", () => {
         finding({ day: 3, message: "Sintra.", source: { url: "https://www.kunsthaus.ch/en/visit/", title: "Kunsthaus" } }),
         finding({ day: 4, message: "Ribeira.", source: { url: "https://naoesta.example/x", title: "x" } }),
       ]);
-      const out = await runReview({ trip: lodgingTrip(), model, searchModel: search, locale: "pt", dismissed: [] });
+      const noNet = vi.fn(async () => new Response(null, { status: 404 }));
+      const out = await runReview({ trip: lodgingTrip(), model, searchModel: search, locale: "pt", dismissed: [], fetch: noNet as unknown as typeof fetch });
       expect(out.find((f) => f.day === 2)?.source).toEqual({ url: "https://www.kunsthaus.ch/en/visit/", title: "kunsthaus.ch" });
       expect(out.find((f) => f.day === 3)?.source?.url).toBe("https://www.kunsthaus.ch/en/visit/");
       expect(out.find((f) => f.day === 4)?.source).toBeUndefined();
@@ -488,6 +489,39 @@ describe("runReview", () => {
       // a lista vem antes do fecho do bloco das notas
       expect(user.indexOf('\\"\\"\\"', sourcesAt)).toBeGreaterThan(sourcesAt);
       expect(user).not.toContain(REDIRECT);
+    });
+
+    it("redirect resolvido vira fonte legível (título = domínio do destino); o que não resolveu fica fora e nada grava o redirect", async () => {
+      const R2 = "https://vertexaisearch.cloud.google.com/grounding-api-redirect/Zz";
+      const search = new MockLanguageModelV4({
+        doGenerate: {
+          content: [
+            { type: "text", text: "Nota sem URL." },
+            { type: "source", sourceType: "url", id: "s0", url: REDIRECT, title: "sbb.ch" },
+            { type: "source", sourceType: "url", id: "s1", url: R2, title: "outro.ch" },
+          ],
+          finishReason: finish,
+          usage,
+          warnings: [],
+        },
+      });
+      const model = structModel([
+        finding({ source: { url: REDIRECT, title: "sbb.ch" } }),
+        finding({ day: 3, message: "Sintra.", source: { url: R2, title: "outro.ch" } }),
+      ]);
+      const fakeFetch = vi.fn(async (url: string | URL | Request) =>
+        String(url) === REDIRECT
+          ? new Response(null, { status: 302, headers: { location: "https://www.sbb.ch/pt/horarios" } })
+          : new Response(null, { status: 404 }),
+      );
+      const out = await runReview({ trip: lodgingTrip(), model, searchModel: search, locale: "pt", dismissed: [], fetch: fakeFetch as unknown as typeof fetch });
+      expect(out.find((f) => f.day === 2)?.source).toEqual({ url: "https://www.sbb.ch/pt/horarios", title: "sbb.ch" });
+      expect(out.find((f) => f.day === 3)?.source).toBeUndefined();
+      expect(out.every((f) => !f.source || !f.source.url.includes("vertexaisearch"))).toBe(true);
+      const msgs = model.doGenerateCalls[0].prompt;
+      const user = JSON.stringify(msgs[msgs.length - 1]);
+      expect(user).toContain("https://www.sbb.ch/pt/horarios");
+      expect(user).not.toContain("vertexaisearch");
     });
 
     it(`passa até ${MAX_SOURCES} fontes da busca ao passo 2`, async () => {

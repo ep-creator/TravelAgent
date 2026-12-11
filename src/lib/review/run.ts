@@ -9,6 +9,7 @@ import { RuleInputSchema } from "@/lib/trip/traveler-rules";
 import { CHECKLIST } from "./checklist.text";
 import { enforcePolicy, findingId } from "./policy";
 import { ModelFindingSchema, REVIEW_CATEGORIES, type ReviewFinding } from "./schema";
+import { isRedirectUrl, resolveSources } from "./sources";
 
 /** Teto de achados aceitos do modelo por rodada (a política ainda corta para 8). */
 const MAX_MODEL_FINDINGS = 12;
@@ -320,7 +321,8 @@ function salvage(raw: unknown, known: Map<string, string>, allowed: Set<string>,
   if (!f) return null;
   if (f.source) {
     const url = readable.get(f.source.url) ?? f.source.url;
-    if (allowed.has(url)) f = { ...f, source: { url, title: f.source.title } };
+    // nunca grava o link temporário da busca, mesmo que tenha passado pela lista
+    if (allowed.has(url) && !isRedirectUrl(url)) f = { ...f, source: { url, title: f.source.title } };
     else {
       const { source: _s, ...rest } = f;
       void _s;
@@ -354,13 +356,14 @@ const hostOf = (url: string) => {
  */
 export function reviewSources(grounding: Source[], notes: string): { listed: Source[]; allowed: Set<string>; readable: Map<string, string> } {
   // URL com usuário/senha não serve nem de reserva (hostOf devolve "")
-  const noteUrls = [...new Set(urlsIn(notes).filter((u) => u.length <= MAX_URL && hostOf(u) !== ""))];
+  const noteUrls = [...new Set(urlsIn(notes).filter((u) => u.length <= MAX_URL && hostOf(u) !== "" && !isRedirectUrl(u)))];
   if (!grounding.length) return { listed: [], allowed: new Set(noteUrls), readable: new Map() };
   const listed: Source[] = [];
   const seen = new Set<string>();
   const readable = new Map<string, string>();
   const add = (s: Source) => {
-    if (seen.has(s.url) || listed.length >= MAX_SOURCES) return;
+    // link temporário da busca que não achou par legível nas notas: não é listado
+    if (isRedirectUrl(s.url) || seen.has(s.url) || listed.length >= MAX_SOURCES) return;
     seen.add(s.url);
     listed.push(s);
   };
@@ -395,6 +398,8 @@ export async function runReview(o: {
   dismissed: string[];
   signal?: AbortSignal;
   now?: Date;
+  /** Só para testes: o `fetch` que resolve os links temporários da busca. */
+  fetch?: typeof fetch;
 }): Promise<ReviewFinding[]> {
   const T = TEXT[o.locale];
   const today = T.today((o.now ?? new Date()).toISOString().slice(0, 10));
@@ -437,8 +442,15 @@ export async function runReview(o: {
   }
   o.signal?.throwIfAborted();
 
+  // links temporários da busca viram a URL legível do destino; o que não resolveu fica fora da lista
+  const res = sources.some((s) => isRedirectUrl(s.url)) ? await resolveSources(sources, { fetch: o.fetch }) : null;
+  if (res) sources = res.sources.filter((s) => s.url.length <= MAX_URL).concat(sources.filter((s) => isRedirectUrl(s.url) && !res.resolved.has(s.url)));
+  o.signal?.throwIfAborted();
+
   // 2. estrutura
   const { listed, allowed, readable } = reviewSources(sources, notes);
+  // o achado que cita o link temporário original sai com o destino resolvido
+  for (const [from, to] of res?.resolved ?? []) if (!readable.has(from) && allowed.has(to)) readable.set(from, to);
   const known = new Map([...sources, ...listed].map((s) => [s.url, s.title]));
   // notas e fontes no mesmo bloco de dados (não são instruções)
   const research = notes.trim()
