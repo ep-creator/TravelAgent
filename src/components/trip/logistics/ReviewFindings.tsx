@@ -1,12 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useLocale, useT } from "@/lib/i18n/client";
+import { useT } from "@/lib/i18n/client";
 import type { ReviewFinding } from "@/lib/review/schema";
 import { baseVersionFor, isStale } from "@/lib/review/stale";
-import { describeOps } from "@/lib/trip/engine/labels";
 import type { TripOp } from "@/lib/trip/engine/ops";
 import { tripVersion, type Trip } from "@/lib/trip/schema";
+import { actionCls, FindingCard } from "./FindingCard";
 
 /** Espera entre as buscas dos achados enquanto não há revisão (a montagem dispara uma em segundo plano). */
 const POLL_MS = 30_000;
@@ -15,7 +15,17 @@ const MAX_POLLS = 9;
 
 /** Uma correção que a revisão aplicou sozinha: o rótulo do motor e o achado de onde veio. */
 type AppliedFix = { label: string; id: string };
-type ReviewData = { findings: ReviewFinding[]; at: string | null; version: number | null; applied: AppliedFix[]; appliedVersion: number | null };
+type ReviewData = {
+  findings: ReviewFinding[];
+  at: string | null;
+  version: number | null;
+  applied: AppliedFix[];
+  appliedVersion: number | null;
+  /** Ids que o viajante ignorou (os outros fechados foram resolvidos): o cartão da conversa diz qual. */
+  ignored: string[];
+};
+/** O estado de um achado citado na conversa: aberto (cartão com botões), resolvido ou ignorado (cartão apagado). */
+export type FindingStatus = "open" | "resolved" | "ignored";
 type ApplyResult = "ok" | "conflict" | "failed";
 
 /** Bases (ordem e noites) e datas: quando mudam, a revisão ficou para trás e a página oferece revisar de novo. */
@@ -41,7 +51,7 @@ export function useTripReview(o: {
   loadLatest: () => Promise<void>;
   showToast: (msg: string, opts?: { ms?: number }) => void;
   applyOps: (ops: TripOp[], baseVersion: number, conflictMessage: string) => Promise<ApplyResult>;
-  /** A revisão corrigiu algo sozinha e deixou uma linha de registro na conversa. */
+  /** Uma revisão terminou ou chegou (pode ter deixado uma mensagem na conversa): a gaveta relê o histórico. */
   onLogged: () => void;
 }) {
   const tr = useT().review;
@@ -65,6 +75,10 @@ export function useTripReview(o: {
   useEffect(() => {
     keyRef.current = structureKey(trip);
   });
+  const onLoggedRef = useRef(onLogged);
+  useEffect(() => {
+    onLoggedRef.current = onLogged;
+  });
 
   // ao abrir: busca os achados; sem revisão ainda, tenta de novo algumas vezes
   useEffect(() => {
@@ -79,8 +93,17 @@ export function useTripReview(o: {
       const at = body?.at ?? null;
       if (body && at) {
         loadedRef.current = true;
-        setData({ findings: body.findings ?? [], at, version: body.version ?? null, applied: body.applied ?? [], appliedVersion: body.appliedVersion ?? null });
+        setData({
+          findings: body.findings ?? [],
+          at,
+          version: body.version ?? null,
+          applied: body.applied ?? [],
+          appliedVersion: body.appliedVersion ?? null,
+          ignored: body.ignored ?? [],
+        });
         setReviewedKey(keyRef.current);
+        // a revisão em segundo plano (depois da geração) pode ter chegado com a gaveta aberta
+        if (polls > 0) onLoggedRef.current();
         return;
       }
       if (polls++ < MAX_POLLS) timer = setTimeout(() => void tick(), POLL_MS);
@@ -122,10 +145,18 @@ export function useTripReview(o: {
       const applied = body.applied ?? [];
       syncedRef.current = null;
       loadedRef.current = true;
-      setData({ findings, at: new Date().toISOString(), version: body.version ?? null, applied, appliedVersion: body.appliedVersion ?? null });
+      setData((d) => ({
+        findings,
+        at: new Date().toISOString(),
+        version: body.version ?? null,
+        applied,
+        appliedVersion: body.appliedVersion ?? null,
+        ignored: d?.ignored ?? [],
+      }));
       setStaleMark(false);
       setReviewedKey(keyRef.current);
-      if (applied.length) onLogged();
+      // achado novo ou correção sozinha: o servidor deixou a mensagem da revisão na conversa
+      onLogged();
       showToast(tr.reviewed(findings.length), { ms: 4500 });
     } finally {
       runningRef.current = false;
@@ -133,20 +164,31 @@ export function useTripReview(o: {
     }
   }, [tripId, showToast, onLogged, tr]);
 
-  /** Dispensa no servidor e tira da lista; `quiet` não avisa a falha (o aviso da correção aplicada fica). */
+  /**
+   * Dispensa no servidor e tira da lista; `resolved`: a correção dele foi aplicada (ou o aviso foi entendido): a
+   * conversa diz "resolvido", não "ignorado". `quiet` não avisa a falha (o aviso da correção aplicada fica).
+   */
   const dismissOnServer = useCallback(
-    async (id: string, quiet = false) => {
+    async (id: string, resolved = false, quiet = false) => {
       try {
         const res = await fetch(`/api/trips/${tripId}/review/dismiss`, {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ id }),
+          body: JSON.stringify(resolved ? { id, resolved: true } : { id }),
         });
         if (!res.ok) {
           const body = (await res.json().catch(() => ({}))) as { error?: string };
           throw new Error(body.error ?? tr.dismissFailed);
         }
-        setData((d) => (d ? { ...d, findings: d.findings.filter((f) => f.id !== id) } : d));
+        setData((d) =>
+          d
+            ? {
+                ...d,
+                findings: d.findings.filter((f) => f.id !== id),
+                ignored: resolved ? d.ignored.filter((x) => x !== id) : [...d.ignored.filter((x) => x !== id), id],
+              }
+            : d,
+        );
         return true;
       } catch (e) {
         if (!quiet) showToast(e instanceof Error ? e.message : tr.dismissFailed, { ms: 4500 });
@@ -156,11 +198,12 @@ export function useTripReview(o: {
     [tripId, showToast, tr.dismissFailed],
   );
 
+  /** Ignora um achado; `acknowledged`: o "Entendi" de um aviso (a conversa diz "resolvido", não "ignorado"). */
   const dismiss = useCallback(
-    async (id: string) => {
+    async (id: string, acknowledged = false) => {
       setPending(id);
       try {
-        await dismissOnServer(id);
+        await dismissOnServer(id, acknowledged);
       } finally {
         setPending(null);
       }
@@ -178,7 +221,7 @@ export function useTripReview(o: {
         const r = await applyOps(ops, baseVersion, tr.changedSince);
         // aplicada ou em conflito, as outras correções por dia/posição ficaram para trás
         if (r !== "failed") setStaleMark(true);
-        if (r === "ok") await dismissOnServer(f.id, true);
+        if (r === "ok") await dismissOnServer(f.id, true, true);
       } finally {
         setPending(null);
       }
@@ -192,8 +235,21 @@ export function useTripReview(o: {
     [reviewVersion, currentVersion, staleMark],
   );
 
+  /** O estado de um achado citado na conversa; `null` enquanto os achados não chegaram. */
+  const statusOf = useCallback(
+    (id: string): FindingStatus | null => {
+      if (!data) return null;
+      if (data.findings.some((f) => f.id === id)) return "open";
+      return data.ignored.includes(id) ? "ignored" : "resolved";
+    },
+    [data],
+  );
+
   return {
     findings: data?.findings ?? null,
+    statusOf,
+    /** A versão do que a revisão corrigiu sozinha, enquanto for a última mudança da viagem (o desfazer vale). */
+    liveAppliedVersion: data && data.appliedVersion !== null && data.appliedVersion === currentVersion ? currentVersion : null,
     at: data?.at ?? null,
     running,
     pending,
@@ -207,11 +263,6 @@ export function useTripReview(o: {
   };
 }
 
-const SEVERITY_DOT: Record<ReviewFinding["severity"], string> = { high: "bg-warn", medium: "bg-ink-2", low: "bg-line-strong" };
-const actionCls =
-  "btn-press min-h-9 rounded-full border border-line-strong px-3.5 text-xs font-semibold text-ink hover:border-ink hover:bg-soft disabled:opacity-50";
-const quietCls = "btn-press min-h-9 rounded-full px-3 text-xs text-muted hover:bg-soft hover:text-ink disabled:opacity-50";
-
 /**
  * O bloco "Revisão do viajante experiente" da Logística: cada achado com o alvo (dia/base), a fonte e as ações
  * (aplicar a correção ou uma das opções, entendi, dispensar); o botão de revisar e o que a revisão corrigiu sozinha.
@@ -219,11 +270,8 @@ const quietCls = "btn-press min-h-9 rounded-full px-3 text-xs text-muted hover:b
  */
 export function ReviewFindings({ trip, review, busy, onUndo }: { trip: Trip; review: TripReview; busy: boolean; onUndo: () => void }) {
   const t = useT();
-  const locale = useLocale();
   const tr = t.review;
-  const tc = t.checks;
   const locked = busy || review.running || review.pending !== null;
-  const baseName = (id?: string) => (id ? trip.frame?.bases.find((b) => b.id === id)?.name : undefined);
   const findings = review.findings ?? [];
 
   return (
@@ -257,61 +305,11 @@ export function ReviewFindings({ trip, review, busy, onUndo }: { trip: Trip; rev
 
       {findings.length > 0 ? (
         <ul className="flex flex-col">
-          {findings.map((f) => {
-            const where = [f.day !== undefined ? tc.day(f.day) : undefined, baseName(f.baseId)].filter(Boolean).join(" · ");
-            // a correção única e as opções, cada uma com o próprio "ficou para trás"
-            const choices = [...(f.fix?.length ? [{ label: tr.apply, ops: f.fix }] : []), ...(f.options ?? [])];
-            const fixable = f.action !== "warn" && choices.length > 0;
-            return (
-              <li key={f.id} className="border-b border-line py-3 text-[15px] last:border-b-0">
-                <p className="flex items-baseline gap-2.5 leading-snug">
-                  <span aria-hidden="true" className={`h-1.5 w-1.5 flex-none translate-y-[-2px] rounded-full ${SEVERITY_DOT[f.severity]}`} />
-                  <span className="min-w-0 text-ink-2">
-                    <span className="sr-only">{tc.severity[f.severity]}: </span>
-                    {where && <span className="mr-1.5 text-sm font-medium text-ink">{where}</span>}
-                    {f.message}
-                    {f.source && (
-                      <>
-                        {" "}
-                        <a
-                          href={f.source.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          title={f.source.title}
-                          aria-label={`${tr.source}: ${f.source.title || f.source.url} (${tr.newTab})`}
-                          className="text-sm text-muted underline underline-offset-4 hover:text-ink"
-                        >
-                          {tr.source}
-                        </a>
-                      </>
-                    )}
-                  </span>
-                </p>
-                <div className="mt-2 flex flex-wrap items-center gap-2 pl-4">
-                  {fixable && choices.some((c) => review.staleOps(c.ops)) && <span className="text-xs text-muted">{tr.stale}</span>}
-                  {fixable &&
-                    choices
-                      .filter((c) => !review.staleOps(c.ops))
-                      .map((c, i) => (
-                        <button key={i} type="button" disabled={locked} onClick={() => void review.apply(f, c.ops)} className={`${actionCls} h-auto py-1.5 text-left`}>
-                          {c.label}
-                          {/* o que a correção faz, nas palavras do motor (o rótulo acima é o do modelo) */}
-                          <span className="font-normal text-muted"> · {describeOps(c.ops, locale, baseName)}</span>
-                        </button>
-                      ))}
-                  <button
-                    type="button"
-                    disabled={locked}
-                    onClick={() => void review.dismiss(f.id)}
-                    aria-label={`${f.action === "warn" ? tr.gotIt : tr.dismiss}: ${f.message}`}
-                    className={f.action === "warn" ? actionCls : quietCls}
-                  >
-                    {f.action === "warn" ? tr.gotIt : tr.dismiss}
-                  </button>
-                </div>
-              </li>
-            );
-          })}
+          {findings.map((f) => (
+            <li key={f.id} className="border-b border-line last:border-b-0">
+              <FindingCard trip={trip} review={review} locked={locked} finding={f} />
+            </li>
+          ))}
         </ul>
       ) : (
         <p className="text-[15px] text-muted">{review.at ? tr.none : tr.intro}</p>

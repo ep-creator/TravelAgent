@@ -24,7 +24,8 @@ type Part = AgentUIMessage["parts"][number];
 /**
  * As mensagens da conversa com a agente: falas do viajante, texto da agente, notas das consultas e as respostas
  * sugeridas (só na última mensagem, fora de uma resposta em andamento). `renderPart` desenha partes próprias de
- * quem usa (ex.: o cartão do esqueleto); devolver `undefined` cai no desenho comum. `compact`: tipo menor (gaveta).
+ * quem usa (ex.: o cartão do esqueleto); devolver `undefined` cai no desenho comum. `renderMessage` faz o mesmo com a
+ * mensagem inteira (ex.: a mensagem da revisão, com cartões). `compact`: tipo menor (gaveta).
  */
 export function ChatMessages({
   messages,
@@ -32,12 +33,14 @@ export function ChatMessages({
   onSend,
   compact = false,
   renderPart,
+  renderMessage,
 }: {
   messages: AgentUIMessage[];
   busy: boolean;
   onSend: (text: string) => void;
   compact?: boolean;
   renderPart?: (part: Part, key: number) => ReactNode | undefined;
+  renderMessage?: (message: AgentUIMessage) => ReactNode | undefined;
 }) {
   const locale = useLocale();
   const gap = compact ? "gap-4" : "gap-5 sm:gap-6";
@@ -45,8 +48,10 @@ export function ChatMessages({
   const agentText = compact ? "text-[17px] leading-[1.45]" : "text-[18px] leading-[1.45] sm:text-[21px]";
   return (
     <div aria-live="polite" className={`flex flex-col ${gap}`}>
-      {messages.map((m, mi) =>
-        m.role === "user" && isLogMessage(m) ? (
+      {messages.map((m, mi) => {
+        const own = renderMessage?.(m);
+        if (own !== undefined) return own;
+        return m.role === "user" && isLogMessage(m) ? (
           // mudança feita pelos botões da tela: um registro discreto no meio da conversa, não uma fala do viajante
           <p key={m.id} className="msg-in max-w-[92%] self-center text-balance text-center text-[13px] leading-snug text-muted">
             {m.parts.map((p, i) => (p.type === "text" ? <span key={i}>{p.text}</span> : null))}
@@ -99,8 +104,8 @@ export function ChatMessages({
               return null;
             })}
           </div>
-        ),
-      )}
+        );
+      })}
     </div>
   );
 }

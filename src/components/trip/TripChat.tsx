@@ -6,8 +6,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { turnEffect, type TurnEffect } from "@/lib/chat/turn";
 import type { AgentUIMessage } from "@/lib/frame/client";
 import { useT } from "@/lib/i18n/client";
+import { cardPlacement, reviewChatMeta } from "@/lib/review/chat";
+import type { Trip } from "@/lib/trip/schema";
 import { ChatMessages, friendlyError } from "../ChatMessages";
 import { RouteDots } from "../RouteDots";
+import { FindingCard, findingCardDomId } from "./logistics/FindingCard";
+import type { TripReview } from "./logistics/ReviewFindings";
 import type { WriteLock } from "./SwapPanel";
 
 /**
@@ -16,9 +20,15 @@ import type { WriteLock } from "./SwapPanel";
  * Enquanto a agente responde, a conversa segura a trava de escrita da página (os botões de edição ficam
  * desligados); ao fim da resposta, `onTurn` recebe o efeito sobre a viagem (recarregar, conflito, desfazer)
  * e só então a trava é solta. Uma escrita da página em andamento (`pageBusy`) desliga o envio.
+ * A mensagem que a revisão deixa vira cartões (os mesmos da Logística), com o estado vivo de `review`; os achados
+ * abertos que nenhuma mensagem cita (revisões de antes da conversa) ficam no topo. `focus` rola até um cartão.
  */
 export function TripChat({
   tripId,
+  trip,
+  review,
+  onUndo,
+  focus,
   open,
   onClose,
   pageBusy,
@@ -29,6 +39,13 @@ export function TripChat({
   historyKey = 0,
 }: {
   tripId: string;
+  trip: Trip;
+  /** A revisão da página (o mesmo hook da Logística): achados abertos, aplicar, ignorar. */
+  review: TripReview;
+  /** O desfazer do servidor (a linha "corrigi sozinho" da revisão). */
+  onUndo: () => void;
+  /** Rolar até o cartão deste achado (indicador do dia/base); cada pedido traz um `nonce` diferente. */
+  focus?: { id: string; nonce: number };
   open: boolean;
   onClose: () => void;
   pageBusy: boolean;
@@ -43,6 +60,8 @@ export function TripChat({
 }) {
   const tx = useT().tripChat;
   const tc = useT().chat;
+  const tr = useT().review;
+  const tu = useT().trip;
   const transport = useMemo(
     () =>
       new DefaultChatTransport<AgentUIMessage>({
@@ -157,6 +176,28 @@ export function TripChat({
     if (open) inputRef.current?.focus();
   }, [open]);
 
+  // cartão pedido pelo indicador do dia/base: rola até ele (com o histórico carregado) e destaca por um instante
+  const [handledFocus, setHandledFocus] = useState<number | undefined>();
+  const [flashId, setFlashId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!focus || !open || load !== "ready" || focus.nonce === handledFocus) return;
+    const frame = requestAnimationFrame(() => {
+      setHandledFocus(focus.nonce);
+      const el = document.getElementById(findingCardDomId(focus.id));
+      if (!el) return;
+      nearBottomRef.current = false;
+      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      el.scrollIntoView({ block: "center", behavior: reduce ? "auto" : "smooth" });
+      setFlashId(focus.id);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [focus, open, load, handledFocus, messages]);
+  useEffect(() => {
+    if (!flashId) return;
+    const timer = setTimeout(() => setFlashId(null), 1800);
+    return () => clearTimeout(timer);
+  }, [flashId]);
+
   // a página está gravando (botão, troca, ajuste): a conversa espera
   const blocked = pageBusy && !holding;
   const canSend = load === "ready" && !busy && !holding && !pageBusy;
@@ -168,6 +209,46 @@ export function TripChat({
     void sendMessage({ text: t });
     setInput("");
   };
+  // os cartões da revisão: cada achado na última mensagem que o cita; os abertos sem mensagem, no topo
+  const placement = useMemo(() => cardPlacement(messages), [messages]);
+  const reviewLocked = pageBusy || busy || holding || review.running || review.pending !== null;
+  const orphans = (review.findings ?? []).filter((f) => !placement.has(f.id));
+  const card = (id: string, text?: string) => (
+    <FindingCard
+      key={id}
+      trip={trip}
+      review={review}
+      locked={reviewLocked}
+      finding={review.findings?.find((f) => f.id === id)}
+      text={text}
+      status={review.statusOf(id)}
+      domId={findingCardDomId(id)}
+      highlight={flashId === id}
+    />
+  );
+  const renderMessage = (m: AgentUIMessage) => {
+    const meta = m.role === "assistant" ? reviewChatMeta(m) : null;
+    if (!meta) return undefined;
+    const text = m.parts.flatMap((p) => (p.type === "text" ? [p.text] : [])).join(" ");
+    return (
+      <div key={m.id} className="msg-in flex max-w-[96%] flex-col gap-1">
+        <p className="font-serif text-[17px] leading-[1.45] text-ink">
+          {text}
+          {/* o desfazer só vale enquanto a correção sozinha for a última mudança da viagem */}
+          {meta.applied && meta.version === review.liveAppliedVersion && (
+            <>
+              {" "}
+              <button type="button" disabled={reviewLocked} onClick={onUndo} className="font-sans text-sm font-semibold text-ink underline underline-offset-4 disabled:opacity-50">
+                {tu.undo}
+              </button>
+            </>
+          )}
+        </p>
+        {meta.ids.map((id, i) => (placement.get(id) === m.id ? card(id, meta.texts[i]) : null))}
+      </div>
+    );
+  };
+
   const retry = () => {
     if (!canSend || !take()) return;
     void regenerate();
@@ -216,7 +297,14 @@ export function TripChat({
         )}
         {load === "ready" && messages.length === 0 && !busy && <p className="font-serif text-[17px] leading-[1.45] text-ink-2">{tx.welcome}</p>}
 
-        <ChatMessages messages={messages} busy={busy || blocked} onSend={send} compact />
+        {load === "ready" && orphans.length > 0 && (
+          <section aria-label={tr.earlier} className="flex flex-col gap-1">
+            <h3 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">{tr.earlier}</h3>
+            {orphans.map((f) => card(f.id))}
+          </section>
+        )}
+
+        <ChatMessages messages={messages} busy={busy || blocked} onSend={send} compact renderMessage={renderMessage} />
 
         {status === "submitted" && <RouteDots label={tc.thinking} />}
         {error && !busy && (

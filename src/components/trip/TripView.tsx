@@ -14,6 +14,7 @@ import { placeParts } from "@/lib/profile-rows";
 import type { Place } from "@/lib/tools/places";
 import { currencyOf, estimateBudget, formatRange, peopleOf } from "@/lib/trip/budget";
 import { checkTrip } from "@/lib/trip/checks";
+import { countByBase, countByDay, firstFindingAt } from "@/lib/review/chat";
 import { badgeLabel, dayHeader, dayMapPoints, dayMobilitySummary } from "@/lib/trip/dayview";
 import type { TripOp } from "@/lib/trip/engine/ops";
 import { analyzeDay } from "@/lib/trip/insights";
@@ -118,6 +119,15 @@ function ReadyTripView({ initialTrip, readOnly = false, chat = true }: TripViewP
     setChatOpen(true);
     setMobileMenuOpen(false);
     setChatPrefill((p) => ({ text, nonce: (p?.nonce ?? 0) + 1 }));
+  };
+  // indicador da revisão (dia/base): abre a gaveta e rola até o cartão do achado
+  const [chatFocus, setChatFocus] = useState<{ id: string; nonce: number } | undefined>();
+  const openReviewAt = (id: string | undefined) => {
+    if (!id) return;
+    setChatMounted(true);
+    setChatOpen(true);
+    setMobileMenuOpen(false);
+    setChatFocus((f) => ({ id, nonce: (f?.nonce ?? 0) + 1 }));
   };
   const [toast, setToast] = useState<{ msg: string; canUndo?: boolean } | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -323,6 +333,11 @@ function ReadyTripView({ initialTrip, readOnly = false, chat = true }: TripViewP
   const bumpChatHistory = useCallback(() => setChatHistoryKey((k) => k + 1), []);
   // a revisão do viajante experiente: só para quem edita (fora do link compartilhado e da leitura)
   const review = useTripReview({ trip, enabled: showChat, loadLatest, showToast, applyOps: applyReviewOps, onLogged: bumpChatHistory });
+
+  // achados abertos da revisão por dia e por base: o indicador que abre o cartão na conversa (só para quem edita)
+  const reviewOpen = useMemo(() => (showChat ? (review.findings ?? []) : []), [showChat, review.findings]);
+  const reviewByDay = useMemo(() => countByDay(reviewOpen), [reviewOpen]);
+  const reviewByBase = useMemo(() => countByBase(reviewOpen), [reviewOpen]);
 
   const byId = useMemo(() => new Map(trip.places.map((p) => [p.id, p])), [trip.places]);
   // achados por dia, para o selo da linha do tempo (a lista completa fica na Logística)
@@ -864,6 +879,7 @@ function ReadyTripView({ initialTrip, readOnly = false, chat = true }: TripViewP
                       ? tx.noStops
                       : tx.stops(stopCount);
                 const isCurrent = !showLogistics && d.n === day.n;
+                const reviewN = reviewByDay.get(d.n) ?? 0;
                 return (
                   <button
                     key={d.n}
@@ -883,7 +899,17 @@ function ReadyTripView({ initialTrip, readOnly = false, chat = true }: TripViewP
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2 text-[11px] tabular-nums">
-                        <span className="text-muted">{tx.dayN(d.n)}</span>
+                        <span className="flex items-center gap-1.5 text-muted">
+                          {tx.dayN(d.n)}
+                          {/* pontos abertos da revisão neste dia (o cartão abre pelo selo no cabeçalho do dia) */}
+                          {reviewN > 0 && (
+                            <span title={t.review.dayCount(reviewN)} className="inline-flex items-center gap-1 rounded-full bg-soft px-1.5 font-semibold text-ink print:hidden">
+                              <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-accent" />
+                              <span aria-hidden="true">{reviewN}</span>
+                              <span className="sr-only">{t.review.dayCount(reviewN)}</span>
+                            </span>
+                          )}
+                        </span>
                         <span className={d.type !== "travel" && stopCount === 0 ? "font-medium text-accent" : "text-muted"}>{microLabel}</span>
                       </div>
                       <span className={`mt-0.5 block line-clamp-1 text-[14px] ${isCurrent ? "font-semibold text-ink" : "text-ink-2"}`}>
@@ -904,6 +930,8 @@ function ReadyTripView({ initialTrip, readOnly = false, chat = true }: TripViewP
                   // o desfazer do servidor volta a versão inteira, regras e esqueleto inclusive
                   onEdit={readOnly ? undefined : (op, doneMsg, opts) => patchTrip(op, doneMsg, true, opts?.long)}
                   review={showChat ? <ReviewFindings trip={trip} review={review} busy={patching} onUndo={() => void handleUndo()} /> : undefined}
+                  reviewCounts={showChat ? reviewByBase : undefined}
+                  onOpenReview={(baseId) => openReviewAt(firstFindingAt(reviewOpen, { baseId }))}
                 />
               ) : (
                 <DayTimeline
@@ -919,6 +947,8 @@ function ReadyTripView({ initialTrip, readOnly = false, chat = true }: TripViewP
                   onPick={pickStop}
                   findingCount={trip.frame ? findingsByDay.get(day.n) : undefined}
                   onOpenFindings={() => pickDay(LOGISTICS)}
+                  reviewCount={showChat ? reviewByDay.get(day.n) : undefined}
+                  onOpenReview={() => openReviewAt(firstFindingAt(reviewOpen, { day: day.n }))}
                   {...(!readOnly && {
                     onToggleAddStop: () => setAddingStop((v) => !v),
                     // o ajuste do dia agora é pedido na conversa: abre a gaveta com o começo do pedido pronto
@@ -1006,6 +1036,10 @@ function ReadyTripView({ initialTrip, readOnly = false, chat = true }: TripViewP
       {showChat && chatMounted && (
         <TripChat
           tripId={trip.id}
+          trip={trip}
+          review={review}
+          onUndo={() => void handleUndo()}
+          focus={chatFocus}
           open={chatOpen}
           onClose={() => setChatOpen(false)}
           pageBusy={patching}
@@ -1057,6 +1091,8 @@ function DayTimeline({
   onSwapDay,
   findingCount,
   onOpenFindings,
+  reviewCount,
+  onOpenReview,
   printMode = false,
 }: {
   trip: Trip;
@@ -1081,6 +1117,9 @@ function DayTimeline({
   /** Quantos achados da checagem caem neste dia; o selo abre a Logística. */
   findingCount?: number;
   onOpenFindings?: () => void;
+  /** Pontos abertos da revisão neste dia: o selo abre o cartão na conversa. */
+  reviewCount?: number;
+  onOpenReview?: () => void;
   printMode?: boolean;
 }) {
   const locale = useLocale();
@@ -1126,7 +1165,7 @@ function DayTimeline({
       <h2 className="font-serif text-[26px] leading-tight sm:text-[34px]">
         <span className="tabular-nums text-muted">{tx.dayN(day.n)}</span> {day.title}
       </h2>
-      {(head.badge || head.base || (!printMode && !!findingCount && onOpenFindings)) && (
+      {(head.badge || head.base || (!printMode && !!findingCount && onOpenFindings) || (!printMode && !!reviewCount && onOpenReview)) && (
         <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[15px] text-ink-2">
           {head.badge && (
             <span className="rounded-full border border-line-strong px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-ink">{day.type ? (badgeLabel(day.type, locale) ?? head.badge) : head.badge}</span>
@@ -1145,6 +1184,18 @@ function DayTimeline({
             >
               <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-warn" />
               {t.checks.count(findingCount)}
+            </button>
+          )}
+          {!printMode && !!reviewCount && onOpenReview && (
+            <button
+              type="button"
+              onClick={onOpenReview}
+              aria-label={t.review.dayCount(reviewCount)}
+              title={t.review.dayCount(reviewCount)}
+              className="btn-press inline-flex min-h-8 items-center gap-1.5 rounded-full border border-line-strong px-2.5 text-xs font-semibold text-ink hover:border-ink hover:bg-soft print:hidden"
+            >
+              <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-accent" />
+              <span aria-hidden="true">{reviewCount}</span>
             </button>
           )}
         </p>

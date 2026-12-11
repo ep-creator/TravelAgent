@@ -39,6 +39,7 @@ const SEVERITY_DOT: Record<Finding["severity"], string> = { high: "bg-warn", med
  * demoradas (busca ou dias gerados pela IA). `onEdit` pode devolver se salvou: com `false` o texto digitado fica no campo.
  * `busy`: outra escrita da viagem está em andamento; os controles ficam desligados até ela acabar.
  * `review`: o bloco da revisão do viajante experiente (só para quem edita), acima dos alertas da checagem.
+ * `reviewCounts`: pontos abertos da revisão por base; o selo ao lado da base chama `onOpenReview` (abre o cartão na conversa).
  */
 export function Logistics({
   trip,
@@ -46,12 +47,16 @@ export function Logistics({
   readOnly = false,
   busy = false,
   review,
+  reviewCounts,
+  onOpenReview,
 }: {
   trip: Trip;
   onEdit?: (op: TripOp, done: DoneMsg, opts?: { long?: boolean }) => void | Promise<boolean>;
   readOnly?: boolean;
   busy?: boolean;
   review?: React.ReactNode;
+  reviewCounts?: ReadonlyMap<string, number>;
+  onOpenReview?: (baseId: string) => void;
 }) {
   const locale = useLocale();
   const t = useT();
@@ -325,6 +330,7 @@ export function Logistics({
               const parking = withCar && stay ? (parkingStateOf(stay) ?? "unknown") : undefined;
               const limits = nightLimits(frame.bases, b.id);
               const nightsKey = `nights:${b.id}`;
+              const reviewN = reviewCounts?.get(b.id);
               const setNights = (nights: number) =>
                 void run(
                   { kind: "setNights", base: b.id, nights },
@@ -347,6 +353,18 @@ export function Logistics({
                   <div className="min-w-0 flex-1">
                     <p className="font-serif text-[21px] leading-snug">
                       {b.name} <span className="font-sans text-sm text-muted">({tf.nights(b.nights)})</span>
+                      {!readOnly && !!reviewN && onOpenReview && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenReview(b.id)}
+                          aria-label={t.review.baseCount(reviewN)}
+                          title={t.review.baseCount(reviewN)}
+                          className="btn-press ml-2 inline-flex min-h-8 translate-y-[-2px] items-center gap-1.5 rounded-full border border-line-strong px-2.5 align-middle font-sans text-xs font-semibold text-ink hover:border-ink hover:bg-soft print:hidden"
+                        >
+                          <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-accent" />
+                          <span aria-hidden="true">{reviewN}</span>
+                        </button>
+                      )}
                     </p>
                     {editable && (limits.less || limits.more) && (
                       <div className="mt-1 flex flex-wrap items-center gap-2 print:hidden">

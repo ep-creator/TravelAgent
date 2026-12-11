@@ -332,6 +332,9 @@
   }
 }
 
+/* cartão da revisão aberto pelo indicador do dia/base: destaque breve (sem movimento; some sozinho) */
+.review-flash { background: color-mix(in srgb, var(--accent) 14%, transparent); box-shadow: 0 0 0 8px color-mix(in srgb, var(--accent) 14%, transparent); }
+
 /* ---------- impressão / PDF ---------- */
 @media print {
   .map-stage, .maplibregl-ctrl { display: none !important; }
