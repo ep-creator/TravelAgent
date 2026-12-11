@@ -233,7 +233,8 @@ export function TripChat({
       trip={trip}
       review={review}
       locked={reviewLocked}
-      finding={review.findings?.find((f) => f.id === id)}
+      finding={review.findings?.find((f) => f.id === id) ?? review.closed.find((f) => f.id === id)}
+      idOf={id}
       text={text}
       status={review.statusOf(id)}
       domId={findingCardDomId(id)}

@@ -9,6 +9,7 @@ import type { ReviewFinding } from "@/lib/review/schema";
 import { runReview } from "@/lib/review/run";
 import { GET, POST } from "./route";
 import { POST as DISMISS } from "./dismiss/route";
+import { POST as REOPEN } from "./reopen/route";
 
 vi.mock("@/lib/review/run", () => ({ runReview: vi.fn() }));
 vi.mock("@/lib/agent/model", () => ({ plannerModel: () => ({}) }));
@@ -44,7 +45,7 @@ describe("GET /api/trips/[id]/review", () => {
   it("viagem antiga: findings vazio e at nulo", async () => {
     const res = await GET(new Request(url), ctx);
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ findings: [], at: null, version: null, applied: [], appliedVersion: null, resolved: [], ignored: [] });
+    expect(await res.json()).toEqual({ findings: [], at: null, version: null, applied: [], appliedVersion: null, resolved: [], ignored: [], closed: [], answers: {} });
   });
 
   it("depois de uma revisão devolve os achados guardados", async () => {
@@ -140,5 +141,41 @@ describe("POST /api/trips/[id]/review/dismiss", () => {
   it("corpo inválido: 400; viagem inexistente: 404", async () => {
     expect((await DISMISS(post("/dismiss", { id: "" }), ctx)).status).toBe(400);
     expect((await DISMISS(post("/dismiss", { id: "x" }), { params: Promise.resolve({ id: "zzzzzzzzzz" }) })).status).toBe(404);
+  });
+});
+
+describe("POST /api/trips/[id]/review/reopen", () => {
+  type Body = { findings: ReviewFinding[]; closed: ReviewFinding[]; ignored: string[]; resolved: string[] };
+  const get = async () => (await (await GET(new Request(url), ctx)).json()) as Body;
+
+  it("ignorado e reaberto: volta aos abertos (stored: true); o GET mostra os fechados em closed", async () => {
+    await POST(post(), ctx);
+    await DISMISS(post("/dismiss", { id: finding.id }), ctx);
+    let body = await get();
+    expect(body.findings).toEqual([]);
+    expect(body.closed).toEqual([finding]);
+    const res = await REOPEN(post("/reopen", { id: finding.id }), ctx);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, stored: true });
+    body = await get();
+    expect(body.findings).toEqual([finding]);
+    expect(body.closed).toEqual([]);
+    expect(body.ignored).toEqual([]);
+  });
+
+  it("id que não está guardado: 200 com stored: false (volta a poder ser apontado)", async () => {
+    await DISMISS(post("/dismiss", { id: "velho", resolved: true }), ctx);
+    const res = await REOPEN(post("/reopen", { id: "velho" }), ctx);
+    expect(await res.json()).toEqual({ ok: true, stored: false });
+    expect((await get()).resolved).toEqual([]);
+  });
+
+  it("corpo inválido: 400 traduzido; viagem inexistente: 404", async () => {
+    const bad = await REOPEN(post("/reopen", { id: "" }, { "accept-language": "en" }), ctx);
+    expect(bad.status).toBe(400);
+    expect(((await bad.json()) as { error: string }).error).toBe("Invalid request.");
+    const pt = await REOPEN(post("/reopen", {}, { "accept-language": "pt-BR" }), ctx);
+    expect(((await pt.json()) as { error: string }).error).toBe("Pedido inválido.");
+    expect((await REOPEN(post("/reopen", { id: "x" }), { params: Promise.resolve({ id: "zzzzzzzzzz" }) })).status).toBe(404);
   });
 });

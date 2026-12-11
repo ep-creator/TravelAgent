@@ -1,6 +1,7 @@
 "use client";
 
 import { useLocale, useT } from "@/lib/i18n/client";
+import { canReopen, closedLabel } from "@/lib/review/chat";
 import type { ReviewFinding } from "@/lib/review/schema";
 import { describeOps } from "@/lib/trip/engine/labels";
 import type { Trip } from "@/lib/trip/schema";
@@ -27,6 +28,7 @@ export function FindingCard({
   finding,
   text,
   status = "open",
+  idOf,
   domId,
   highlight = false,
 }: {
@@ -37,6 +39,8 @@ export function FindingCard({
   /** O texto guardado na conversa, para o achado fechado (ou ainda não carregado). */
   text?: string;
   status?: FindingStatus | null;
+  /** O id do achado quando ele não vem (`finding` ausente: fechado, só com o texto da conversa). */
+  idOf?: string;
   domId?: string;
   highlight?: boolean;
 }) {
@@ -48,11 +52,34 @@ export function FindingCard({
   const flash = highlight ? " review-flash" : "";
 
   if (!finding || status !== "open") {
+    const id = finding?.id ?? idOf;
+    const label = status && status !== "open" ? closedLabel(status, id ? review.answerOf(id) : undefined) : null;
+    const labelText = label && (label.kind === "resolvedByChat" ? tr.resolvedByChat : label.kind === "ignored" ? tr.ignored : label.kind === "superseded" ? tr.superseded : tr.resolved);
     return (
       <div id={domId} className={`rounded-xl py-2 text-[15px] leading-snug text-muted${flash}`}>
         <p className={status ? "opacity-70" : undefined}>
           {finding?.message ?? text}
-          {status && status !== "open" && <span className="ml-2 text-xs font-semibold uppercase tracking-[0.12em]">{status === "ignored" ? tr.ignored : status === "superseded" ? tr.superseded : tr.resolved}</span>}
+          {label && (
+            <span className="ml-2 text-xs">
+              <span className="font-semibold uppercase tracking-[0.12em]">{labelText}</span>
+              {/* a resposta que a agente citou ao fechar: a pessoa vê por que fechou (texto puro, já numa linha e curto) */}
+              {label.kind === "resolvedByChat" && label.answer && <span className="normal-case">: «{label.answer}»</span>}
+            </span>
+          )}
+          {id && canReopen(status) && (
+            <>
+              {" "}
+              <button
+                type="button"
+                disabled={locked}
+                onClick={() => void review.reopen(id)}
+                aria-label={`${tr.reopen}: ${finding?.message ?? text ?? ""}`}
+                className="ml-1 text-xs font-semibold text-ink underline underline-offset-4 disabled:opacity-50 print:hidden"
+              >
+                {tr.reopen}
+              </button>
+            </>
+          )}
         </p>
       </div>
     );

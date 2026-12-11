@@ -8,12 +8,12 @@ import { tripStage, tripVersion, type ReviewState } from "@/lib/trip/schema";
 import type { TripStore } from "@/lib/trip/store";
 import { autoBatch } from "./policy";
 import { runReview } from "./run";
-import { storedFindings, type ReviewFinding } from "./schema";
+import { closedFindings, storedFindings, type ReviewFinding } from "./schema";
 import { MAX_RUNS_PER_DAY, REVIEW_TEXT } from "./service.text";
 import { findingOps, usesIndex } from "./stale";
 
 // a leitura validada mora no esquema (o resumo do agente também a usa); fica exportada aqui para as rotas
-export { storedFindings, MAX_RUNS_PER_DAY };
+export { closedFindings, storedFindings, MAX_RUNS_PER_DAY };
 
 /** Ids dispensados guardados (os mais recentes). */
 export const MAX_DISMISSED = 200;
@@ -165,7 +165,7 @@ export async function reviewTrip(o: {
     });
     const open = storedFindings(saved);
     // a conversa ganha uma mensagem quando há achado novo (que não estava aberto antes) ou correção automática
-    const before = new Set((trip.review?.findings ?? []).map((f) => (f as { id?: unknown }).id));
+    const before = new Set(storedFindings(trip).map((f) => f.id));
     if (applied.length || open.some((f) => !before.has(f.id))) {
       await logReview(
         o.tripId,
@@ -180,31 +180,91 @@ export async function reviewTrip(o: {
   }
 }
 
+/** Teto da resposta do viajante guardada com o achado fechado pela conversa. */
+export const MAX_ANSWER = 200;
+
 /**
- * Dispensa um achado: o id entra em `dismissed` (os 200 mais recentes) e o achado sai da lista. `resolved`: saiu porque
- * a correção foi aplicada (entra também em `resolved`, para a conversa mostrar "resolvido" e não "ignorado").
+ * A resposta citada pela agente, pronta para guardar: numa linha só (sem controles nem quebras), sem as aspas
+ * angulares da tela e cortada no teto. É só texto para a tela; nunca volta ao modelo.
  */
-export async function dismissFinding(o: { store: TripStore; tripId: string; id: string; resolved?: boolean }): Promise<void> {
+export function flattenAnswer(s: string): string {
+  return s
+    .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ")
+    .replace(/[«»]/g, '"')
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, MAX_ANSWER)
+    .trim();
+}
+
+/**
+ * Fecha um achado: o id entra em `dismissed` (os 200 mais recentes); o achado continua guardado até a próxima revisão
+ * (para poder ser reaberto), mas sai dos abertos (storedFindings). `resolved`: saiu porque a correção foi aplicada ou o
+ * aviso foi entendido (entra também em `resolved`, para a conversa mostrar "resolvido" e não "ignorado"). `answer`:
+ * fechado pela conversa (resolveFinding), com a resposta do viajante que a agente citou (entra em `byChat`).
+ */
+export async function dismissFinding(o: { store: TripStore; tripId: string; id: string; resolved?: boolean; answer?: string }): Promise<void> {
   await updateTripMeta({
     store: o.store,
     tripId: o.tripId,
     patch: (current) => {
       const review = current.review ?? emptyReview();
       const dismissed = [...review.dismissed.filter((d) => d !== o.id), o.id].slice(-MAX_DISMISSED);
-      // `resolved` é sempre parte de `dismissed`: o id que sai de `dismissed` pelo teto sai também daqui
+      // `resolved` é sempre parte de `dismissed` (e `byChat` de `resolved`): o id que sai pelo teto sai também daqui
       const kept = new Set(dismissed);
       const resolved = (review.resolved ?? []).filter((d) => d !== o.id && kept.has(d));
-      if (o.resolved) resolved.push(o.id);
+      const byResolved = o.resolved || o.answer !== undefined;
+      if (byResolved) resolved.push(o.id);
+      const keptResolved = new Set(resolved);
+      const byChat = (review.byChat ?? []).filter((b) => b.id !== o.id && keptResolved.has(b.id));
+      if (o.answer !== undefined) byChat.push({ id: o.id, answer: flattenAnswer(o.answer) });
       return {
         review: {
           ...review,
-          findings: review.findings.filter((f) => f.id !== o.id),
           dismissed,
           ...(resolved.length || review.resolved ? { resolved } : {}),
+          ...(byChat.length || review.byChat ? { byChat } : {}),
         },
       };
     },
   });
+}
+
+/**
+ * Reabre um achado fechado (ignorado, entendido, aplicado, resolvido pela conversa ou corrigido sozinho): o id sai de
+ * `dismissed`, `resolved`, `byChat` e `autoApplied`, sob a trava e sem versão nova. Devolve se o achado ainda está
+ * guardado: se está, volta aberto (o cartão ganha os botões de novo, com as regras de "ficou para trás"); se não está
+ * (uma revisão depois já não o trouxe), só volta a poder ser apontado pela próxima revisão.
+ */
+export async function reopenFinding(o: { store: TripStore; tripId: string; id: string }): Promise<{ stored: boolean }> {
+  const saved = await updateTripMeta({
+    store: o.store,
+    tripId: o.tripId,
+    patch: (current) => {
+      const review = current.review ?? emptyReview();
+      const drop = (ids: string[] | undefined) => ids?.filter((d) => d !== o.id);
+      const byChat = review.byChat?.filter((b) => b.id !== o.id);
+      const autoApplied = drop(review.autoApplied);
+      const resolved = drop(review.resolved);
+      return {
+        review: {
+          ...review,
+          dismissed: review.dismissed.filter((d) => d !== o.id),
+          ...(resolved ? { resolved } : {}),
+          ...(byChat ? { byChat } : {}),
+          ...(autoApplied ? { autoApplied } : {}),
+        },
+      };
+    },
+  });
+  return { stored: storedFindings(saved).some((f) => f.id === o.id) };
+}
+
+/** As respostas citadas nos achados fechados pela conversa (id → resposta; "" quando a agente não citou). */
+export function chatAnswers(review: ReviewState | undefined): Record<string, string> {
+  if (!review) return {};
+  const resolved = new Set(resolvedIds(review));
+  return Object.fromEntries((review.byChat ?? []).filter((b) => resolved.has(b.id)).map((b) => [b.id, b.answer]));
 }
 
 /** Os ids que o viajante ignorou (dispensou sem aplicar a correção): a conversa os mostra como "ignorado". */

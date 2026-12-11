@@ -100,6 +100,8 @@ export const DESCRIPTIONS_EN: Record<string, string> = {
     "Free-form request to adjust the trip outline (e.g. switch transport to train, ask for a livelier neighborhood, add a day trip)",
   // mudanças na viagem pronta (applyTripOps) e busca de hotéis
   "Operações aplicadas juntas, na ordem, como uma mudança só (tudo ou nada)": "Operations applied together, in order, as a single change (all or nothing)",
+  "A resposta da pessoa que resolve o achado, curta e nas palavras dela (obrigatória se o achado for importante)":
+    "The person's reply that settles the finding, short and in their words (required if the finding is important)",
   "Base da viagem: id ou nome, como no resumo": "Base of the trip: id or name, as in the summary",
   "Texto livre no lugar do bairro, ex.: 'perto da estação'": "Free text instead of the neighborhood, e.g. 'near the station'",
 };

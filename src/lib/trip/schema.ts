@@ -115,6 +115,11 @@ export const ReviewStateSchema = z.object({
   autoApplied: z.array(z.string().max(120)).max(200).optional(),
   /** Ids dispensados porque a correção foi aplicada (os 200 mais recentes): a conversa mostra "resolvido", não "ignorado". */
   resolved: z.array(z.string().max(120)).max(200).optional(),
+  /**
+   * Os fechados pela conversa (resolveFinding da agente), sempre parte de `resolved`: o id e a resposta do viajante que
+   * a agente citou ("" quando não citou), numa linha só e curta. Só a tela mostra; nunca volta ao modelo.
+   */
+  byChat: z.array(z.object({ id: z.string().max(120), answer: z.string().max(200) })).max(200).optional(),
 });
 export type ReviewState = z.infer<typeof ReviewStateSchema>;
 

@@ -111,3 +111,14 @@ export function findingStatus(
   if (o.ignored.includes(id)) return "ignored";
   return "superseded";
 }
+
+/** O rótulo de um achado fechado: resolvido pela conversa (com a resposta citada, se houver), resolvido, ignorado, fora. */
+export type ClosedLabel = { kind: "resolvedByChat"; answer: string } | { kind: "resolved" | "ignored" | "superseded" };
+
+export function closedLabel(status: Exclude<FindingStatus, "open">, answer: string | undefined): ClosedLabel {
+  if (status === "resolved" && answer !== undefined) return { kind: "resolvedByChat", answer };
+  return { kind: status };
+}
+
+/** Só o que está fechado de fato (resolvido ou ignorado) se reabre; o que ficou fora da última revisão, não. */
+export const canReopen = (status: FindingStatus | null | undefined): boolean => status === "resolved" || status === "ignored";

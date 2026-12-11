@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cardPlacement, findingStatus, countByBase, countByDay, firstFindingAt, isReviewMessage, reviewChatMeta, reviewMessage } from "./chat";
+import { canReopen, cardPlacement, closedLabel, findingStatus, countByBase, countByDay, firstFindingAt, isReviewMessage, reviewChatMeta, reviewMessage } from "./chat";
 
 const meta = { version: 2, ids: ["a", "b"], texts: ["Pergunta A", "Aviso B"] };
 
@@ -82,5 +82,31 @@ describe("reviewMessage corta nos tetos da leitura", () => {
     expect(meta.ids[0]).toHaveLength(120);
     expect(meta.texts[0]).toHaveLength(400);
     expect(meta.applied![0]).toHaveLength(300);
+  });
+});
+
+describe("rótulo e reabrir dos achados fechados", () => {
+  it("closedLabel: resolvido pela conversa (com a resposta), resolvido, ignorado, fora", () => {
+    expect(closedLabel("resolved", "Tenho CNH")).toEqual({ kind: "resolvedByChat", answer: "Tenho CNH" });
+    expect(closedLabel("resolved", "")).toEqual({ kind: "resolvedByChat", answer: "" });
+    expect(closedLabel("resolved", undefined)).toEqual({ kind: "resolved" });
+    expect(closedLabel("ignored", "x")).toEqual({ kind: "ignored" });
+    expect(closedLabel("superseded", undefined)).toEqual({ kind: "superseded" });
+  });
+
+  it("canReopen: só resolvido e ignorado", () => {
+    expect(canReopen("resolved")).toBe(true);
+    expect(canReopen("ignored")).toBe(true);
+    expect(canReopen("open")).toBe(false);
+    expect(canReopen("superseded")).toBe(false);
+    expect(canReopen(null)).toBe(false);
+  });
+
+  it("depois de reabrir, findingStatus volta a open e o indicador conta de novo", () => {
+    const f = { id: "a", day: 2 };
+    expect(findingStatus("a", { open: [], resolved: [], ignored: ["a"] })).toBe("ignored");
+    expect(countByDay([]).get(2)).toBeUndefined();
+    expect(findingStatus("a", { open: [f], resolved: [], ignored: [] })).toBe("open");
+    expect(countByDay([f]).get(2)).toBe(1);
   });
 });

@@ -469,6 +469,10 @@ export const en: Dict = {
     changedSince: "The trip changed since the review; review again to apply.",
     failed: "I couldn't review the trip right now.",
     dismissFailed: "I couldn't ignore the finding.",
+    reopen: "Reopen",
+    reopenFailed: "I couldn't reopen the finding.",
+    resolvedByChat: "resolved in the conversation",
+    closed: "Closed in this review",
   },
   slots: {
     morning: "Morning",

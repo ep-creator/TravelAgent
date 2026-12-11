@@ -25,7 +25,25 @@ type ReviewData = {
   /** Ids resolvidos (aplicados, entendidos, corrigidos sozinhos) e ignorados: o cartão da conversa diz qual. */
   resolved: string[];
   ignored: string[];
+  /** Os fechados ainda guardados (com "Reabrir") e a resposta citada nos fechados pela conversa (id → resposta). */
+  closed: ReviewFinding[];
+  answers: Record<string, string>;
 };
+
+/** A resposta do GET /review, com os padrões de uma viagem sem revisão. */
+function fromBody(body: Partial<ReviewData>, at: string): ReviewData {
+  return {
+    findings: body.findings ?? [],
+    at,
+    version: body.version ?? null,
+    applied: body.applied ?? [],
+    appliedVersion: body.appliedVersion ?? null,
+    resolved: body.resolved ?? [],
+    ignored: body.ignored ?? [],
+    closed: body.closed ?? [],
+    answers: body.answers && typeof body.answers === "object" ? body.answers : {},
+  };
+}
 export type { FindingStatus };
 type ApplyResult = "ok" | "conflict" | "failed";
 
@@ -94,15 +112,7 @@ export function useTripReview(o: {
       const at = body?.at ?? null;
       if (body && at) {
         loadedRef.current = true;
-        setData({
-          findings: body.findings ?? [],
-          at,
-          version: body.version ?? null,
-          applied: body.applied ?? [],
-          appliedVersion: body.appliedVersion ?? null,
-          resolved: body.resolved ?? [],
-          ignored: body.ignored ?? [],
-        });
+        setData(fromBody(body, at));
         setReviewedKey(keyRef.current);
         // a revisão em segundo plano (depois da geração) pode ter chegado com a gaveta aberta
         if (polls > 0) onLoggedRef.current();
@@ -156,6 +166,9 @@ export function useTripReview(o: {
         // a revisão nova pode ter corrigido sozinha (resolvido); o resto se acerta na próxima leitura
         resolved: [...(d?.resolved ?? []), ...applied.map((a) => a.id)],
         ignored: d?.ignored ?? [],
+        // a revisão nova não guarda os fechados da anterior
+        closed: [],
+        answers: d?.answers ?? {},
       }));
       setStaleMark(false);
       setReviewedKey(keyRef.current);
@@ -189,6 +202,7 @@ export function useTripReview(o: {
             ? {
                 ...d,
                 findings: d.findings.filter((f) => f.id !== id),
+                closed: [...d.closed.filter((f) => f.id !== id), ...d.findings.filter((f) => f.id === id)],
                 ignored: resolved ? d.ignored.filter((x) => x !== id) : [...d.ignored.filter((x) => x !== id), id],
                 resolved: resolved ? [...d.resolved.filter((x) => x !== id), id] : d.resolved.filter((x) => x !== id),
               }
@@ -243,16 +257,34 @@ export function useTripReview(o: {
     const body = res?.ok ? ((await res.json().catch(() => null)) as Partial<ReviewData> | null) : null;
     if (!body?.at) return;
     loadedRef.current = true;
-    setData({
-      findings: body.findings ?? [],
-      at: body.at,
-      version: body.version ?? null,
-      applied: body.applied ?? [],
-      appliedVersion: body.appliedVersion ?? null,
-      resolved: body.resolved ?? [],
-      ignored: body.ignored ?? [],
-    });
+    setData(fromBody(body, body.at));
   }, [tripId]);
+
+  /**
+   * Reabre um achado fechado (ignorado, entendido, aplicado, resolvido pela conversa): o servidor o tira dos fechados
+   * e a tela relê os achados, para cartões, indicadores e Logística voltarem juntos.
+   */
+  const reopen = useCallback(
+    async (id: string) => {
+      setPending(id);
+      try {
+        const res = await fetch(`/api/trips/${tripId}/review/reopen`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ id }),
+        }).catch(() => null);
+        if (!res?.ok) {
+          const body = (res ? await res.json().catch(() => ({})) : {}) as { error?: string };
+          showToast(body.error ?? tr.reopenFailed, { ms: 4500 });
+          return;
+        }
+        await refresh();
+      } finally {
+        setPending(null);
+      }
+    },
+    [tripId, refresh, showToast, tr.reopenFailed],
+  );
 
   /** Esta correção (a única ou uma das opções) ficou para trás? */
   const staleOps = useCallback(
@@ -269,9 +301,15 @@ export function useTripReview(o: {
     [data],
   );
 
+  /** A resposta citada pela agente ao fechar o achado pela conversa ("" sem citação); `undefined` se não foi ela. */
+  const answerOf = useCallback((id: string): string | undefined => data?.answers[id], [data]);
+
   return {
     findings: data?.findings ?? null,
+    /** Os fechados da última revisão ainda guardados (a Logística os mostra com "Reabrir"). */
+    closed: data?.closed ?? [],
     statusOf,
+    answerOf,
     /** A versão do que a revisão corrigiu sozinha, enquanto for a última mudança da viagem (o desfazer vale). */
     liveAppliedVersion: data && data.appliedVersion !== null && data.appliedVersion === currentVersion ? currentVersion : null,
     at: data?.at ?? null,
@@ -285,6 +323,7 @@ export function useTripReview(o: {
     refresh,
     dismiss,
     apply,
+    reopen,
   };
 }
 
@@ -338,6 +377,21 @@ export function ReviewFindings({ trip, review, busy, onUndo }: { trip: Trip; rev
         </ul>
       ) : (
         <p className="text-[15px] text-muted">{review.at ? tr.none : tr.intro}</p>
+      )}
+
+      {review.closed.length > 0 && (
+        <details className="mt-3">
+          <summary className="cursor-pointer text-xs font-semibold uppercase tracking-[0.12em] text-muted hover:text-ink">
+            {tr.closed} ({review.closed.length})
+          </summary>
+          <ul className="flex flex-col">
+            {review.closed.map((f) => (
+              <li key={f.id} className="border-b border-line last:border-b-0">
+                <FindingCard trip={trip} review={review} locked={locked} finding={f} status={review.statusOf(f.id)} />
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
     </section>
   );

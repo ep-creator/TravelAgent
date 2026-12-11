@@ -5,7 +5,7 @@ import { canEditTrip } from "@/lib/trip/access";
 import { opErrorResponse } from "@/lib/trip/engine/http";
 import { tripStage } from "@/lib/trip/schema";
 import { defaultTripStore } from "@/lib/trip/store";
-import { ignoredIds, resolvedIds, ReviewBusyError, ReviewCapError, reviewTrip, storedFindings } from "@/lib/review/service";
+import { chatAnswers, closedFindings, ignoredIds, resolvedIds, ReviewBusyError, ReviewCapError, reviewTrip, storedFindings } from "@/lib/review/service";
 import { msg } from "@/lib/i18n/api";
 import { localeFromRequest } from "@/lib/i18n/request";
 import { localeOrDefault } from "@/lib/i18n/locale";
@@ -35,6 +35,9 @@ export async function GET(req: Request, ctx: RouteContext<"/api/trips/[id]/revie
     // está em nenhum (nem aberto) ficou de fora da última revisão
     resolved: resolvedIds(r),
     ignored: ignoredIds(r),
+    // os fechados ainda guardados (a tela os mostra com "Reabrir") e a resposta citada nos fechados pela conversa
+    closed: closedFindings(trip),
+    answers: chatAnswers(r),
   });
 }
 

@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { MockLanguageModelV4 } from "ai/test";
 import { asSchema } from "ai";
 import { buildTools, toolsForStage, type AgentTools } from "./tools";
+import { storedFindings } from "@/lib/review/schema";
 import { cleanupTripCtxs, draftTrip, storedTrip, tripCtx } from "./__fixtures__/trip";
 import { lodgingTrip } from "@/lib/trip/engine/__fixtures__/trip";
 import { runOps } from "@/lib/trip/engine/service";
@@ -704,9 +705,12 @@ describe("resolveFinding: a resposta do viajante fecha o achado da revisão", ()
     const review = { findings: [open], at: "2026-12-10T10:00:00.000Z", dismissed: [], runs: { date: "", count: 0 }, version: 0 };
     const { trip, tripStore } = await storedTrip({ ...t, review } as typeof t);
     const tools = buildTools({ trip, tripStore }, nofetch);
-    expect(await tools.resolveFinding.execute!({ id: open.id }, ctx)).toEqual({ ok: true, resolved: open.id });
+    // importante: sem a resposta citada, não fecha
+    expect(await tools.resolveFinding.execute!({ id: open.id }, ctx)).toMatchObject({ ok: false, error: expect.stringMatching(/answer/) });
+    expect(await tools.resolveFinding.execute!({ id: open.id, answer: " \n " }, ctx)).toMatchObject({ ok: false });
+    expect(await tools.resolveFinding.execute!({ id: open.id, answer: "Eu tenho\nCNH «válida»" }, ctx)).toEqual({ ok: true, resolved: open.id });
     const saved = (await tripStore.get(trip.id))!;
-    expect(saved.review?.findings).toEqual([]);
+    expect(storedFindings(saved)).toEqual([]);
     expect(saved.review?.dismissed).toEqual([open.id]);
     expect(saved.review?.resolved).toEqual([open.id]);
     expect(saved.version ?? 0).toBe(trip.version ?? 0);
@@ -715,11 +719,45 @@ describe("resolveFinding: a resposta do viajante fecha o achado da revisão", ()
     expect(await tools.resolveFinding.execute!({ id: "inventado" }, ctx)).toMatchObject({ ok: false });
   });
 
+  it("guarda a resposta numa linha e curta (byChat); achado não importante fecha sem resposta", async () => {
+    const t = lodgingTrip();
+    const low = { ...open, id: "money:::cartao", category: "money", severity: "low", message: "Avise o banco." };
+    const review = { findings: [open, low], at: "2026-12-10T10:00:00.000Z", dismissed: [], runs: { date: "", count: 0 }, version: 0 };
+    const { trip, tripStore } = await storedTrip({ ...t, review } as typeof t);
+    const tools = buildTools({ trip, tripStore }, nofetch);
+    expect(await tools.resolveFinding.execute!({ id: low.id }, ctx)).toMatchObject({ ok: true });
+    expect(await tools.resolveFinding.execute!({ id: open.id, answer: "Eu tenho\r\nCNH «válida»" }, ctx)).toMatchObject({ ok: true });
+    const r = (await tripStore.get(trip.id))!.review!;
+    expect(r.byChat).toEqual([
+      { id: low.id, answer: "" },
+      { id: open.id, answer: 'Eu tenho CNH "válida"' },
+    ]);
+    expect(r.resolved).toEqual([low.id, open.id]);
+  });
+
+  it("no máximo 2 achados fechados por turno; um turno novo (ferramentas novas) fecha de novo", async () => {
+    const t = lodgingTrip();
+    const mkF = (i: number) => ({ id: `other:::x${i}`, category: "other", severity: "medium", action: "warn", message: `Aviso ${i}.` });
+    const review = { findings: [mkF(1), mkF(2), mkF(3)], at: "2026-12-10T10:00:00.000Z", dismissed: [], runs: { date: "", count: 0 }, version: 0 };
+    const { trip, tripStore } = await storedTrip({ ...t, review } as typeof t);
+    const tools = buildTools({ trip, tripStore }, nofetch);
+    // uma falha não conta
+    expect(await tools.resolveFinding.execute!({ id: "inventado" }, ctx)).toMatchObject({ ok: false });
+    expect(await tools.resolveFinding.execute!({ id: "other:::x1" }, ctx)).toMatchObject({ ok: true });
+    expect(await tools.resolveFinding.execute!({ id: "other:::x2" }, ctx)).toMatchObject({ ok: true });
+    expect(await tools.resolveFinding.execute!({ id: "other:::x3" }, ctx)).toMatchObject({ ok: false, error: expect.stringMatching(/máximo/) });
+    expect(storedFindings((await tripStore.get(trip.id))!).map((f) => f.id)).toEqual(["other:::x3"]);
+    const next = buildTools({ trip, tripStore }, nofetch);
+    expect(await next.resolveFinding.execute!({ id: "other:::x3" }, ctx)).toMatchObject({ ok: true });
+  });
+
   it("descrições pt e en falam de fechar o achado resolvido", () => {
     const pt = buildTools({ trip: lodgingTrip(), tripStore: {} as never }, nofetch);
     const en = buildTools({ trip: lodgingTrip(), tripStore: {} as never }, nofetch, undefined, { locale: "en" });
     expect(pt.resolveFinding.description).toMatch(/Fecha um achado aberto da revisão/);
     expect(en.resolveFinding.description).toMatch(/Closes an open review finding/);
+    expect(pt.resolveFinding.description).toMatch(/No máximo 2 por turno/);
+    expect(en.resolveFinding.description).toMatch(/At most 2 per turn/);
   });
 });
 

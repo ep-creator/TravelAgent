@@ -467,6 +467,10 @@ export const pt = {
     changedSince: "A viagem mudou desde a revisão; revise de novo para aplicar.",
     failed: "Não consegui revisar a viagem agora.",
     dismissFailed: "Não consegui ignorar o achado.",
+    reopen: "Reabrir",
+    reopenFailed: "Não consegui reabrir o achado.",
+    resolvedByChat: "resolvido pela conversa",
+    closed: "Fechados nesta revisão",
   },
   slots: {
     morning: "Manhã",

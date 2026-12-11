@@ -9,10 +9,10 @@ import { createTripStore } from "@/lib/trip/store";
 import { defaultChatStore } from "@/lib/chat/store";
 import { findingId } from "./policy";
 import type { ReviewFinding } from "./schema";
-import { dismissFinding, ignoredIds, resolvedIds, MAX_RUNS_PER_DAY, neutralizeStale, ReviewBusyError, ReviewCapError, reviewTrip, storedFindings } from "./service";
+import { chatAnswers, closedFindings, dismissFinding, flattenAnswer, ignoredIds, reopenFinding, resolvedIds, MAX_RUNS_PER_DAY, neutralizeStale, ReviewBusyError, ReviewCapError, reviewTrip, storedFindings } from "./service";
 import { REVIEW_TEXT } from "./service.text";
 import { runReview } from "./run";
-import { reviewChatMeta } from "./chat";
+import { countByDay, reviewChatMeta } from "./chat";
 
 vi.mock("./run", () => ({ runReview: vi.fn() }));
 const mockRun = vi.mocked(runReview);
@@ -377,5 +377,80 @@ describe("M-c: texto do teto", () => {
   it("usa MAX_RUNS_PER_DAY (pt e en)", () => {
     expect(REVIEW_TEXT.pt.cap).toContain(`${MAX_RUNS_PER_DAY} vezes`);
     expect(REVIEW_TEXT.en.cap).toContain(`${MAX_RUNS_PER_DAY} times`);
+  });
+});
+
+describe("reabrir um achado fechado", () => {
+  it("ignorado e reaberto: volta aberto (o indicador do dia volta) e sai de dismissed; sem versão nova", async () => {
+    mockRun.mockResolvedValue([warnOnly, mk({ message: "Museu fechado na segunda.", category: "openingDays", severity: "high" })]);
+    await review();
+    const high = storedFindings((await store.get(ID))!).find((f) => f.severity === "high")!;
+    expect(countByDay(storedFindings((await store.get(ID))!)).get(1)).toBe(1);
+    await dismissFinding({ store, tripId: ID, id: high.id });
+    let trip = (await store.get(ID))!;
+    // fechado continua guardado (para reabrir), mas não conta como aberto nem no indicador
+    expect(storedFindings(trip).map((f) => f.id)).toEqual([warnOnly.id]);
+    expect(closedFindings(trip).map((f) => f.id)).toEqual([high.id]);
+    expect(countByDay(storedFindings(trip)).get(1)).toBeUndefined();
+    const v = trip.version ?? 0;
+    expect(await reopenFinding({ store, tripId: ID, id: high.id })).toEqual({ stored: true });
+    trip = (await store.get(ID))!;
+    expect(storedFindings(trip).map((f) => f.id).sort()).toEqual([warnOnly.id, high.id].sort());
+    expect(closedFindings(trip)).toEqual([]);
+    expect(countByDay(storedFindings(trip)).get(1)).toBe(1);
+    expect(trip.review?.dismissed).toEqual([]);
+    expect(trip.version ?? 0).toBe(v);
+  });
+
+  it("resolvido pela conversa e reaberto: sai de resolved e byChat; corrigido sozinho e reaberto: sai de autoApplied", async () => {
+    await updateTripMeta({
+      store,
+      tripId: ID,
+      patch: { review: { findings: [warnOnly], at: "x", dismissed: [], runs: { date: "", count: 0 }, autoApplied: ["auto1", "outro"] } },
+    });
+    await dismissFinding({ store, tripId: ID, id: warnOnly.id, resolved: true, answer: "Já  tenho\n passaporte «novo»" });
+    let r = (await store.get(ID))!.review!;
+    expect(r.resolved).toEqual([warnOnly.id]);
+    expect(chatAnswers(r)).toEqual({ [warnOnly.id]: 'Já tenho passaporte "novo"' });
+    await reopenFinding({ store, tripId: ID, id: warnOnly.id });
+    r = (await store.get(ID))!.review!;
+    expect(r.dismissed).toEqual([]);
+    expect(r.resolved).toEqual([]);
+    expect(r.byChat).toEqual([]);
+    expect(chatAnswers(r)).toEqual({});
+    // fora dos guardados (superado): só volta a poder ser apontado
+    expect(await reopenFinding({ store, tripId: ID, id: "auto1" })).toEqual({ stored: false });
+    expect((await store.get(ID))!.review!.autoApplied).toEqual(["outro"]);
+  });
+
+  it("reaberto deixa de ir em dismissed para a próxima revisão; a revisão nova não guarda os fechados", async () => {
+    mockRun.mockResolvedValue([warnOnly]);
+    await review();
+    await dismissFinding({ store, tripId: ID, id: warnOnly.id });
+    await reopenFinding({ store, tripId: ID, id: warnOnly.id });
+    mockRun.mockResolvedValue([]);
+    await review();
+    expect(mockRun.mock.calls[1][0].dismissed).toEqual([]);
+    const other = mk({ message: "Outro.", day: 2 });
+    mockRun.mockResolvedValue([other]);
+    await review();
+    await dismissFinding({ store, tripId: ID, id: other.id });
+    mockRun.mockResolvedValue([]);
+    await review(new Date("2026-12-11T10:00:00.000Z"));
+    expect(closedFindings((await store.get(ID))!)).toEqual([]);
+  });
+
+  it("dispensar pela tela depois de fechar pela conversa tira a resposta; byChat é parte de resolved", async () => {
+    await dismissFinding({ store, tripId: ID, id: "a", resolved: true, answer: "sim" });
+    await dismissFinding({ store, tripId: ID, id: "a" });
+    const r = (await store.get(ID))!.review!;
+    expect(r.byChat).toEqual([]);
+    expect(ignoredIds(r)).toEqual(["a"]);
+  });
+
+  it("flattenAnswer: uma linha, sem controles, sem aspas angulares, até 200", () => {
+    expect(flattenAnswer("  a\r\n\tb\u2028c\u0007 ")).toBe("a b c");
+    expect(flattenAnswer("x".repeat(300))).toHaveLength(200);
+    expect(flattenAnswer("«oi»")).toBe('"oi"');
   });
 });

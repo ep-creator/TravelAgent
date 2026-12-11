@@ -16,7 +16,7 @@ import {
   type TravelerProfile,
 } from "@/lib/profile";
 import { missingText } from "@/lib/chat/readiness";
-import { dismissFinding } from "@/lib/review/service";
+import { dismissFinding, flattenAnswer, MAX_ANSWER } from "@/lib/review/service";
 import { storedFindings } from "@/lib/review/schema";
 import { profileForPrompt } from "@/lib/agent/trip-summary";
 import { MAX_FACTS } from "@/lib/trip/traveler-facts";
@@ -65,6 +65,8 @@ const TEXT = {
   pt: {
     NO_FRAME: "Ainda não há esqueleto; use proposeFrame.",
     findingNotOpen: "Esse achado não está aberto (já foi fechado ou o id está errado); nada mudou.",
+    resolveLimit: (max: number) => `Já fechei ${max} achados neste turno, o máximo; nada mudou. Deixe os outros abertos e diga à pessoa quais ainda estão.`,
+    answerRequired: "Esse achado é importante: para fechá-lo, passe em answer a resposta da pessoa que o resolve (curta, nas palavras dela); nada mudou.",
     FRAME_FAILED: "Não consegui montar o esqueleto agora.",
     ADJUST_FAILED: "Não consegui ajustar o esqueleto agora.",
     OLD_FORMAT: "Esqueleto anterior (formato antigo).",
@@ -116,12 +118,14 @@ O que a pessoa quer: ${wish}`,
       undoLastChange:
         "Desfaz a última mudança da viagem, seja da conversa ou de um botão (volta a versão anterior inteira). Chame só quando a pessoa pedir para desfazer.",
       resolveFinding:
-        "Fecha um achado aberto da revisão (id da lista de achados abertos) que a resposta da pessoa resolveu: ele some da lista e o cartão dele na conversa fica como resolvido. Não muda a viagem: registre antes o fato ou a regra que a resposta trouxe.",
+        "Fecha um achado aberto da revisão (id da lista de achados abertos) que a resposta da pessoa resolveu: ele some da lista e o cartão dele na conversa fica como resolvido, com a resposta em answer à vista da pessoa (que pode reabrir). Em answer, a resposta da pessoa que o resolve, curta e nas palavras dela (obrigatória nos achados importantes). No máximo 2 por turno. Não muda a viagem: registre antes o fato ou a regra que a resposta trouxe.",
     },
   },
   en: {
     NO_FRAME: "There's no trip outline yet; use proposeFrame.",
     findingNotOpen: "That finding isn't open (it was already closed or the id is wrong); nothing changed.",
+    resolveLimit: (max: number) => `Already closed ${max} findings this turn, the maximum; nothing changed. Leave the others open and tell the person which ones still are.`,
+    answerRequired: "That finding is important: to close it, pass in answer the person's reply that settles it (short, in their words); nothing changed.",
     FRAME_FAILED: "Couldn't put the trip outline together right now.",
     ADJUST_FAILED: "Couldn't adjust the trip outline right now.",
     OLD_FORMAT: "Earlier trip outline (old format).",
@@ -173,7 +177,7 @@ What the person wants: ${wish}`,
       undoLastChange:
         "Undoes the trip's last change, whether from the conversation or a button (restores the whole previous version). Call it only when the person asks to undo.",
       resolveFinding:
-        "Closes an open review finding (id from the open findings list) that the person's answer settled: it leaves the list and its card in the conversation reads resolved. Doesn't change the trip: record the fact or rule from the answer first.",
+        "Closes an open review finding (id from the open findings list) that the person's answer settled: it leaves the list and its card in the conversation reads resolved, showing answer to the person (who can reopen it). In answer, the person's reply that settles it, short and in their words (required for important findings). At most 2 per turn. Doesn't change the trip: record the fact or rule from the answer first.",
     },
   },
 } satisfies Record<Locale, unknown>;
@@ -219,6 +223,9 @@ const SearchHotelsInput = z.object({
   base: z.string().trim().min(1).max(80).describe("Base da viagem: id ou nome, como no resumo"),
   query: z.string().trim().min(2).max(120).optional().describe("Texto livre no lugar do bairro, ex.: 'perto da estação'"),
 });
+
+/** Quantos achados da revisão a agente fecha por turno (resolveFinding): um engano ou uma injeção não esvazia a lista. */
+export const MAX_RESOLVED_PER_TURN = 2;
 
 /** Quantos hotéis o searchHotels devolve. */
 const HOTELS_SHOWN = 8;
@@ -333,6 +340,8 @@ export function buildTools(
   let conflicted = false;
   // uma mudança demorada por turno (IA ou buscas sob a trava da viagem; as estruturais estão entre elas)
   let longThisTurn = false;
+  // achados fechados pela agente neste turno (resolveFinding): no máximo MAX_RESOLVED_PER_TURN
+  let resolvedThisTurn = 0;
   /** O limite pago da rota /ops: esgotado, o texto do 429 dela. */
   const overLong = (): OpFailure | undefined => {
     const limit = deps.limitLong?.();
@@ -687,15 +696,28 @@ export function buildTools(
 
     resolveFinding: tool({
       description: T.desc.resolveFinding,
-      inputSchema: z.object({ id: z.string().min(1).max(120) }),
-      execute: ({ id }) =>
+      inputSchema: z.object({
+        id: z.string().min(1).max(120),
+        answer: z
+          .string()
+          .max(MAX_ANSWER)
+          .optional()
+          .describe("A resposta da pessoa que resolve o achado, curta e nas palavras dela (obrigatória se o achado for importante)"),
+      }),
+      execute: ({ id, answer }) =>
         serial(async () => {
+          if (resolvedThisTurn >= MAX_RESOLVED_PER_TURN) return { ok: false as const, error: T.resolveLimit(MAX_RESOLVED_PER_TURN) };
           // só um achado aberto agora (lido do servidor: a tela pode ter ignorado ou aplicado no meio do turno)
           const stored = await tripStore.get(trip.id);
-          if (!stored || !storedFindings(stored).some((f) => f.id === id)) return { ok: false as const, error: T.findingNotOpen };
+          const finding = stored ? storedFindings(stored).find((f) => f.id === id) : undefined;
+          if (!finding) return { ok: false as const, error: T.findingNotOpen };
+          const said = flattenAnswer(answer ?? "");
+          // um achado importante só fecha com a resposta citada: a pessoa vê no cartão por que fechou (e pode reabrir)
+          if (finding.severity === "high" && !said) return { ok: false as const, error: T.answerRequired };
           try {
-            // metadado (sem versão nova): o mesmo caminho do "Aplicar"/"Entendi" da tela, marcado como resolvido
-            await dismissFinding({ store: tripStore, tripId: trip.id, id, resolved: true });
+            // metadado (sem versão nova): marcado como resolvido pela conversa, com a resposta citada (só a tela a mostra)
+            await dismissFinding({ store: tripStore, tripId: trip.id, id, resolved: true, answer: said });
+            resolvedThisTurn++;
             return { ok: true as const, resolved: id };
           } catch (e) {
             return failure("resolveFinding", e);

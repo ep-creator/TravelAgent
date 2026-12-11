@@ -31,11 +31,26 @@ export const ModelFindingSchema = z.object({ ...findingShape, id: findingShape.i
 export type ReviewFinding = z.infer<typeof ReviewFindingSchema>;
 
 /** Os achados guardados que ainda passam no esquema (um item estragado no arquivo não derruba os outros). */
-export function storedFindings(trip: Trip): ReviewFinding[] {
+function parsedFindings(trip: Trip): ReviewFinding[] {
   const out: ReviewFinding[] = [];
   for (const raw of trip.review?.findings ?? []) {
     const p = ReviewFindingSchema.safeParse(raw);
     if (p.success) out.push(p.data);
   }
   return out;
+}
+
+/**
+ * Os achados abertos: guardados, válidos e não fechados. Um achado fechado (ignorado, entendido, aplicado, resolvido
+ * pela conversa) fica guardado até a próxima revisão, para poder ser reaberto (closedFindings), mas não conta aqui.
+ */
+export function storedFindings(trip: Trip): ReviewFinding[] {
+  const closed = new Set(trip.review?.dismissed ?? []);
+  return parsedFindings(trip).filter((f) => !closed.has(f.id));
+}
+
+/** Os achados da última revisão que foram fechados e ainda estão guardados: a tela os mostra com "Reabrir". */
+export function closedFindings(trip: Trip): ReviewFinding[] {
+  const closed = new Set(trip.review?.dismissed ?? []);
+  return parsedFindings(trip).filter((f) => closed.has(f.id));
 }
