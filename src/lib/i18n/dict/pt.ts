@@ -430,6 +430,11 @@ export const pt = {
     added: "Regra adicionada.",
     removed: "Regra removida.",
   },
+  facts: {
+    title: "O que sei de você nesta viagem",
+    remove: "Remover",
+    removed: "Fato removido.",
+  },
   checks: {
     title: "Alertas da viagem",
     day: (n: number) => `Dia ${n}`,

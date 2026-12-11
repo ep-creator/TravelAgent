@@ -3,7 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { TripView } from "@/components/trip/TripView";
 import { defaultAuthStore, ensureAdminFromEnv } from "@/lib/auth/db";
 import { getCurrentUser, isAuthEnabled } from "@/lib/auth/session";
-import { canEditTrip, canReadTrip } from "@/lib/trip/access";
+import { canEditTrip, canReadTrip, readerView } from "@/lib/trip/access";
 import { tripStage } from "@/lib/trip/schema";
 import { defaultTripStore } from "@/lib/trip/store";
 import { getDict } from "@/lib/i18n/dict";
@@ -46,10 +46,7 @@ export default async function TripPage({ params, searchParams }: PageProps<"/tri
     return <TripView initialTrip={trip} chat={!share} />;
   }
   if (canReadTrip(trip, user, share)) {
-    const safeTrip = { ...trip };
-    delete safeTrip.shareToken;
-    delete safeTrip.review;
-    return <TripView initialTrip={safeTrip} readOnly />;
+    return <TripView initialTrip={readerView(trip)} readOnly />;
   }
   if (isAuthEnabled() && !user) {
     ensureAdminFromEnv();

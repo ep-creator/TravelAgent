@@ -1,6 +1,6 @@
 import { getCurrentUser, isAuthEnabled, requireApiUser } from "@/lib/auth/session";
 import { clientKey, swapLimiter, tooManyRequests } from "@/lib/ratelimit";
-import { canEditTrip, canReadTrip } from "@/lib/trip/access";
+import { canEditTrip, canReadTrip, readerView } from "@/lib/trip/access";
 import { defaultTripStore, withTripLock } from "@/lib/trip/store";
 import { msg } from "@/lib/i18n/api";
 import { localeFromRequest } from "@/lib/i18n/request";
@@ -17,11 +17,8 @@ export async function GET(req: Request, ctx: RouteContext<"/api/trips/[id]">) {
     return Response.json({ error: msg(req).tripNotFound }, { status: 404 });
   }
   if (!canEditTrip(trip, user)) {
-    // Nunca vaza token de compartilhamento para visitante
-    const rest = { ...trip };
-    delete rest.shareToken;
-    delete rest.review;
-    return Response.json(rest);
+    // Nunca vaza token de compartilhamento, revisão nem fatos do viajante para visitante
+    return Response.json(readerView(trip));
   }
   return Response.json(trip);
 }

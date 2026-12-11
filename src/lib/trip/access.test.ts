@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { PublicUser } from "../auth/db";
-import { canEditTrip, canReadTrip, hasValidShareToken } from "./access";
+import { canEditTrip, canReadTrip, hasValidShareToken, readerView } from "./access";
 import type { Trip } from "./schema";
 import { createTripStore } from "./store";
 
@@ -87,5 +87,20 @@ describe("store ownership helpers", () => {
     const copy = await store.duplicate("AliceTr001", bob.id);
     expect(copy?.ownerId).toBe(bob.id);
     expect(copy?.shareToken).toBeNull();
+  });
+});
+
+describe("readerView (link compartilhado)", () => {
+  it("tira o token, a revisão e os fatos do viajante; o resto fica", () => {
+    const t = makeTrip({
+      shareToken: "tok",
+      profile: { ...makeTrip().profile, notes: ["n"], facts: [{ id: "f1", text: "Passaporte italiano", at: "" }] },
+    });
+    const v = readerView(t);
+    expect(v.shareToken).toBeUndefined();
+    expect(v.profile.facts).toBeUndefined();
+    expect(v.profile.notes).toEqual(["n"]);
+    expect(t.profile.facts).toHaveLength(1);
+    expect(readerView(makeTrip()).profile).toEqual(makeTrip().profile);
   });
 });

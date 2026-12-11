@@ -58,6 +58,7 @@ export function Logistics({
   const tx = t.logistics;
   const tf = t.frame;
   const tr = t.rules;
+  const tfa = t.facts;
   const tc = t.checks;
   const frame = trip.frame;
   // puro e sem rede: roda a cada mudança da viagem, no idioma da tela
@@ -69,6 +70,8 @@ export function Logistics({
   const inputId = useId();
   if (!frame) return null;
   const editable = !readOnly && !!onEdit;
+  // fatos (passaporte, saúde…): só para quem edita; nunca na leitura, no link compartilhado nem na impressão
+  const facts = editable ? (trip.profile.facts ?? []) : [];
   const unmetBases = new Set(findings.filter((f) => (f.check === "parking" || f.check === "breakfast") && f.baseId).map((f) => f.baseId));
 
   const locked = pending !== null || busy;
@@ -91,7 +94,7 @@ export function Logistics({
   const fl = frame.flights;
   const chosenFlight = fl.options[fl.chosen] ? fl.chosen : 0;
   const flight = fl.options[chosenFlight];
-  const facts = flight ? flightFacts(flight, locale) : undefined;
+  const flightInfo = flight ? flightFacts(flight, locale) : undefined;
   const people = Math.max(1, frame.people.adults + frame.people.children);
   const perPerson = (r: Range): Range => ({ low: Math.round(r.low / people), high: Math.round(r.high / people) });
   const adults = frame.people.adults || undefined;
@@ -185,21 +188,42 @@ export function Logistics({
                 </p>
               </form>
             )}
+            {facts.length > 0 && (
+              <div className="mt-5 print:hidden">
+                <h4 className="mb-1 text-sm font-medium text-ink-2">{tfa.title}</h4>
+                <ul className="flex flex-col text-[15px]">
+                  {facts.map((f) => (
+                    <li key={f.id} className="flex min-h-10 items-center justify-between gap-3 border-b border-line py-1.5 last:border-b-0">
+                      <span className="min-w-0 leading-snug text-ink">{f.text}</span>
+                      <button
+                        type="button"
+                        disabled={locked}
+                        onClick={() => void run({ kind: "removeFact", id: f.id }, tfa.removed, { key: `fact-${f.id}` })}
+                        aria-label={`${tfa.remove}: ${f.text}`}
+                        className="btn-press min-h-9 flex-none rounded-full px-3 text-xs text-muted hover:bg-soft hover:text-ink disabled:opacity-50"
+                      >
+                        {tfa.remove}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </Block>
         )}
 
         <Block title={tf.flight}>
-          {flight && facts ? (
+          {flight && flightInfo ? (
             <div className="flex flex-col gap-1 text-[15px]">
               <p>
                 <span className="font-semibold">{tx.flightLabel[flight.label]}</span>
                 <span className="text-ink-2">
                   {" "}
                   · {frame.iata.from} ⇄ {frame.iata.to}
-                  {!facts.estimate && ` · ${facts.airlines}`}
+                  {!flightInfo.estimate && ` · ${flightInfo.airlines}`}
                 </span>
               </p>
-              <p className="text-sm text-muted">{facts.estimate ? facts.text : `${facts.stops} · ${formatDuration(facts.durationMin)}`}</p>
+              <p className="text-sm text-muted">{flightInfo.estimate ? flightInfo.text : `${flightInfo.stops} · ${formatDuration(flightInfo.durationMin)}`}</p>
               <p className="text-sm">
                 {people > 1 && (
                   <span className="mr-1.5 font-medium tabular-nums text-ink">

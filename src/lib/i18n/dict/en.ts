@@ -432,6 +432,11 @@ export const en: Dict = {
     added: "Rule added.",
     removed: "Rule removed.",
   },
+  facts: {
+    title: "What I know about you on this trip",
+    remove: "Remove",
+    removed: "Fact removed.",
+  },
   checks: {
     title: "Trip alerts",
     day: (n: number) => `Day ${n}`,
