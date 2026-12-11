@@ -16,6 +16,7 @@ import {
   type TravelerProfile,
 } from "@/lib/profile";
 import { missingText } from "@/lib/chat/readiness";
+import { profileForPrompt } from "@/lib/agent/trip-summary";
 import { MAX_FACTS } from "@/lib/trip/traveler-facts";
 import { ADJUST_SEARCH_LIMIT, adjustFrame, approveFrame, FrameChangeError, FrameChangeSchema } from "@/lib/frame/adjust";
 import { frameDays } from "@/lib/frame/budget";
@@ -566,7 +567,7 @@ export function buildTools(
           const { output } = await generateText({
             model: deps.planner,
             output: Output.object({ schema: describedIn(DestinationIdeasSchema, locale) }),
-            prompt: T.ideasPrompt(JSON.stringify(trip.profile), wish),
+            prompt: T.ideasPrompt(JSON.stringify(profileForPrompt(trip.profile)), wish),
             maxRetries: 1,
             providerOptions: { google: { thinkingConfig: { thinkingLevel: "low" } } },
           });

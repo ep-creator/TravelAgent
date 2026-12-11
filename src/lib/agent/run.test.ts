@@ -315,6 +315,25 @@ describe("runAgent — limite de pedidos", () => {
     expect(planner.doGenerateCalls.length).toBe(1);
   });
 
+  it("suggestDestinations manda à planejadora o perfil sem os fatos do viajante", async () => {
+    const planner = new MockLanguageModelV4({
+      doGenerate: {
+        content: [{ type: "text", text: JSON.stringify({ options: [{ name: "Gramado", country: "Brasil", why: "Serra." }, { name: "Bariloche", country: "Argentina", why: "Lagos." }, { name: "Monte Verde", country: "Brasil", why: "Cafés." }] }) }],
+        finishReason: { unified: "stop", raw: undefined },
+        usage,
+        warnings: [],
+      },
+    });
+    const { buildTools } = await import("./tools");
+    const profile = { ...emptyProfile(), facts: [{ id: "f1", text: "Passaporte italiano SEGREDO", at: "2026-12-01T00:00:00.000Z" }] };
+    const tools = buildTools(await tripCtx(profile), fetch, new Date(), { planner });
+    const out = await tools.suggestDestinations.execute!({ wish: "praia" }, { toolCallId: "x", messages: [], context: {} });
+    expect(out).toMatchObject({ ok: true });
+    const p = JSON.stringify(planner.doGenerateCalls[0].prompt);
+    expect(p).not.toContain("SEGREDO");
+    expect(p).not.toContain("facts");
+  });
+
   it("suggestDestinations sem planejadora devolve erro em vez de quebrar", async () => {
     const { buildTools } = await import("./tools");
     const tools = buildTools(await tripCtx(emptyProfile()));

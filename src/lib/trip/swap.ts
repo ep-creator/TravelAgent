@@ -6,6 +6,7 @@ import { isBreakfastTitle, isMealKind, MEAL_KINDS, MEAL_RADIUS_M } from "./meals
 import type { Item, Slot, Trip } from "./schema";
 import { localeOrDefault, type Locale } from "@/lib/i18n/locale";
 import { describedIn } from "@/lib/i18n/schema";
+import { profileForPrompt } from "@/lib/agent/trip-summary";
 
 export class SwapError extends Error {}
 
@@ -195,7 +196,8 @@ export async function suggestSwaps(opts: {
         slot: item.slot,
         title: item.title,
         request: request || T.alternative,
-        profile: JSON.stringify(trip.profile),
+        // sem os fatos do viajante (documentos, saúde): a troca não precisa deles
+        profile: JSON.stringify(profileForPrompt(trip.profile)),
         max: MAX_OPTIONS,
         list,
       }),

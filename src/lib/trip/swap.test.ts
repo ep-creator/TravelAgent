@@ -236,6 +236,15 @@ describe("suggestSwaps e o idioma da viagem", () => {
     await suggestSwaps({ trip, day: 1, index: 1, request: "", model: m, fetchImpl: emptyOverpass });
     expect(JSON.stringify(m.doGenerateCalls[0].prompt)).toContain("O viajante quer trocar");
   });
+  it("o prompt leva o perfil sem os fatos do viajante", async () => {
+    const m = modelReturning([]);
+    const withFacts: Trip = { ...trip, profile: { ...trip.profile, facts: [{ id: "f1", text: "Passaporte italiano SEGREDO", at: "2026-12-01T00:00:00.000Z" }] } };
+    await suggestSwaps({ trip: withFacts, day: 1, index: 1, request: "", model: m, fetchImpl: emptyOverpass });
+    const p = JSON.stringify(m.doGenerateCalls[0].prompt);
+    expect(p).toContain("Recife");
+    expect(p).not.toContain("SEGREDO");
+    expect(p).not.toContain("facts");
+  });
   it("viagem em inglês sem destino lança erro em inglês", async () => {
     const noDest: Trip = {
       ...trip,
