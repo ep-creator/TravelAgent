@@ -1,5 +1,5 @@
 import type { LanguageModel } from "ai";
-import { logScreenChange } from "@/lib/chat/screen-log";
+import { logReview } from "@/lib/chat/screen-log";
 import type { Locale } from "@/lib/i18n/locale";
 import type { OpChange, TripOp } from "@/lib/trip/engine/ops";
 import { TripOpError } from "@/lib/trip/engine/ops";
@@ -128,7 +128,6 @@ export async function reviewTrip(o: {
         appliedIds = new Set(autos.map((f) => f.id));
         version = tripVersion(r.trip);
         appliedVersion = version;
-        await logScreenChange(o.tripId, r.trip.lang, { review: applied.map((c) => c.label) });
       } catch (e) {
         o.signal?.throwIfAborted();
         console.warn("[review] lote automático não aplicado; os achados viram pergunta", (e as Error)?.message ?? e);
@@ -164,21 +163,51 @@ export async function reviewTrip(o: {
         };
       },
     });
-    return { findings: storedFindings(saved), applied, version, appliedVersion };
+    const open = storedFindings(saved);
+    // a conversa ganha uma mensagem quando há achado novo (que não estava aberto antes) ou correção automática
+    const before = new Set((trip.review?.findings ?? []).map((f) => (f as { id?: unknown }).id));
+    if (applied.length || open.some((f) => !before.has(f.id))) {
+      await logReview(
+        o.tripId,
+        saved.lang,
+        { version, ids: open.map((f) => f.id), texts: open.map((f) => f.message), ...(applied.length ? { applied: applied.map((a) => a.label) } : {}) },
+        { ask: open.filter((f) => f.action === "ask").length, warn: open.filter((f) => f.action === "warn").length },
+      );
+    }
+    return { findings: open, applied, version, appliedVersion };
   } finally {
     reviewing.delete(o.tripId);
   }
 }
 
-/** Dispensa um achado: o id entra em `dismissed` (os 200 mais recentes) e o achado sai da lista. */
-export async function dismissFinding(o: { store: TripStore; tripId: string; id: string }): Promise<void> {
+/**
+ * Dispensa um achado: o id entra em `dismissed` (os 200 mais recentes) e o achado sai da lista. `resolved`: saiu porque
+ * a correção foi aplicada (entra também em `resolved`, para a conversa mostrar "resolvido" e não "ignorado").
+ */
+export async function dismissFinding(o: { store: TripStore; tripId: string; id: string; resolved?: boolean }): Promise<void> {
   await updateTripMeta({
     store: o.store,
     tripId: o.tripId,
     patch: (current) => {
       const review = current.review ?? emptyReview();
       const dismissed = [...review.dismissed.filter((d) => d !== o.id), o.id].slice(-MAX_DISMISSED);
-      return { review: { ...review, findings: review.findings.filter((f) => f.id !== o.id), dismissed } };
+      const resolved = (review.resolved ?? []).filter((d) => d !== o.id);
+      if (o.resolved) resolved.push(o.id);
+      return {
+        review: {
+          ...review,
+          findings: review.findings.filter((f) => f.id !== o.id),
+          dismissed,
+          ...(resolved.length || review.resolved ? { resolved: resolved.slice(-MAX_DISMISSED) } : {}),
+        },
+      };
     },
   });
+}
+
+/** Os ids que o viajante ignorou (dispensou sem aplicar a correção): a conversa os mostra como "ignorado". */
+export function ignoredIds(review: ReviewState | undefined): string[] {
+  if (!review) return [];
+  const resolved = new Set(review.resolved ?? []);
+  return review.dismissed.filter((id) => !resolved.has(id));
 }

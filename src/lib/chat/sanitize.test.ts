@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { UIMessage } from "ai";
-import { dropIncompleteToolCalls, userTextsOf } from "./sanitize";
+import { dropIncompleteToolCalls, reviewForModel, userTextsOf } from "./sanitize";
 
 const msg = (role: "user" | "assistant", id: string, parts: unknown[]) => ({ id, role, parts }) as unknown as UIMessage;
 
@@ -59,5 +59,24 @@ describe("userTextsOf", () => {
     expect(out[0]).toBe("fala 6");
     expect(out[28]).toBe("fala 34");
     expect(out[29]).toBe("a".repeat(2000));
+  });
+});
+
+describe("reviewForModel", () => {
+  it("a mensagem da revisão vira só o texto de resumo, sem metadados nem outras partes; as outras ficam iguais", () => {
+    const review = {
+      id: "r",
+      role: "assistant",
+      parts: [
+        { type: "text", text: "Revisei a viagem: 1 pergunta." },
+        { type: "tool-applyTripOps", toolCallId: "x", state: "output-available", input: {}, output: { ok: true } },
+      ],
+      metadata: { review: { version: 1, ids: ["a"], texts: ["CARTAO"] } },
+    } as unknown as UIMessage;
+    const user = msg("user", "u", [{ type: "text", text: "oi" }]);
+    const out = reviewForModel([user, review]);
+    expect(out[0]).toBe(user);
+    expect(out[1]).toEqual({ id: "r", role: "assistant", parts: [{ type: "text", text: "Revisei a viagem: 1 pergunta." }] });
+    expect(JSON.stringify(out)).not.toContain("CARTAO");
   });
 });

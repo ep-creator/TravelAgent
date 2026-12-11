@@ -8,9 +8,9 @@ import { dismissFinding } from "@/lib/review/service";
 import { msg } from "@/lib/i18n/api";
 import { localeFromRequest } from "@/lib/i18n/request";
 
-const BodySchema = z.object({ id: z.string().min(1).max(120) });
+const BodySchema = z.object({ id: z.string().min(1).max(120), resolved: z.boolean().optional() });
 
-/** Dispensa um achado da revisão: ele não volta nas próximas revisões. */
+/** Dispensa um achado da revisão: ele não volta nas próximas revisões. `resolved`: a correção dele foi aplicada. */
 export async function POST(req: Request, ctx: RouteContext<"/api/trips/[id]/review/dismiss">) {
   const auth = await requireApiUser(req);
   if (!auth.ok) return auth.response;
@@ -27,7 +27,7 @@ export async function POST(req: Request, ctx: RouteContext<"/api/trips/[id]/revi
   if (!body.success) return Response.json({ error: msg(req).invalidRequest }, { status: 400 });
 
   try {
-    await dismissFinding({ store, tripId: id, id: body.data.id });
+    await dismissFinding({ store, tripId: id, id: body.data.id, resolved: body.data.resolved });
     return Response.json({ ok: true });
   } catch (error) {
     return opErrorResponse(req, error, "review/dismiss");

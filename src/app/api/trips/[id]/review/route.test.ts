@@ -44,7 +44,7 @@ describe("GET /api/trips/[id]/review", () => {
   it("viagem antiga: findings vazio e at nulo", async () => {
     const res = await GET(new Request(url), ctx);
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ findings: [], at: null, version: null, applied: [], appliedVersion: null });
+    expect(await res.json()).toEqual({ findings: [], at: null, version: null, applied: [], appliedVersion: null, ignored: [] });
   });
 
   it("depois de uma revisão devolve os achados guardados", async () => {
@@ -64,6 +64,16 @@ describe("GET /api/trips/[id]/review", () => {
     expect(body.applied).toEqual([{ label: "Parada do dia 1 atualizada.", id: auto.id }]);
     expect(body.appliedVersion).toBe(1);
     expect(body.version).toBe(1);
+  });
+
+  it("ignored: só os dispensados sem aplicar (resolved: true marca o que teve a correção aplicada)", async () => {
+    await POST(post(), ctx);
+    expect((await DISMISS(post("/dismiss", { id: "aplicado", resolved: true }), ctx)).status).toBe(200);
+    expect((await DISMISS(post("/dismiss", { id: finding.id }), ctx)).status).toBe(200);
+    expect((await DISMISS(post("/dismiss", { id: "x", resolved: "sim" }), ctx)).status).toBe(400);
+    const body = (await (await GET(new Request(url), ctx)).json()) as { ignored: string[]; findings: unknown[] };
+    expect(body.ignored).toEqual([finding.id]);
+    expect(body.findings).toEqual([]);
   });
 
   it("viagem que não existe: 404", async () => {

@@ -113,6 +113,8 @@ export const ReviewStateSchema = z.object({
   appliedVersion: z.number().int().min(0).optional(),
   /** Ids de achados já corrigidos sozinhos (os 200 mais recentes): não são aplicados sozinhos de novo. */
   autoApplied: z.array(z.string().max(120)).max(200).optional(),
+  /** Ids dispensados porque a correção foi aplicada (os 200 mais recentes): a conversa mostra "resolvido", não "ignorado". */
+  resolved: z.array(z.string().max(120)).max(200).optional(),
 });
 export type ReviewState = z.infer<typeof ReviewStateSchema>;
 

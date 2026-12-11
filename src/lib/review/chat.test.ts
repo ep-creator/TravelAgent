@@ -1,0 +1,65 @@
+import { describe, expect, it } from "vitest";
+import { cardPlacement, countByBase, countByDay, firstFindingAt, isReviewMessage, reviewChatMeta, reviewMessage } from "./chat";
+
+const meta = { version: 2, ids: ["a", "b"], texts: ["Pergunta A", "Aviso B"] };
+
+describe("reviewChatMeta", () => {
+  it("lê a metadata.review válida e ignora o resto", () => {
+    const m = reviewMessage("r1", "Revisei a viagem.", { ...meta, applied: ["Moveu X."] });
+    expect(reviewChatMeta(m)).toEqual({ ...meta, applied: ["Moveu X."] });
+    expect(isReviewMessage(m)).toBe(true);
+    expect(m.role).toBe("assistant");
+    expect(m.parts).toEqual([{ type: "text", text: "Revisei a viagem." }]);
+  });
+  it("recusa a estragada (sem versão, ids e textos desencontrados, tipos errados) e a linha de registro", () => {
+    expect(reviewChatMeta({ metadata: { log: true } })).toBeNull();
+    expect(reviewChatMeta({})).toBeNull();
+    expect(reviewChatMeta({ metadata: { review: { ids: [], texts: [] } } })).toBeNull();
+    expect(reviewChatMeta({ metadata: { review: { version: 1, ids: ["a"], texts: [] } } })).toBeNull();
+    expect(reviewChatMeta({ metadata: { review: { version: 1, ids: [1], texts: ["x"] } } })).toBeNull();
+    expect(reviewChatMeta({ metadata: { review: { version: 1, ids: [], texts: [], applied: "x" } } })).toBeNull();
+    expect(reviewChatMeta({ metadata: { review: { version: -1, ids: [], texts: [] } } })).toBeNull();
+  });
+  it("applied vazio sai do resultado", () => {
+    expect(reviewChatMeta({ metadata: { review: { ...meta, applied: [] } } })).toEqual(meta);
+  });
+});
+
+describe("cardPlacement", () => {
+  it("cada achado fica na última mensagem da revisão que o cita", () => {
+    const msgs = [
+      reviewMessage("r1", "", meta),
+      { id: "u1", metadata: undefined },
+      { id: "l1", metadata: { log: true } },
+      reviewMessage("r2", "", { version: 3, ids: ["b", "c"], texts: ["B", "C"] }),
+    ];
+    expect([...cardPlacement(msgs)]).toEqual([
+      ["a", "r1"],
+      ["b", "r2"],
+      ["c", "r2"],
+    ]);
+  });
+});
+
+describe("contagem por dia e por base", () => {
+  const fs = [
+    { id: "1", day: 2 },
+    { id: "2", day: 2, baseId: "lis" },
+    { id: "3", baseId: "lis" },
+    { id: "4", baseId: "por" },
+    { id: "5" },
+  ];
+  it("conta só os que têm dia / base", () => {
+    expect([...countByDay(fs)]).toEqual([[2, 2]]);
+    expect([...countByBase(fs)]).toEqual([
+      ["lis", 2],
+      ["por", 1],
+    ]);
+    expect(countByDay([]).size).toBe(0);
+  });
+  it("o cartão que o indicador abre é o primeiro achado do dia / da base", () => {
+    expect(firstFindingAt(fs, { day: 2 })).toBe("1");
+    expect(firstFindingAt(fs, { baseId: "lis" })).toBe("2");
+    expect(firstFindingAt(fs, { day: 9 })).toBeUndefined();
+  });
+});

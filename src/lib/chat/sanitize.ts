@@ -1,5 +1,6 @@
 import type { UIMessage } from "ai";
 import { isLogMessage } from "./log";
+import { isReviewMessage } from "@/lib/review/chat";
 import { MAX_USER_TEXT_CHARS, MAX_USER_TEXTS } from "@/lib/trip/body";
 
 /**
@@ -39,4 +40,23 @@ export function userTextsOf(messages: UIMessage[]): string[] {
     .flatMap((m) => m.parts.flatMap((p) => (p.type === "text" ? [p.text] : [])))
     .slice(-MAX_USER_TEXTS)
     .map((t) => t.slice(0, MAX_USER_TEXT_CHARS));
+}
+
+/** Tamanho máximo do resumo da revisão que vai ao modelo. */
+const MAX_REVIEW_TEXT = 1500;
+
+/**
+ * A mensagem da revisão vai ao modelo só como o texto curto de resumo (contagens e o que foi corrigido sozinho), sem
+ * metadados nem outras partes: o conteúdo dos cartões (mensagens e fontes vindas da web) nunca chega como fala da
+ * conversa; os achados já vão no bloco de dados do prompt.
+ */
+export function reviewForModel<T extends UIMessage>(messages: T[]): T[] {
+  return messages.map((m) => {
+    if (!isReviewMessage(m)) return m;
+    const text = m.parts
+      .flatMap((p) => (p.type === "text" ? [p.text] : []))
+      .join(" ")
+      .slice(0, MAX_REVIEW_TEXT);
+    return { id: m.id, role: "assistant", parts: [{ type: "text", text }] } as T;
+  });
 }

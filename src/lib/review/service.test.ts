@@ -9,9 +9,10 @@ import { createTripStore } from "@/lib/trip/store";
 import { defaultChatStore } from "@/lib/chat/store";
 import { findingId } from "./policy";
 import type { ReviewFinding } from "./schema";
-import { dismissFinding, MAX_RUNS_PER_DAY, neutralizeStale, ReviewBusyError, ReviewCapError, reviewTrip, storedFindings } from "./service";
+import { dismissFinding, ignoredIds, MAX_RUNS_PER_DAY, neutralizeStale, ReviewBusyError, ReviewCapError, reviewTrip, storedFindings } from "./service";
 import { REVIEW_TEXT } from "./service.text";
 import { runReview } from "./run";
+import { reviewChatMeta } from "./chat";
 
 vi.mock("./run", () => ({ runReview: vi.fn() }));
 const mockRun = vi.mocked(runReview);
@@ -56,17 +57,58 @@ describe("reviewTrip", () => {
     expect(push.mock.calls[0][1].source).toBe("auto");
   });
 
-  it("grava na conversa uma linha com o prefixo da correção automática, só quando aplicou algo", async () => {
-    mockRun.mockResolvedValue([warnOnly]);
+  it("sem achado nem correção: a conversa não ganha mensagem", async () => {
+    mockRun.mockResolvedValue([]);
     await review();
     expect(await defaultChatStore().get(ID)).toEqual([]);
+  });
 
-    mockRun.mockResolvedValue([autoFix]);
+  it("achados novos: a conversa ganha uma mensagem da assistente com o resumo e metadata.review (versão, ids, textos)", async () => {
+    const ask = mk({ message: "Trocar o carro?", action: "ask", day: undefined, baseId: "b1", fix: [{ kind: "setCar", base: "b1", use: false }] });
+    mockRun.mockResolvedValue([ask, warnOnly]);
     await review();
     const chat = await defaultChatStore().get(ID);
     expect(chat).toHaveLength(1);
-    expect(chat[0].metadata).toEqual({ log: true });
-    expect((chat[0].parts[0] as { text: string }).text).toMatch(/^\(Correção automática da revisão\) /);
+    expect(chat[0].role).toBe("assistant");
+    expect(chat[0].parts).toEqual([{ type: "text", text: "Revisei a viagem: 1 pergunta, 1 aviso." }]);
+    expect(chat[0].metadata).toEqual({ review: { version: 0, ids: [ask.id, warnOnly.id], texts: [ask.message, warnOnly.message] } });
+    expect(reviewChatMeta(chat[0])).toEqual({ version: 0, ids: [ask.id, warnOnly.id], texts: [ask.message, warnOnly.message] });
+  });
+
+  it("os mesmos achados de novo, sem correção: nada é acrescentado; um achado novo acrescenta com todos os abertos", async () => {
+    mockRun.mockResolvedValue([warnOnly]);
+    await review();
+    await review(new Date("2026-12-10T11:00:00.000Z"));
+    expect(await defaultChatStore().get(ID)).toHaveLength(1);
+
+    const other = mk({ message: "Reserve a Última Ceia.", category: "bookings", day: 2 });
+    mockRun.mockResolvedValue([warnOnly, other]);
+    await review(new Date("2026-12-10T12:00:00.000Z"));
+    const chat = await defaultChatStore().get(ID);
+    expect(chat).toHaveLength(2);
+    expect(reviewChatMeta(chat[1])?.ids).toEqual([warnOnly.id, other.id]);
+    expect((chat[1].parts[0] as { text: string }).text).toBe("Revisei a viagem: 2 avisos.");
+  });
+
+  it("correção automática: a mensagem leva os rótulos em applied, a versão depois do lote e o resumo diz o que foi corrigido", async () => {
+    mockRun.mockResolvedValue([autoFix]);
+    const r = await review();
+    const chat = await defaultChatStore().get(ID);
+    expect(chat).toHaveLength(1);
+    const meta = reviewChatMeta(chat[0])!;
+    expect(meta.version).toBe(1);
+    expect(meta.ids).toEqual([]);
+    expect(meta.applied).toEqual(r.applied.map((a) => a.label));
+    expect((chat[0].parts[0] as { text: string }).text).toBe(`Revisei a viagem. Corrigi sozinho: ${r.applied.map((a) => a.label).join(" ")}`);
+    // nenhuma linha de registro separada
+    expect(chat.some((m) => (m.metadata as { log?: boolean } | undefined)?.log)).toBe(false);
+  });
+
+  it("viagem em inglês: o resumo sai em inglês", async () => {
+    await store.save({ ...lodgingTrip(), lang: "en" });
+    mockRun.mockResolvedValue([warnOnly]);
+    await review();
+    expect(((await defaultChatStore().get(ID))[0].parts[0] as { text: string }).text).toBe("I reviewed the trip: 1 warning.");
   });
 
   it("lote auto que falha no motor: nada aplicado, o achado vira ask com a mesma correção e o mesmo id", async () => {
@@ -205,6 +247,18 @@ describe("reviewTrip", () => {
     expect(d).toHaveLength(200);
     expect(d[0]).toBe("x5");
     expect(d.filter((x) => x === "x204")).toHaveLength(1);
+  });
+  it("dismissFinding com resolved: entra em dismissed e em resolved; ignoredIds devolve só os ignorados", async () => {
+    await dismissFinding({ store, tripId: ID, id: "ign" });
+    await dismissFinding({ store, tripId: ID, id: "res", resolved: true });
+    const r = (await store.get(ID))!.review!;
+    expect(r.dismissed).toEqual(["ign", "res"]);
+    expect(r.resolved).toEqual(["res"]);
+    expect(ignoredIds(r)).toEqual(["ign"]);
+    // ignorado de novo depois de resolvido: volta a ser ignorado
+    await dismissFinding({ store, tripId: ID, id: "res" });
+    expect(ignoredIds((await store.get(ID))!.review)).toEqual(["ign", "res"]);
+    expect(ignoredIds(undefined)).toEqual([]);
   });
   it("I5: dois auto no mesmo dia: só o primeiro entra no lote; o outro vira ask e, com o lote aplicado, warn", async () => {
     const sameDay = mk({ message: "Trocar a ordem do dia 1.", action: "auto", fix: [{ kind: "moveItem", day: 1, index: 1, toIndex: 0 }] });

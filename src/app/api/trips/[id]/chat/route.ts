@@ -5,7 +5,7 @@ import { friendlyModelError } from "@/lib/agent/fallback";
 import { runAgent } from "@/lib/agent/run";
 import { requireApiUser } from "@/lib/auth/session";
 import { isLogMessage } from "@/lib/chat/log";
-import { dropIncompleteToolCalls, userTextsOf } from "@/lib/chat/sanitize";
+import { dropIncompleteToolCalls, reviewForModel, userTextsOf } from "@/lib/chat/sanitize";
 import { defaultChatStore } from "@/lib/chat/store";
 import { chatLimiter, clientKey, structuralLimiter, swapLimiter, tooManyRequests } from "@/lib/ratelimit";
 import { canEditTrip } from "@/lib/trip/access";
@@ -33,7 +33,8 @@ function modelWindow(history: UIMessage[]): UIMessage[] {
   const recent = history.slice(-MAX_MODEL_MESSAGES);
   // linha de registro da tela é `user` no papel, mas não abre a janela: só uma fala do viajante serve
   const firstUser = recent.findIndex((m) => m.role === "user" && !isLogMessage(m));
-  return dropIncompleteToolCalls(firstUser < 0 ? recent : recent.slice(firstUser));
+  // a mensagem da revisão vai só como o resumo curto (os achados estão no bloco de dados do prompt)
+  return reviewForModel(dropIncompleteToolCalls(firstUser < 0 ? recent : recent.slice(firstUser)));
 }
 
 /** Só a mensagem nova; qualquer outro campo do corpo (histórico, perfil, esqueleto) é ignorado. */
