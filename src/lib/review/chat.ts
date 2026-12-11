@@ -8,6 +8,10 @@
 const MAX_IDS = 20;
 /** Rótulos do que a revisão corrigiu sozinha (o mesmo teto de `applied`). */
 const MAX_APPLIED = 40;
+/** Tetos de cada id, mensagem de achado e rótulo do motor (os mesmos do esquema da revisão). */
+const MAX_ID = 120;
+const MAX_TEXT = 400;
+const MAX_LABEL = 300;
 
 /**
  * `metadata.review` da mensagem: a versão da viagem a que os achados se referem, os ids dos achados abertos daquela
@@ -29,10 +33,10 @@ export function reviewChatMeta(m: { metadata?: unknown }): ReviewChatMeta | null
   if (!r || typeof r !== "object") return null;
   const o = r as Record<string, unknown>;
   if (typeof o.version !== "number" || !Number.isInteger(o.version) || o.version < 0) return null;
-  const ids = strings(o.ids, MAX_IDS, 120);
-  const texts = strings(o.texts, MAX_IDS, 400);
+  const ids = strings(o.ids, MAX_IDS, MAX_ID);
+  const texts = strings(o.texts, MAX_IDS, MAX_TEXT);
   if (!ids || !texts || texts.length !== ids.length) return null;
-  const applied = o.applied === undefined ? undefined : strings(o.applied, MAX_APPLIED, 300);
+  const applied = o.applied === undefined ? undefined : strings(o.applied, MAX_APPLIED, MAX_LABEL);
   if (applied === null) return null;
   return { version: o.version, ids, texts, ...(applied?.length ? { applied } : {}) };
 }
@@ -46,7 +50,15 @@ export function reviewMessage(id: string, text: string, meta: ReviewChatMeta) {
     id,
     role: "assistant" as const,
     parts: [{ type: "text" as const, text }],
-    metadata: { review: { version: meta.version, ids: meta.ids.slice(0, MAX_IDS), texts: meta.texts.slice(0, MAX_IDS), ...(meta.applied?.length ? { applied: meta.applied.slice(0, MAX_APPLIED) } : {}) } },
+    // cortado nos mesmos tetos da leitura (reviewChatMeta): um texto longo nunca invalida a mensagem inteira
+    metadata: {
+      review: {
+        version: meta.version,
+        ids: meta.ids.slice(0, MAX_IDS).map((id) => id.slice(0, MAX_ID)),
+        texts: meta.texts.slice(0, MAX_IDS).map((t) => t.slice(0, MAX_TEXT)),
+        ...(meta.applied?.length ? { applied: meta.applied.slice(0, MAX_APPLIED).map((l) => l.slice(0, MAX_LABEL)) } : {}),
+      },
+    },
   };
 }
 

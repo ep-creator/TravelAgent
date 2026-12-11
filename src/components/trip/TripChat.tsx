@@ -14,6 +14,9 @@ import { FindingCard, findingCardDomId } from "./logistics/FindingCard";
 import type { TripReview } from "./logistics/ReviewFindings";
 import type { WriteLock } from "./SwapPanel";
 
+/** Quantas vezes a gaveta procura o cartão pedido pelo indicador antes de desistir. */
+const MAX_FOCUS_TRIES = 5;
+
 /**
  * A conversa da viagem pronta, numa gaveta da página (à direita no computador, tela cheia no celular).
  * O servidor guarda o histórico: carrega do GET e cada pedido leva só a mensagem nova.
@@ -179,13 +182,22 @@ export function TripChat({
   // cartão pedido pelo indicador do dia/base: rola até ele (com o histórico carregado) e destaca por um instante
   const [handledFocus, setHandledFocus] = useState<number | undefined>();
   const [flashId, setFlashId] = useState<string | null>(null);
+  // tentativas do pedido de agora (um cartão que nunca aparece não fica pendurado)
+  const focusTries = useRef({ nonce: -1, n: 0 });
   useEffect(() => {
     if (!focus || !open || load !== "ready" || focus.nonce === handledFocus) return;
     // o cartão pode ainda não estar na tela (histórico relido, achados chegando): o efeito tenta de novo quando
-    // as mensagens ou os achados mudam, e só dá o pedido por atendido quando acha o cartão
+    // as mensagens ou os achados mudam, e só dá o pedido por atendido quando acha o cartão. Desiste quando o achado
+    // não está aberto nem em mensagem nenhuma (não haverá cartão) ou depois de algumas tentativas.
+    if (focusTries.current.nonce !== focus.nonce) focusTries.current = { nonce: focus.nonce, n: 0 };
+    const tries = ++focusTries.current.n;
     const frame = requestAnimationFrame(() => {
       const el = document.getElementById(findingCardDomId(focus.id));
-      if (!el) return;
+      if (!el) {
+        const known = (review.findings ?? []).some((f) => f.id === focus.id) || cardPlacement(messages).has(focus.id);
+        if (!known || tries >= MAX_FOCUS_TRIES) setHandledFocus(focus.nonce);
+        return;
+      }
       setHandledFocus(focus.nonce);
       nearBottomRef.current = false;
       const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;

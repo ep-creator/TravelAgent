@@ -73,3 +73,14 @@ describe("findingStatus", () => {
     expect(findingStatus("d", o)).toBe("superseded");
   });
 });
+
+describe("reviewMessage corta nos tetos da leitura", () => {
+  it("rótulo, mensagem e id longos são cortados e a mensagem continua válida", () => {
+    const m = reviewMessage("r", "x", { version: 1, ids: ["i".repeat(200)], texts: ["t".repeat(900)], applied: ["l".repeat(500)] });
+    const meta = reviewChatMeta(m)!;
+    expect(meta).not.toBeNull();
+    expect(meta.ids[0]).toHaveLength(120);
+    expect(meta.texts[0]).toHaveLength(400);
+    expect(meta.applied![0]).toHaveLength(300);
+  });
+});

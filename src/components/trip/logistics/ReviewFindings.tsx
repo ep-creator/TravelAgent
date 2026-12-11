@@ -234,6 +234,26 @@ export function useTripReview(o: {
     [reviewVersion, currentVersion, applyOps, dismissOnServer, tr.changedSince],
   );
 
+  /**
+   * Relê os achados do servidor (a agente fechou um na conversa): cartões e indicadores se acertam. Mantém o "ficou
+   * para trás" de agora (a versão da revisão não muda ao fechar um achado).
+   */
+  const refresh = useCallback(async () => {
+    const res = await fetch(`/api/trips/${tripId}/review`, { cache: "no-store" }).catch(() => null);
+    const body = res?.ok ? ((await res.json().catch(() => null)) as Partial<ReviewData> | null) : null;
+    if (!body?.at) return;
+    loadedRef.current = true;
+    setData({
+      findings: body.findings ?? [],
+      at: body.at,
+      version: body.version ?? null,
+      applied: body.applied ?? [],
+      appliedVersion: body.appliedVersion ?? null,
+      resolved: body.resolved ?? [],
+      ignored: body.ignored ?? [],
+    });
+  }, [tripId]);
+
   /** Esta correção (a única ou uma das opções) ficou para trás? */
   const staleOps = useCallback(
     (ops: TripOp[]) => isStale({ fix: ops }, { reviewVersion, tripVersion: currentVersion, appliedSince: staleMark }),
@@ -262,6 +282,7 @@ export function useTripReview(o: {
     applied: data && data.appliedVersion !== null && data.appliedVersion === currentVersion ? data.applied.map((a) => a.label) : [],
     structureChanged: !!data?.at && reviewedKey !== null && reviewedKey !== structureKey(trip),
     run,
+    refresh,
     dismiss,
     apply,
   };

@@ -16,6 +16,8 @@ export type TurnEffect = {
   last: "change" | "undo" | null;
   /** Os rótulos da última mudança (no idioma da viagem), para o aviso. */
   labels: string[];
+  /** A agente fechou algum achado da revisão (resolveFinding): a tela relê os achados (cartões e indicadores). */
+  review: boolean;
 };
 
 type Part = { type: string; state?: string; output?: unknown };
@@ -33,9 +35,14 @@ const FINAL_STATES = new Set(["output-available", "output-error"]);
  * sem resultado pode ter gravado no servidor; então a tela recarrega a viagem por garantia (sem aviso de desfazer).
  */
 export function turnEffect(message: { parts: readonly unknown[] } | undefined, opts: { aborted?: boolean } = {}): TurnEffect {
-  const out: TurnEffect = { reload: false, last: null, labels: [] };
+  const out: TurnEffect = { reload: false, last: null, labels: [], review: false };
   for (const raw of message?.parts ?? []) {
     const part = raw as Part;
+    // fechar um achado é metadado (sem versão nova): só os achados se releem; cortado no meio, relê por garantia
+    if (part.type === "tool-resolveFinding") {
+      if ((part.state === "output-available" && (part.output as Output | undefined)?.ok === true) || (opts.aborted && !FINAL_STATES.has(part.state ?? ""))) out.review = true;
+      continue;
+    }
     if (opts.aborted && WRITE_TOOLS.has(part.type) && !FINAL_STATES.has(part.state ?? "")) out.reload = true;
     if (!WRITE_TOOLS.has(part.type) || part.state !== "output-available") continue;
     const o = (part.output ?? {}) as Output;

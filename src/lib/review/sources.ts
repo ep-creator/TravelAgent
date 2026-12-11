@@ -45,6 +45,7 @@ function acceptTarget(location: string, base: string): string | null {
 async function peek(fetchFn: typeof fetch, method: "HEAD" | "GET", url: string, timeoutMs: number, outer: AbortSignal): Promise<{ status: number; location: string | null } | null> {
   const ctl = new AbortController();
   const onOuter = () => ctl.abort();
+  let onAborted: (() => void) | undefined;
   if (outer.aborted) return null;
   outer.addEventListener("abort", onOuter, { once: true });
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -55,7 +56,10 @@ async function peek(fetchFn: typeof fetch, method: "HEAD" | "GET", url: string, 
         resolve(null);
       }, timeoutMs);
     });
-    const aborted = new Promise<null>((resolve) => outer.addEventListener("abort", () => resolve(null), { once: true }));
+    const aborted = new Promise<null>((resolve) => {
+      onAborted = () => resolve(null);
+      outer.addEventListener("abort", onAborted, { once: true });
+    });
     let started: Promise<Response>;
     try {
       started = fetchFn(url, { method, redirect: "manual", signal: ctl.signal });
@@ -74,6 +78,8 @@ async function peek(fetchFn: typeof fetch, method: "HEAD" | "GET", url: string, 
   } finally {
     if (timer) clearTimeout(timer);
     outer.removeEventListener("abort", onOuter);
+    // o sinal de fora vive o pedido inteiro: sem isto, cada pedido deixaria um ouvinte pendurado nele
+    if (onAborted) outer.removeEventListener("abort", onAborted);
   }
 }
 

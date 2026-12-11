@@ -72,7 +72,7 @@ const WORDS = {
     findings: "Achados da checagem",
     noFindings: "Achados da checagem: nenhum.",
     severity: { high: "alto", medium: "médio", low: "baixo" },
-    review: "Achados abertos da revisão do viajante experiente (id: mensagem; a pessoa os vê na Logística)",
+    review: "Achados abertos da revisão do viajante experiente (id: mensagem; a pessoa os vê na conversa e na Logística; feche com resolveFinding o que a resposta dela resolver)",
   },
   en: {
     title: "Title",
@@ -86,7 +86,7 @@ const WORDS = {
     findings: "Check results",
     noFindings: "Check results: none.",
     severity: { high: "high", medium: "medium", low: "low" },
-    review: "Open findings from the experienced-traveler review (id: message; the person sees them in Logistics)",
+    review: "Open findings from the experienced-traveler review (id: message; the person sees them in the conversation and in Logistics; close with resolveFinding the ones their answer settles)",
   },
 } satisfies Record<Locale, unknown>;
 

@@ -377,6 +377,15 @@ describe("fatos do viajante no prompt e no bloco do revisor", () => {
     expect(p).toMatch(/Traveler facts[^\n]*addFact[^\n]*removeFact[^\n]*Don't ask again/);
   });
 
+  it("viagem pronta (pt e en): resposta que resolve um achado aberto registra fato/regra e fecha com resolveFinding; sem 'na Logística' só", () => {
+    const pt = systemPromptFor(withFacts(), today);
+    const en = systemPromptFor(withFacts("en"), today, "en");
+    expect(pt).toMatch(/resolve um achado aberto da revisão[^\n]*registre o fato ou a regra e feche o achado com resolveFinding/);
+    expect(en).toMatch(/settles an open review finding[^\n]*record the fact or the rule and close the finding with resolveFinding/);
+    expect(pt).toMatch(/nos cartões da conversa e da Logística/);
+    expect(en).toMatch(/on the cards in the conversation and in Logistics/);
+  });
+
   it("entrevista (pt e en) pede para registrar fatos em addFacts e não perguntar de novo", () => {
     expect(systemPrompt(emptyProfile(), today)).toMatch(/addFacts[^\n]*Não pergunte de novo/);
     expect(systemPrompt(emptyProfile(), today, undefined, "en")).toMatch(/addFacts[^\n]*Don't ask again/);

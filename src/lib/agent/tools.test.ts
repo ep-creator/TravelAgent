@@ -516,7 +516,7 @@ describe("ferramentas por estágio, pelo motor", () => {
     expect(frame).toEqual(expect.arrayContaining(["proposeFrame", "adjustFrame", "approveFrame", "suggestDestinations"]));
     expect(frame).not.toContain("applyTripOps");
     const ready = toolsForStage("ready");
-    expect(ready).toEqual(expect.arrayContaining(["applyTripOps", "undoLastChange", "searchHotels", "updateTravelerProfile", "searchPlaces"]));
+    expect(ready).toEqual(expect.arrayContaining(["applyTripOps", "undoLastChange", "searchHotels", "updateTravelerProfile", "searchPlaces", "resolveFinding"]));
     expect(ready).not.toContain("proposeFrame");
     expect(ready).not.toContain("adjustFrame");
     expect(ready).not.toContain("approveFrame");
@@ -695,6 +695,34 @@ describe("ferramentas por estágio, pelo motor", () => {
   });
 });
 
+describe("resolveFinding: a resposta do viajante fecha o achado da revisão", () => {
+  const nofetch = (async () => new Response("{}")) as unknown as typeof fetch;
+  const open = { id: "documents:::cnh", category: "documents", severity: "high", action: "ask", message: "Algum de vocês tem CNH?" };
+
+  it("fecha o achado aberto como resolvido (sem versão nova) e recusa o que não está aberto", async () => {
+    const t = lodgingTrip();
+    const review = { findings: [open], at: "2026-12-10T10:00:00.000Z", dismissed: [], runs: { date: "", count: 0 }, version: 0 };
+    const { trip, tripStore } = await storedTrip({ ...t, review } as typeof t);
+    const tools = buildTools({ trip, tripStore }, nofetch);
+    expect(await tools.resolveFinding.execute!({ id: open.id }, ctx)).toEqual({ ok: true, resolved: open.id });
+    const saved = (await tripStore.get(trip.id))!;
+    expect(saved.review?.findings).toEqual([]);
+    expect(saved.review?.dismissed).toEqual([open.id]);
+    expect(saved.review?.resolved).toEqual([open.id]);
+    expect(saved.version ?? 0).toBe(trip.version ?? 0);
+    // já fechado, ou id inventado: nada muda
+    expect(await tools.resolveFinding.execute!({ id: open.id }, ctx)).toMatchObject({ ok: false });
+    expect(await tools.resolveFinding.execute!({ id: "inventado" }, ctx)).toMatchObject({ ok: false });
+  });
+
+  it("descrições pt e en falam de fechar o achado resolvido", () => {
+    const pt = buildTools({ trip: lodgingTrip(), tripStore: {} as never }, nofetch);
+    const en = buildTools({ trip: lodgingTrip(), tripStore: {} as never }, nofetch, undefined, { locale: "en" });
+    expect(pt.resolveFinding.description).toMatch(/Fecha um achado aberto da revisão/);
+    expect(en.resolveFinding.description).toMatch(/Closes an open review finding/);
+  });
+});
+
 describe("fatos do viajante pelas ferramentas na viagem pronta", () => {
   const nofetch = (async () => new Response("{}")) as unknown as typeof fetch;
 
@@ -708,7 +736,9 @@ describe("fatos do viajante pelas ferramentas na viagem pronta", () => {
     };
     expect(add.ok).toBe(true);
     expect(add.ignored).toBeUndefined();
-    expect(add.profile.facts?.map((f) => [f.id, f.text])).toEqual([["f1", "Passaporte italiano"]]);
+    // o resultado (ao modelo e guardado na conversa) vai sem os fatos; eles ficam na viagem
+    expect(add.profile.facts).toBeUndefined();
+    expect((await tripStore.get(trip.id))?.profile.facts?.map((f) => [f.id, f.text])).toEqual([["f1", "Passaporte italiano"]]);
     const rem = (await tools.updateTravelerProfile.execute!({ removeFacts: ["f1"] }, ctx)) as { ok: boolean; profile: TravelerProfile };
     expect(rem.ok).toBe(true);
     expect((await tripStore.get(trip.id))?.profile.facts).toEqual([]);

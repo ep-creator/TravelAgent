@@ -206,8 +206,11 @@ function ReadyTripView({ initialTrip, readOnly = false, chat = true }: TripViewP
    * Fim de uma resposta da agente na gaveta (ainda sob a trava de escrita): conflito segue o caminho da página;
    * uma gravação que deu certo recarrega a viagem, e uma mudança oferece o desfazer do servidor.
    */
+  // o `refresh` da revisão (o hook vem depois, porque usa o patchTrip): a agente fechou um achado na conversa
+  const reviewRefreshRef = useRef<() => Promise<void>>(async () => undefined);
   const onChatTurn = useCallback(
     async (effect: TurnEffect) => {
+      if (effect.review) void reviewRefreshRef.current().catch(() => undefined);
       if (effect.conflict !== undefined) {
         await reloadOnConflict(effect.conflict || tx.conflictFallback);
         return;
@@ -333,6 +336,9 @@ function ReadyTripView({ initialTrip, readOnly = false, chat = true }: TripViewP
   const bumpChatHistory = useCallback(() => setChatHistoryKey((k) => k + 1), []);
   // a revisão do viajante experiente: só para quem edita (fora do link compartilhado e da leitura)
   const review = useTripReview({ trip, enabled: showChat, loadLatest, showToast, applyOps: applyReviewOps, onLogged: bumpChatHistory });
+  useEffect(() => {
+    reviewRefreshRef.current = review.refresh;
+  }, [review.refresh]);
 
   // achados abertos da revisão por dia e por base: o indicador que abre o cartão na conversa (só para quem edita)
   const reviewOpen = useMemo(() => (showChat ? (review.findings ?? []) : []), [showChat, review.findings]);

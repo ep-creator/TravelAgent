@@ -217,6 +217,9 @@ export function ignoredIds(review: ReviewState | undefined): string[] {
 /**
  * Os ids resolvidos: correção aplicada ou aviso entendido (`resolved`, sempre parte de `dismissed`) e os corrigidos
  * sozinhos (`autoApplied`). A conversa os mostra como "resolvido".
+ * Uma correção sozinha desfeita continua "resolvido": `autoApplied` guarda o id de propósito (para não reaplicar
+ * sozinho o que o viajante desfez) e o desfazer não fala com a revisão; a próxima revisão que achar o ponto de novo
+ * o traz como `ask`, aberto, e o cartão novo vale.
  */
 export function resolvedIds(review: ReviewState | undefined): string[] {
   if (!review) return [];
