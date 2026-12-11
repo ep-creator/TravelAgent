@@ -191,14 +191,16 @@ export async function dismissFinding(o: { store: TripStore; tripId: string; id: 
     patch: (current) => {
       const review = current.review ?? emptyReview();
       const dismissed = [...review.dismissed.filter((d) => d !== o.id), o.id].slice(-MAX_DISMISSED);
-      const resolved = (review.resolved ?? []).filter((d) => d !== o.id);
+      // `resolved` é sempre parte de `dismissed`: o id que sai de `dismissed` pelo teto sai também daqui
+      const kept = new Set(dismissed);
+      const resolved = (review.resolved ?? []).filter((d) => d !== o.id && kept.has(d));
       if (o.resolved) resolved.push(o.id);
       return {
         review: {
           ...review,
           findings: review.findings.filter((f) => f.id !== o.id),
           dismissed,
-          ...(resolved.length || review.resolved ? { resolved: resolved.slice(-MAX_DISMISSED) } : {}),
+          ...(resolved.length || review.resolved ? { resolved } : {}),
         },
       };
     },
@@ -210,4 +212,14 @@ export function ignoredIds(review: ReviewState | undefined): string[] {
   if (!review) return [];
   const resolved = new Set(review.resolved ?? []);
   return review.dismissed.filter((id) => !resolved.has(id));
+}
+
+/**
+ * Os ids resolvidos: correção aplicada ou aviso entendido (`resolved`, sempre parte de `dismissed`) e os corrigidos
+ * sozinhos (`autoApplied`). A conversa os mostra como "resolvido".
+ */
+export function resolvedIds(review: ReviewState | undefined): string[] {
+  if (!review) return [];
+  const dismissed = new Set(review.dismissed);
+  return [...new Set([...(review.resolved ?? []).filter((id) => dismissed.has(id)), ...(review.autoApplied ?? [])])];
 }

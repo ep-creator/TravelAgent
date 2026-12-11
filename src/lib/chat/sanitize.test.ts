@@ -63,20 +63,47 @@ describe("userTextsOf", () => {
 });
 
 describe("reviewForModel", () => {
-  it("a mensagem da revisão vira só o texto de resumo, sem metadados nem outras partes; as outras ficam iguais", () => {
-    const review = {
-      id: "r",
+  const review = (id: string, text: string) =>
+    ({
+      id,
       role: "assistant",
       parts: [
-        { type: "text", text: "Revisei a viagem: 1 pergunta." },
+        { type: "text", text },
         { type: "tool-applyTripOps", toolCallId: "x", state: "output-available", input: {}, output: { ok: true } },
       ],
       metadata: { review: { version: 1, ids: ["a"], texts: ["CARTAO"] } },
-    } as unknown as UIMessage;
+    }) as unknown as UIMessage;
+  const agent = (id: string, text: string) => msg("assistant", id, [{ type: "text", text }]);
+  const textOf = (m: UIMessage) => m.parts.map((p) => (p.type === "text" ? p.text : p.type));
+  const roles = (ms: UIMessage[]) => ms.map((m) => m.role);
+
+  it("depois de uma fala da agente: o resumo entra no fim dela (sem metadados nem outras partes)", () => {
     const user = msg("user", "u", [{ type: "text", text: "oi" }]);
-    const out = reviewForModel([user, review]);
+    const out = reviewForModel([user, agent("a1", "Olá."), review("r", "Revisei a viagem: 1 pergunta.")]);
     expect(out[0]).toBe(user);
-    expect(out[1]).toEqual({ id: "r", role: "assistant", parts: [{ type: "text", text: "Revisei a viagem: 1 pergunta." }] });
+    expect(roles(out)).toEqual(["user", "assistant"]);
+    expect(textOf(out[1])).toEqual(["Olá.", "Revisei a viagem: 1 pergunta."]);
     expect(JSON.stringify(out)).not.toContain("CARTAO");
+    expect(JSON.stringify(out)).not.toContain("tool-applyTripOps");
+  });
+
+  it("entre duas falas da agente: entra na de antes e não cria mensagem nova", () => {
+    const out = reviewForModel([msg("user", "u", [{ type: "text", text: "oi" }]), agent("a1", "A"), review("r", "R"), agent("a2", "B")]);
+    expect(out.map((m) => m.id)).toEqual(["u", "a1", "a2"]);
+    expect(textOf(out[1])).toEqual(["A", "R"]);
+    expect(textOf(out[2])).toEqual(["B"]);
+  });
+
+  it("depois de uma linha do viajante e antes da agente: o resumo abre a mensagem seguinte da agente", () => {
+    const out = reviewForModel([msg("user", "u", [{ type: "text", text: "oi" }]), review("r", "R"), agent("a2", "B"), msg("user", "u2", [{ type: "text", text: "e?" }])]);
+    expect(roles(out)).toEqual(["user", "assistant", "user"]);
+    expect(textOf(out[1])).toEqual(["R", "B"]);
+  });
+
+  it("entre falas do viajante, ou duas revisões seguidas: uma mensagem só da agente com os resumos", () => {
+    const out = reviewForModel([msg("user", "u", [{ type: "text", text: "oi" }]), review("r1", "R1"), review("r2", "R2"), msg("user", "u2", [{ type: "text", text: "e?" }])]);
+    expect(roles(out)).toEqual(["user", "assistant", "user"]);
+    expect(textOf(out[1])).toEqual(["R1", "R2"]);
+    expect(out[1].metadata).toBeUndefined();
   });
 });

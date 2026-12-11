@@ -9,7 +9,7 @@ import { createTripStore } from "@/lib/trip/store";
 import { defaultChatStore } from "@/lib/chat/store";
 import { findingId } from "./policy";
 import type { ReviewFinding } from "./schema";
-import { dismissFinding, ignoredIds, MAX_RUNS_PER_DAY, neutralizeStale, ReviewBusyError, ReviewCapError, reviewTrip, storedFindings } from "./service";
+import { dismissFinding, ignoredIds, resolvedIds, MAX_RUNS_PER_DAY, neutralizeStale, ReviewBusyError, ReviewCapError, reviewTrip, storedFindings } from "./service";
 import { REVIEW_TEXT } from "./service.text";
 import { runReview } from "./run";
 import { reviewChatMeta } from "./chat";
@@ -259,6 +259,22 @@ describe("reviewTrip", () => {
     await dismissFinding({ store, tripId: ID, id: "res" });
     expect(ignoredIds((await store.get(ID))!.review)).toEqual(["ign", "res"]);
     expect(ignoredIds(undefined)).toEqual([]);
+  });
+  it("M2: resolved é sempre parte de dismissed (o teto tira dos dois); resolvedIds inclui os corrigidos sozinhos", async () => {
+    const seed = Array.from({ length: 200 }, (_, i) => `x${i}`);
+    await updateTripMeta({
+      store,
+      tripId: ID,
+      patch: { review: { findings: [], at: "", dismissed: seed, resolved: ["x0", "x1", "x150"], autoApplied: ["auto1"], runs: { date: "", count: 0 } } },
+    });
+    await dismissFinding({ store, tripId: ID, id: "novo", resolved: true });
+    await dismissFinding({ store, tripId: ID, id: "outro" });
+    const r = (await store.get(ID))!.review!;
+    expect(r.dismissed).toHaveLength(200);
+    expect(r.resolved).toEqual(["x150", "novo"]);
+    expect(r.resolved!.every((id) => r.dismissed.includes(id))).toBe(true);
+    expect(resolvedIds(r)).toEqual(["x150", "novo", "auto1"]);
+    expect(resolvedIds(undefined)).toEqual([]);
   });
   it("I5: dois auto no mesmo dia: só o primeiro entra no lote; o outro vira ask e, com o lote aplicado, warn", async () => {
     const sameDay = mk({ message: "Trocar a ordem do dia 1.", action: "auto", fix: [{ kind: "moveItem", day: 1, index: 1, toIndex: 0 }] });

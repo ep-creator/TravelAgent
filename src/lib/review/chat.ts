@@ -83,3 +83,19 @@ export function countByBase(findings: readonly Located[]): Map<string, number> {
 export function firstFindingAt(findings: readonly Located[], at: { day: number } | { baseId: string }): string | undefined {
   return findings.find((f) => ("day" in at ? f.day === at.day : f.baseId === at.baseId))?.id;
 }
+
+/**
+ * O estado de um achado citado na conversa: aberto (cartão com botões); resolvido (correção aplicada, aviso entendido
+ * ou corrigido sozinho); ignorado; ou fora da última revisão (uma revisão depois não o achou de novo, sem ninguém agir).
+ */
+export type FindingStatus = "open" | "resolved" | "ignored" | "superseded";
+
+export function findingStatus(
+  id: string,
+  o: { open: readonly { id: string }[]; resolved: readonly string[]; ignored: readonly string[] },
+): FindingStatus {
+  if (o.open.some((f) => f.id === id)) return "open";
+  if (o.resolved.includes(id)) return "resolved";
+  if (o.ignored.includes(id)) return "ignored";
+  return "superseded";
+}

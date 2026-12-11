@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cardPlacement, countByBase, countByDay, firstFindingAt, isReviewMessage, reviewChatMeta, reviewMessage } from "./chat";
+import { cardPlacement, findingStatus, countByBase, countByDay, firstFindingAt, isReviewMessage, reviewChatMeta, reviewMessage } from "./chat";
 
 const meta = { version: 2, ids: ["a", "b"], texts: ["Pergunta A", "Aviso B"] };
 
@@ -61,5 +61,15 @@ describe("contagem por dia e por base", () => {
     expect(firstFindingAt(fs, { day: 2 })).toBe("1");
     expect(firstFindingAt(fs, { baseId: "lis" })).toBe("2");
     expect(firstFindingAt(fs, { day: 9 })).toBeUndefined();
+  });
+});
+
+describe("findingStatus", () => {
+  const o = { open: [{ id: "a" }], resolved: ["b"], ignored: ["c"] };
+  it("aberto, resolvido, ignorado; o resto ficou fora da última revisão", () => {
+    expect(findingStatus("a", o)).toBe("open");
+    expect(findingStatus("b", o)).toBe("resolved");
+    expect(findingStatus("c", o)).toBe("ignored");
+    expect(findingStatus("d", o)).toBe("superseded");
   });
 });

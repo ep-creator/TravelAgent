@@ -181,17 +181,19 @@ export function TripChat({
   const [flashId, setFlashId] = useState<string | null>(null);
   useEffect(() => {
     if (!focus || !open || load !== "ready" || focus.nonce === handledFocus) return;
+    // o cartão pode ainda não estar na tela (histórico relido, achados chegando): o efeito tenta de novo quando
+    // as mensagens ou os achados mudam, e só dá o pedido por atendido quando acha o cartão
     const frame = requestAnimationFrame(() => {
-      setHandledFocus(focus.nonce);
       const el = document.getElementById(findingCardDomId(focus.id));
       if (!el) return;
+      setHandledFocus(focus.nonce);
       nearBottomRef.current = false;
       const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       el.scrollIntoView({ block: "center", behavior: reduce ? "auto" : "smooth" });
       setFlashId(focus.id);
     });
     return () => cancelAnimationFrame(frame);
-  }, [focus, open, load, handledFocus, messages]);
+  }, [focus, open, load, handledFocus, messages, review.findings]);
   useEffect(() => {
     if (!flashId) return;
     const timer = setTimeout(() => setFlashId(null), 1800);

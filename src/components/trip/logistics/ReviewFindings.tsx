@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useT } from "@/lib/i18n/client";
+import { findingStatus, type FindingStatus } from "@/lib/review/chat";
 import type { ReviewFinding } from "@/lib/review/schema";
 import { baseVersionFor, isStale } from "@/lib/review/stale";
 import type { TripOp } from "@/lib/trip/engine/ops";
@@ -21,11 +22,11 @@ type ReviewData = {
   version: number | null;
   applied: AppliedFix[];
   appliedVersion: number | null;
-  /** Ids que o viajante ignorou (os outros fechados foram resolvidos): o cartão da conversa diz qual. */
+  /** Ids resolvidos (aplicados, entendidos, corrigidos sozinhos) e ignorados: o cartão da conversa diz qual. */
+  resolved: string[];
   ignored: string[];
 };
-/** O estado de um achado citado na conversa: aberto (cartão com botões), resolvido ou ignorado (cartão apagado). */
-export type FindingStatus = "open" | "resolved" | "ignored";
+export type { FindingStatus };
 type ApplyResult = "ok" | "conflict" | "failed";
 
 /** Bases (ordem e noites) e datas: quando mudam, a revisão ficou para trás e a página oferece revisar de novo. */
@@ -99,6 +100,7 @@ export function useTripReview(o: {
           version: body.version ?? null,
           applied: body.applied ?? [],
           appliedVersion: body.appliedVersion ?? null,
+          resolved: body.resolved ?? [],
           ignored: body.ignored ?? [],
         });
         setReviewedKey(keyRef.current);
@@ -151,6 +153,8 @@ export function useTripReview(o: {
         version: body.version ?? null,
         applied,
         appliedVersion: body.appliedVersion ?? null,
+        // a revisão nova pode ter corrigido sozinha (resolvido); o resto se acerta na próxima leitura
+        resolved: [...(d?.resolved ?? []), ...applied.map((a) => a.id)],
         ignored: d?.ignored ?? [],
       }));
       setStaleMark(false);
@@ -186,6 +190,7 @@ export function useTripReview(o: {
                 ...d,
                 findings: d.findings.filter((f) => f.id !== id),
                 ignored: resolved ? d.ignored.filter((x) => x !== id) : [...d.ignored.filter((x) => x !== id), id],
+                resolved: resolved ? [...d.resolved.filter((x) => x !== id), id] : d.resolved.filter((x) => x !== id),
               }
             : d,
         );
@@ -239,8 +244,7 @@ export function useTripReview(o: {
   const statusOf = useCallback(
     (id: string): FindingStatus | null => {
       if (!data) return null;
-      if (data.findings.some((f) => f.id === id)) return "open";
-      return data.ignored.includes(id) ? "ignored" : "resolved";
+      return findingStatus(id, { open: data.findings, resolved: data.resolved, ignored: data.ignored });
     },
     [data],
   );

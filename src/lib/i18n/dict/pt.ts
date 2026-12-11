@@ -458,6 +458,7 @@ export const pt = {
     source: "fonte",
     resolved: "resolvido",
     ignored: "ignorado",
+    superseded: "fora da última revisão",
     earlier: "Pontos abertos da revisão",
     dayCount: (n: number) => `${n} ${n === 1 ? "ponto" : "pontos"} da revisão neste dia`,
     baseCount: (n: number) => `${n} ${n === 1 ? "ponto" : "pontos"} da revisão nesta base`,

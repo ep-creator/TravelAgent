@@ -460,6 +460,7 @@ export const en: Dict = {
     source: "source",
     resolved: "resolved",
     ignored: "ignored",
+    superseded: "not in the latest review",
     earlier: "Open review points",
     dayCount: (n: number) => `${n} review ${n === 1 ? "point" : "points"} on this day`,
     baseCount: (n: number) => `${n} review ${n === 1 ? "point" : "points"} at this base`,

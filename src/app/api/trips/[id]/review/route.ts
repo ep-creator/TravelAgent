@@ -5,7 +5,7 @@ import { canEditTrip } from "@/lib/trip/access";
 import { opErrorResponse } from "@/lib/trip/engine/http";
 import { tripStage } from "@/lib/trip/schema";
 import { defaultTripStore } from "@/lib/trip/store";
-import { ignoredIds, ReviewBusyError, ReviewCapError, reviewTrip, storedFindings } from "@/lib/review/service";
+import { ignoredIds, resolvedIds, ReviewBusyError, ReviewCapError, reviewTrip, storedFindings } from "@/lib/review/service";
 import { msg } from "@/lib/i18n/api";
 import { localeFromRequest } from "@/lib/i18n/request";
 import { localeOrDefault } from "@/lib/i18n/locale";
@@ -31,7 +31,9 @@ export async function GET(req: Request, ctx: RouteContext<"/api/trips/[id]/revie
     // o que a última revisão corrigiu sozinha (também a rodada em segundo plano): a tela mostra e oferece desfazer
     applied: r?.applied ?? [],
     appliedVersion: r?.appliedVersion ?? null,
-    // os ignorados pelo viajante: a conversa mostra o cartão apagado com "ignorado" (os outros fechados, "resolvido")
+    // os fechados: resolvidos (aplicados, entendidos, corrigidos sozinhos) e ignorados; um id citado na conversa que não
+    // está em nenhum (nem aberto) ficou de fora da última revisão
+    resolved: resolvedIds(r),
     ignored: ignoredIds(r),
   });
 }

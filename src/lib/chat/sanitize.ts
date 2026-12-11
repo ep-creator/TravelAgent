@@ -48,15 +48,37 @@ const MAX_REVIEW_TEXT = 1500;
 /**
  * A mensagem da revisão vai ao modelo só como o texto curto de resumo (contagens e o que foi corrigido sozinho), sem
  * metadados nem outras partes: o conteúdo dos cartões (mensagens e fontes vindas da web) nunca chega como fala da
- * conversa; os achados já vão no bloco de dados do prompt.
+ * conversa; os achados já vão no bloco de dados do prompt. Para o prompt nunca ter duas falas seguidas da agente, o
+ * resumo entra no fim da mensagem da agente logo antes; sem ela, no começo da logo depois; sem nenhuma, fica sozinho.
  */
 export function reviewForModel<T extends UIMessage>(messages: T[]): T[] {
-  return messages.map((m) => {
-    if (!isReviewMessage(m)) return m;
-    const text = m.parts
+  const summaryOf = (m: T) =>
+    m.parts
       .flatMap((p) => (p.type === "text" ? [p.text] : []))
       .join(" ")
       .slice(0, MAX_REVIEW_TEXT);
-    return { id: m.id, role: "assistant", parts: [{ type: "text", text }] } as T;
-  });
+  const out: T[] = [];
+  // resumo que espera a próxima mensagem da agente (a anterior não era dela)
+  let carry: string[] = [];
+  for (const m of messages) {
+    if (isReviewMessage(m)) {
+      const text = summaryOf(m);
+      const prev = out.at(-1);
+      if (prev?.role === "assistant") out[out.length - 1] = { ...prev, parts: [...prev.parts, { type: "text", text }] } as T;
+      else carry.push(text);
+      continue;
+    }
+    if (carry.length) {
+      const parts = carry.map((text) => ({ type: "text" as const, text }));
+      carry = [];
+      if (m.role === "assistant") {
+        out.push({ ...m, parts: [...parts, ...m.parts] } as T);
+        continue;
+      }
+      out.push({ id: `review-${out.length}`, role: "assistant", parts } as unknown as T);
+    }
+    out.push(m);
+  }
+  if (carry.length) out.push({ id: `review-${out.length}`, role: "assistant", parts: carry.map((text) => ({ type: "text" as const, text })) } as unknown as T);
+  return out;
 }

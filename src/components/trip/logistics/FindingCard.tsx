@@ -52,7 +52,7 @@ export function FindingCard({
       <div id={domId} className={`rounded-xl py-2 text-[15px] leading-snug text-muted${flash}`}>
         <p className={status ? "opacity-70" : undefined}>
           {finding?.message ?? text}
-          {status && status !== "open" && <span className="ml-2 text-xs font-semibold uppercase tracking-[0.12em]">{status === "ignored" ? tr.ignored : tr.resolved}</span>}
+          {status && status !== "open" && <span className="ml-2 text-xs font-semibold uppercase tracking-[0.12em]">{status === "ignored" ? tr.ignored : status === "superseded" ? tr.superseded : tr.resolved}</span>}
         </p>
       </div>
     );

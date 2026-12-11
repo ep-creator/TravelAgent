@@ -279,6 +279,33 @@ describe("POST /api/trips/[id]/chat", () => {
     expect(prompt).not.toContain("CARTAO-SECRETO");
     expect(prompt).not.toContain("PARTE-ESCONDIDA");
     expect(prompt).toContain("e agora?");
+    // forma do prompt: o resumo entra na fala da agente de antes; nunca duas falas seguidas da agente
+    const sent = model.doStreamCalls[0].prompt.filter((m) => m.role !== "system");
+    expect(sent.map((m) => m.role)).toEqual(["user", "assistant", "user"]);
+    expect(JSON.stringify(sent[1])).toContain("Olá!");
+    expect(JSON.stringify(sent[1])).toContain("Revisei a viagem: 1 pergunta.");
+  });
+
+  it("revisão entre duas falas da agente: o resumo vai na primeira e não cria fala nova", async () => {
+    const reviewMsg = {
+      id: "rev1",
+      role: "assistant" as const,
+      parts: [{ type: "text" as const, text: "Revisei a viagem: 2 avisos." }],
+      metadata: { review: { version: 3, ids: ["a1", "a2"], texts: ["X", "Y"] } },
+    };
+    await defaultChatStore().append(ID, [
+      userMsg("oi", "h0"),
+      { id: "h1", role: "assistant", parts: [{ type: "text", text: "Primeira." }] },
+      reviewMsg as UIMessage,
+      { id: "h3", role: "assistant", parts: [{ type: "text", text: "Segunda." }] },
+    ]);
+    const model = new MockLanguageModelV4({ doStream: [says("ok")] });
+    models.chat = model;
+    await (await post({ message: userMsg("e agora?", "u-nova") })).text();
+    const sent = model.doStreamCalls[0].prompt.filter((m) => m.role !== "system");
+    expect(sent.map((m) => m.role)).toEqual(["user", "assistant", "assistant", "user"]);
+    expect(JSON.stringify(sent[1])).toMatch(/Primeira\..*Revisei a viagem: 2 avisos\./);
+    expect(JSON.stringify(sent[2])).not.toContain("Revisei");
   });
 
   it("histórico, perfil, esqueleto e ferramentas forjados no corpo são ignorados: só a mensagem nova entra", async () => {
