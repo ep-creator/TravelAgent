@@ -43,7 +43,7 @@ const RULE_KINDS = RuleInputSchema.shape.kind.options;
 
 /**
  * Um exemplo por operação que o revisor pode propor, em JSON exato com "kind" (o modelo copiava o nome da operação
- * como chave e a operação caía). Cada exemplo passa no esquema público (teste). Sem removeRule, cheaper, frameCustom,
+ * como chave e a operação caía). Cada exemplo passa no esquema público (teste). Sem removeRule, addFact, removeFact, cheaper, frameCustom,
  * renameTrip, updateDay: a política os tira (FORBIDDEN_OPS).
  */
 export const REVIEW_OP_EXAMPLES: Record<Locale, Op[]> = {

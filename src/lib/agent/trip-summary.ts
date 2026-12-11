@@ -3,7 +3,9 @@ import { frameSummary } from "@/lib/frame/summary";
 import type { Locale } from "@/lib/i18n/locale";
 import { storedFindings } from "@/lib/review/schema";
 import { checkTrip, WEEKDAY, weekdayKeyOf } from "@/lib/trip/checks";
+import type { TravelerProfile } from "@/lib/profile";
 import type { Trip } from "@/lib/trip/schema";
+import { factLines } from "@/lib/trip/traveler-facts";
 import { effectiveRules, ruleLines } from "@/lib/trip/traveler-rules";
 
 /** Teto de achados da checagem no prompt (os primeiros, na ordem do checkTrip). */
@@ -66,6 +68,7 @@ const WORDS = {
     day: "Dia",
     empty: "sem itens",
     rules: "Regras em vigor (id: texto; para tirar uma, use removeRule com o id; as automáticas vêm do carro na base ou do café obrigatório)",
+    facts: "Fatos já conhecidos do viajante nesta viagem (id: fato; não pergunte de novo; para tirar um, use removeFact com o id)",
     findings: "Achados da checagem",
     noFindings: "Achados da checagem: nenhum.",
     severity: { high: "alto", medium: "médio", low: "baixo" },
@@ -79,6 +82,7 @@ const WORDS = {
     day: "Day",
     empty: "no items",
     rules: "Rules in force (id: text; to drop one, use removeRule with its id; automatic ones come from the car at a base or from required breakfast)",
+    facts: "Facts already known about the traveler on this trip (id: fact; don't ask again; to drop one, use removeFact with its id)",
     findings: "Check results",
     noFindings: "Check results: none.",
     severity: { high: "high", medium: "medium", low: "low" },
@@ -87,8 +91,17 @@ const WORDS = {
 } satisfies Record<Locale, unknown>;
 
 /**
+ * O perfil para o JSON do prompt da viagem pronta, sem os fatos: eles vão (achatados, com id) no bloco de dados.
+ */
+export function profileForPrompt(profile: TravelerProfile): Omit<TravelerProfile, "facts"> {
+  const { facts, ...rest } = profile;
+  void facts;
+  return rest;
+}
+
+/**
  * O retrato da viagem pronta para o prompt: título, esqueleto (bases, noites, bairro e hotel escolhidos, voo), os dias
- * com os itens indexados (as operações de dia usam esses números), as regras em vigor com id, os achados da checagem e
+ * com os itens indexados (as operações de dia usam esses números), as regras em vigor e os fatos do viajante com id, os achados da checagem e
  * os achados abertos da revisão do viajante experiente (`review: false` os deixa de fora: o próprio revisor não os lê).
  */
 export function readyTripSummary(trip: Trip, locale: Locale, o: { review?: boolean } = {}): string {
@@ -102,6 +115,7 @@ export function readyTripSummary(trip: Trip, locale: Locale, o: { review?: boole
     return `- ${W.day} ${d.n}${where ? ` (${where})` : ""} — ${line(d.title, MAX_TITLE)}: ${items}`;
   });
   const rules = effectiveRules(trip.profile, trip.frame);
+  const facts = factLines(trip.profile.facts ?? [], line);
   const findings = checkTrip(trip, locale).slice(0, MAX_FINDINGS);
   const review = o.review === false ? [] : storedFindings(trip);
   return [
@@ -109,6 +123,7 @@ export function readyTripSummary(trip: Trip, locale: Locale, o: { review?: boole
     trip.frame ? `${W.outline}:\n${frameSummary(flatFrame(trip.frame), trip.profile)}` : W.noOutline,
     `${W.days}:\n${days.join("\n")}`,
     ...(rules.length ? [`${W.rules}:\n${ruleLines(rules, locale).join("\n")}`] : []),
+    ...(facts.length ? [`${W.facts}:\n${facts.join("\n")}`] : []),
     findings.length ? `${W.findings}:\n${findings.map((f) => `- (${W.severity[f.severity]}) ${line(f.message, MAX_FINDING)}`).join("\n")}` : W.noFindings,
     ...(review.length
       ? [`${W.review}:\n${review.map((f) => `- ${line(f.id, MAX_REVIEW_ID)}: ${line(f.message, MAX_REVIEW_MESSAGE)}`).join("\n")}`]
@@ -118,8 +133,8 @@ export function readyTripSummary(trip: Trip, locale: Locale, o: { review?: boole
 
 /** Teto de lugares (id: nome) no bloco do revisor. */
 const MAX_PLACES = 40;
-/** Teto de notas do viajante (os fatos que ele já contou) no bloco do revisor. */
-const MAX_FACTS = 10;
+/** Teto de notas do viajante no bloco do revisor (os fatos vão inteiros, no retrato da viagem pronta). */
+const MAX_NOTES = 10;
 
 const REVIEW_WORDS = {
   pt: {
@@ -133,7 +148,7 @@ const REVIEW_WORDS = {
     exampleDates: "Datas de exemplo (a pessoa ainda não fixou as datas): não conclua nada pelo dia da semana.",
     bases: "Bases (id: nome)",
     places: "Lugares da viagem (id: nome)",
-    facts: "O que o viajante já contou",
+    notes: "Notas do viajante",
   },
   en: {
     origin: "Origin",
@@ -146,7 +161,7 @@ const REVIEW_WORDS = {
     exampleDates: "Example dates (the person hasn't fixed the dates yet): draw no conclusion from the weekday.",
     bases: "Bases (id: name)",
     places: "Trip places (id: name)",
-    facts: "What the traveler has already told us",
+    notes: "Traveler notes",
   },
 } satisfies Record<Locale, unknown>;
 
@@ -160,7 +175,7 @@ function dayIso(startIso: string, n: number): string | null {
 /**
  * O bloco de dados do revisor "viajante experiente": o mesmo retrato da viagem pronta (readyTripSummary) mais o que o
  * revisor precisa e a conversa não: origem, grupo com idades, quem dirige, a data e o dia da semana de cada dia, os ids
- * das bases e dos lugares (para citar no achado) e as notas do viajante. Tudo achatado numa linha por item.
+ * das bases e dos lugares (para citar no achado) e as notas do viajante (os fatos já vêm no retrato). Tudo achatado numa linha por item.
  */
 export function reviewTripSummary(trip: Trip, locale: Locale): string {
   const W = REVIEW_WORDS[locale];
@@ -190,7 +205,7 @@ export function reviewTripSummary(trip: Trip, locale: Locale): string {
 
   const bases = frame?.bases.map((b) => `- ${line(b.id, MAX_TITLE)}: ${line(b.name, MAX_TITLE)}`) ?? [];
   const places = trip.places.slice(0, MAX_PLACES).map((pl) => `- ${line(pl.id, MAX_TITLE)}: ${line(pl.name, MAX_TITLE)}`);
-  const facts = (p.notes ?? []).slice(0, MAX_FACTS).map((n) => `- ${line(n, MAX_FINDING)}`);
+  const notes = (p.notes ?? []).slice(0, MAX_NOTES).map((n) => `- ${line(n, MAX_FINDING)}`);
 
   return [
     ...(p.origin ? [`${W.origin}: ${line(p.origin, MAX_TITLE)}`] : []),
@@ -198,7 +213,7 @@ export function reviewTripSummary(trip: Trip, locale: Locale): string {
     ...(dates.length ? [`${W.dates}:\n${dates.join("\n")}${frame?.dates.example ? `\n${W.exampleDates}` : ""}`] : []),
     ...(bases.length ? [`${W.bases}:\n${bases.join("\n")}`] : []),
     ...(places.length ? [`${W.places}:\n${places.join("\n")}`] : []),
-    ...(facts.length ? [`${W.facts}:\n${facts.join("\n")}`] : []),
+    ...(notes.length ? [`${W.notes}:\n${notes.join("\n")}`] : []),
     readyTripSummary(trip, locale, { review: false }),
   ].join("\n\n");
 }

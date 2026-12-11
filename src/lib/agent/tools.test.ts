@@ -695,6 +695,58 @@ describe("ferramentas por estágio, pelo motor", () => {
   });
 });
 
+describe("fatos do viajante pelas ferramentas na viagem pronta", () => {
+  const nofetch = (async () => new Response("{}")) as unknown as typeof fetch;
+
+  it("updateTravelerProfile aceita addFacts e removeFacts na viagem pronta, sem repetir texto igual", async () => {
+    const { trip, tripStore } = await storedTrip(lodgingTrip());
+    const tools = buildTools({ trip, tripStore }, nofetch);
+    const add = (await tools.updateTravelerProfile.execute!({ addFacts: ["Passaporte italiano", "passaporte  ITALIANO"] }, ctx)) as {
+      ok: boolean;
+      ignored?: string[];
+      profile: TravelerProfile;
+    };
+    expect(add.ok).toBe(true);
+    expect(add.ignored).toBeUndefined();
+    expect(add.profile.facts?.map((f) => [f.id, f.text])).toEqual([["f1", "Passaporte italiano"]]);
+    const rem = (await tools.updateTravelerProfile.execute!({ removeFacts: ["f1"] }, ctx)) as { ok: boolean; profile: TravelerProfile };
+    expect(rem.ok).toBe(true);
+    expect((await tripStore.get(trip.id))?.profile.facts).toEqual([]);
+  });
+
+  it("teto de fatos: avisa quantos ficaram de fora", async () => {
+    const facts = Array.from({ length: 30 }, (_, i) => ({ id: `f${i + 1}`, text: `fato ${i}`, at: "" }));
+    const t = lodgingTrip();
+    const { trip, tripStore } = await storedTrip({ ...t, profile: { ...t.profile, facts } });
+    const tools = buildTools({ trip, tripStore }, nofetch);
+    const out = (await tools.updateTravelerProfile.execute!({ addFacts: ["mais um"] }, ctx)) as { factsDropped?: number; factsNote?: string };
+    expect(out.factsDropped).toBe(1);
+    expect(out.factsNote).toContain("30");
+  });
+
+  it("applyTripOps com addFact e removeFact grava e devolve o rótulo", async () => {
+    const { trip, tripStore } = await storedTrip(lodgingTrip());
+    const tools = buildTools({ trip, tripStore }, nofetch);
+    const add = (await tools.applyTripOps.execute!({ ops: [{ kind: "addFact", text: "Já comprei o ingresso da Última Ceia" }] }, ctx)) as {
+      ok: boolean;
+      changes?: { label: string }[];
+    };
+    expect(add).toMatchObject({ ok: true, changes: [{ label: "Fato anotado." }] });
+    expect((await tripStore.get(trip.id))?.profile.facts?.[0]).toMatchObject({ id: "f1", text: "Já comprei o ingresso da Última Ceia" });
+    expect(await tools.applyTripOps.execute!({ ops: [{ kind: "removeFact", id: "f1" }] }, ctx)).toMatchObject({ ok: true });
+    expect((await tripStore.get(trip.id))?.profile.facts).toEqual([]);
+  });
+
+  it("as descrições das ferramentas falam de fatos (pt e en)", () => {
+    const pt = buildTools({ trip: lodgingTrip(), tripStore: {} as never }, nofetch);
+    const en = buildTools({ trip: lodgingTrip(), tripStore: {} as never }, nofetch, undefined, { locale: "en" });
+    expect(pt.updateTravelerProfile.description).toMatch(/addFacts[^"]*removeFacts/);
+    expect(pt.applyTripOps.description).toContain("addFact (text) e removeFact");
+    expect(en.updateTravelerProfile.description).toMatch(/addFacts[^"]*removeFacts/);
+    expect(en.applyTripOps.description).toContain("addFact (text) and removeFact");
+  });
+});
+
 describe("applyTripOps: limites da rota /ops e conflito no turno", () => {
   const nofetch = (async () => new Response("{}")) as unknown as typeof fetch;
   afterEach(() => vi.restoreAllMocks());

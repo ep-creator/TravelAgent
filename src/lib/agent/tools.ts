@@ -5,6 +5,7 @@ import { ClimateInputSchema, getClimate } from "@/lib/tools/climate";
 import { CHAT_PLACES_DEADLINE_MS } from "@/lib/chat/sanitize";
 import { PlacesInputSchema, searchPlaces } from "@/lib/tools/places";
 import {
+  droppedFacts,
   droppedRules,
   MAX_RULES,
   mergeProfile,
@@ -15,6 +16,7 @@ import {
   type TravelerProfile,
 } from "@/lib/profile";
 import { missingText } from "@/lib/chat/readiness";
+import { MAX_FACTS } from "@/lib/trip/traveler-facts";
 import { ADJUST_SEARCH_LIMIT, adjustFrame, approveFrame, FrameChangeError, FrameChangeSchema } from "@/lib/frame/adjust";
 import { frameDays } from "@/lib/frame/budget";
 import { FRAME_SEARCH_LIMIT, proposeFrame } from "@/lib/frame/propose";
@@ -69,6 +71,8 @@ const TEXT = {
     discarded: (v: number) => `Esqueleto v${v} (descartado: o perfil mudou).`,
     rulesDropped: (n: number, max: number) =>
       `A viagem já tem o máximo de ${max} regras: ${n === 1 ? "1 regra ficou" : `${n} regras ficaram`} de fora. Não diga "Anotei a regra" para ${n === 1 ? "ela" : "elas"}; avise a pessoa do limite e ofereça tirar alguma regra para abrir espaço.`,
+    factsDropped: (n: number, max: number) =>
+      `A viagem já tem o máximo de ${max} fatos: ${n === 1 ? "1 fato ficou" : `${n} fatos ficaram`} de fora. Avise a pessoa do limite e ofereça tirar algum fato que não vale mais.`,
     lodgingNeedsType: "Não registrei a hospedagem: registre também o tipo de hospedagem (hotel, apartment, guesthouse ou hostel) junto com o café da manhã.",
     proposeFailedTurn: "Já houve falha ao montar o esqueleto neste turno; responda à pessoa agora sem chamar proposeFrame de novo.",
     stillMissing: (m: string) => `Ainda falta saber ${m}.`,
@@ -91,7 +95,7 @@ O que a pessoa quer: ${wish}`,
       searchPlaces:
         "Lugares reais perto de um ponto (OpenStreetMap): restaurantes, cafés, atrações, museus, parques, mirantes, mercados, bares. Use para citar lugares concretos; só fale de lugares que vierem daqui. Não há notas nem preços nesses dados; se falar de custo, é só como faixa estimada.",
       updateTravelerProfile:
-        "Registra no perfil da viagem algo que o viajante disse ou que você deduziu com segurança. Chame toda vez que aprender algo novo (companhia, datas, ritmo, comida, o que evitar, orçamento, origem). O que for importante e não couber nos outros campos vai em notes, uma frase curta por item. Para destination, use só coordenadas vindas de geocode e copie o kind do candidato (city, region ou country). Quando o viajante disser algo imperativo sobre a viagem (\"só\", \"nunca\", \"não quero\", \"tem que\", \"sem\"), registre em addRules: text com as palavras dele, kind (lodgingParking com parking onsite|nearby, breakfast, minNightsPerBase com value, noLuggageStops, maxTransferHours com value, ou free), baseName se valer só para uma cidade. Preferência fraca (\"seria bom\") não é regra.",
+        "Registra no perfil da viagem algo que o viajante disse ou que você deduziu com segurança. Chame toda vez que aprender algo novo (companhia, datas, ritmo, comida, o que evitar, orçamento, origem). O que for importante e não couber nos outros campos vai em notes, uma frase curta por item. Para destination, use só coordenadas vindas de geocode e copie o kind do candidato (city, region ou country). Quando o viajante disser algo imperativo sobre a viagem (\"só\", \"nunca\", \"não quero\", \"tem que\", \"sem\"), registre em addRules: text com as palavras dele, kind (lodgingParking com parking onsite|nearby, breakfast, minNightsPerBase com value, noLuggageStops, maxTransferHours com value, ou free), baseName se valer só para uma cidade. Preferência fraca (\"seria bom\") não é regra. Quando o viajante contar algo factual sobre si ou sobre o que já tem (nacionalidade do passaporte, carteira internacional, ingresso já comprado, reserva já feita, restrição de saúde ou mobilidade), registre em addFacts, uma frase curta por fato; para tirar um fato que deixou de valer, removeFacts com o id. Fato não é regra: o que ele exige é regra; o que ele é ou já tem é fato (uma resposta pode gerar os dois).",
       proposeFrame:
         "Monta o esqueleto da viagem (bases e noites, bairros e hospedagem, voo, trechos e orçamento) com buscas reais. Chame assim que os obrigatórios estiverem completos. Só uma vez: com esqueleto já existente, use adjustFrame. Demora alguns segundos.",
       adjustFrame:
@@ -104,7 +108,7 @@ O que a pessoa quer: ${wish}`,
       searchHotels:
         "Busca hotéis reais (Google Hotels) para uma base da viagem, nas datas e para o grupo da viagem; query troca o bairro por um texto livre. Só consulta: não muda nada. Para ficar com um deles, chame applyTripOps com pinHotel e o nome.",
       applyTripOps:
-        "Muda a viagem: aplica de 1 a 10 operações como uma mudança só (tudo ou nada). Dias (day = número do dia; index = posição do item no dia, como no resumo): moveItem, moveToDay, updateItem, removeItem, addItem, updateDay, swapDays; swapStop troca uma parada por um lugar já da viagem (placeId); refineDays refaz um dia (day) ou a viagem toda com uma instrução. renameTrip; addRule e removeRule (id da regra). Esqueleto (base = id ou nome): setHotel (bairro e estadia por índice ou nome), pinHotel (fixa um hotel pelo nome, ex.: vindo de searchHotels), setArea, setCar, setFlight (índice, cheapest ou best), setStayType; estruturais, que refazem só os dias afetados: setNights, removeBase, addBase (after = a base anterior), replaceBase, setDates (AAAA-MM-DD), cheaper e frameCustom (pedido livre). No máximo uma operação demorada (refineDays, setArea, setStayType, pinHotel e as estruturais) por chamada e uma chamada com ela por resposta. Itens de check-in são gerados pelo código: só podem ser removidos. Devolve ok: true com changes (o que mudou) e findings (achados da checagem), ou ok: false com o erro, e então nada mudou.",
+        "Muda a viagem: aplica de 1 a 10 operações como uma mudança só (tudo ou nada). Dias (day = número do dia; index = posição do item no dia, como no resumo): moveItem, moveToDay, updateItem, removeItem, addItem, updateDay, swapDays; swapStop troca uma parada por um lugar já da viagem (placeId); refineDays refaz um dia (day) ou a viagem toda com uma instrução. renameTrip; addRule e removeRule (id da regra); addFact (text) e removeFact (id do fato). Esqueleto (base = id ou nome): setHotel (bairro e estadia por índice ou nome), pinHotel (fixa um hotel pelo nome, ex.: vindo de searchHotels), setArea, setCar, setFlight (índice, cheapest ou best), setStayType; estruturais, que refazem só os dias afetados: setNights, removeBase, addBase (after = a base anterior), replaceBase, setDates (AAAA-MM-DD), cheaper e frameCustom (pedido livre). No máximo uma operação demorada (refineDays, setArea, setStayType, pinHotel e as estruturais) por chamada e uma chamada com ela por resposta. Itens de check-in são gerados pelo código: só podem ser removidos. Devolve ok: true com changes (o que mudou) e findings (achados da checagem), ou ok: false com o erro, e então nada mudou.",
       undoLastChange:
         "Desfaz a última mudança da viagem, seja da conversa ou de um botão (volta a versão anterior inteira). Chame só quando a pessoa pedir para desfazer.",
     },
@@ -121,6 +125,8 @@ O que a pessoa quer: ${wish}`,
     discarded: (v: number) => `Trip outline v${v} (discarded: the profile changed).`,
     rulesDropped: (n: number, max: number) =>
       `The trip already has the maximum of ${max} rules: ${n === 1 ? "1 rule was" : `${n} rules were`} left out. Don't say "Noted the rule" for ${n === 1 ? "it" : "them"}; tell the person about the limit and offer to drop a rule to make room.`,
+    factsDropped: (n: number, max: number) =>
+      `The trip already has the maximum of ${max} facts: ${n === 1 ? "1 fact was" : `${n} facts were`} left out. Tell the person about the limit and offer to drop a fact that no longer holds.`,
     lodgingNeedsType: "I didn't record the lodging: also record the type of lodging (hotel, apartment, guesthouse or hostel) together with breakfast.",
     proposeFailedTurn: "Building the trip outline already failed this turn; reply to the person now without calling proposeFrame again.",
     stillMissing: (m: string) => `Still need to know ${m}.`,
@@ -143,7 +149,7 @@ What the person wants: ${wish}`,
       searchPlaces:
         "Real places near a point (OpenStreetMap): restaurants, cafes, attractions, museums, parks, viewpoints, markets, bars. Use it to mention specific places; only talk about places that come from here. This data has no ratings or prices; if you talk about cost, only as an estimated range.",
       updateTravelerProfile:
-        "Records in the trip profile something the traveler said or that you safely inferred. Call it every time you learn something new (companions, dates, pace, food, what to avoid, budget, origin). Anything important that doesn't fit the other fields goes in notes, one short sentence per item. For destination, use only coordinates that came from geocode and copy the candidate's kind (city, region or country). When the traveler says something imperative about the trip (\"only\", \"never\", \"I don't want\", \"must\", \"without\"), record it in addRules: text in their own words, kind (lodgingParking with parking onsite|nearby, breakfast, minNightsPerBase with value, noLuggageStops, maxTransferHours with value, or free), baseName if it only applies to one city. A weak preference (\"it would be nice\") is not a rule.",
+        "Records in the trip profile something the traveler said or that you safely inferred. Call it every time you learn something new (companions, dates, pace, food, what to avoid, budget, origin). Anything important that doesn't fit the other fields goes in notes, one short sentence per item. For destination, use only coordinates that came from geocode and copy the candidate's kind (city, region or country). When the traveler says something imperative about the trip (\"only\", \"never\", \"I don't want\", \"must\", \"without\"), record it in addRules: text in their own words, kind (lodgingParking with parking onsite|nearby, breakfast, minNightsPerBase with value, noLuggageStops, maxTransferHours with value, or free), baseName if it only applies to one city. A weak preference (\"it would be nice\") is not a rule. When the traveler states something factual about themselves or about what they already have (passport nationality, international driving permit, ticket already bought, booking already made, health or mobility restriction), record it in addFacts, one short sentence per fact; to drop a fact that no longer holds, removeFacts with its id. A fact is not a rule: what they demand is a rule; what they are or already have is a fact (one answer can produce both).",
       proposeFrame:
         "Builds the trip outline (bases and nights, neighborhoods and lodging, flight, legs and budget) from real searches. Call it as soon as the required details are complete. Only once: if an outline already exists, use adjustFrame. Takes a few seconds.",
       adjustFrame:
@@ -156,7 +162,7 @@ What the person wants: ${wish}`,
       searchHotels:
         "Finds real hotels (Google Hotels) for a base of the trip, on the trip's dates and for its group; query replaces the neighborhood with free text. Read-only: changes nothing. To keep one, call applyTripOps with pinHotel and its name.",
       applyTripOps:
-        "Changes the trip: applies 1 to 10 operations as a single change (all or nothing). Days (day = day number; index = the item's position in the day, as in the summary): moveItem, moveToDay, updateItem, removeItem, addItem, updateDay, swapDays; swapStop swaps a stop for a place already in the trip (placeId); refineDays redoes one day (day) or the whole trip from an instruction. renameTrip; addRule and removeRule (rule id). Outline (base = id or name): setHotel (neighborhood and stay by index or name), pinHotel (pins a hotel by name, e.g. from searchHotels), setArea, setCar, setFlight (index, cheapest or best), setStayType; structural ones, which redo only the affected days: setNights, removeBase, addBase (after = the base before it), replaceBase, setDates (YYYY-MM-DD), cheaper and frameCustom (free-form request). At most one long operation (refineDays, setArea, setStayType, pinHotel and the structural ones) per call, and one call with one per reply. Check-in items are generated by the code: they can only be removed. Returns ok: true with changes (what changed) and findings (check results), or ok: false with the error, and then nothing changed.",
+        "Changes the trip: applies 1 to 10 operations as a single change (all or nothing). Days (day = day number; index = the item's position in the day, as in the summary): moveItem, moveToDay, updateItem, removeItem, addItem, updateDay, swapDays; swapStop swaps a stop for a place already in the trip (placeId); refineDays redoes one day (day) or the whole trip from an instruction. renameTrip; addRule and removeRule (rule id); addFact (text) and removeFact (fact id). Outline (base = id or name): setHotel (neighborhood and stay by index or name), pinHotel (pins a hotel by name, e.g. from searchHotels), setArea, setCar, setFlight (index, cheapest or best), setStayType; structural ones, which redo only the affected days: setNights, removeBase, addBase (after = the base before it), replaceBase, setDates (YYYY-MM-DD), cheaper and frameCustom (free-form request). At most one long operation (refineDays, setArea, setStayType, pinHotel and the structural ones) per call, and one call with one per reply. Check-in items are generated by the code: they can only be removed. Returns ok: true with changes (what changed) and findings (check results), or ok: false with the error, and then nothing changed.",
       undoLastChange:
         "Undoes the trip's last change, whether from the conversation or a button (restores the whole previous version). Call it only when the person asks to undo.",
     },
@@ -211,8 +217,11 @@ const HOTELS_SHOWN = 8;
 /** Campos do perfil que a viagem pronta ainda aceita pelo updateTravelerProfile: não mexem no esqueleto nem nos dias. */
 const READY_PROFILE_KEYS: ReadonlySet<string> = new Set(["food", "interests", "avoid", "notes"]);
 
+/** Chaves do patch com id próprio (regras e fatos), aceitas também na viagem pronta. */
+const READY_LIST_KEYS: ReadonlySet<string> = new Set(["addRules", "removeRules", "addFacts", "removeFacts"]);
+
 /**
- * O patch que a viagem pronta aceita: regras e os campos de READY_PROFILE_KEYS. O resto (datas, bases, grupo, hospedagem…)
+ * O patch que a viagem pronta aceita: regras, fatos e os campos de READY_PROFILE_KEYS. O resto (datas, bases, grupo, hospedagem…)
  * exigiria refazer o esqueleto e vai por applyTripOps; volta em `ignored` para a agente avisar.
  */
 function readyPatch(patch: ProfilePatch): { patch: ProfilePatch; ignored: string[] } {
@@ -220,7 +229,7 @@ function readyPatch(patch: ProfilePatch): { patch: ProfilePatch; ignored: string
   const ignored: string[] = [];
   for (const [key, value] of Object.entries(patch)) {
     if (value === undefined) continue;
-    if (READY_PROFILE_KEYS.has(key) || key === "addRules" || key === "removeRules") out[key] = value;
+    if (READY_PROFILE_KEYS.has(key) || READY_LIST_KEYS.has(key)) out[key] = value;
     else if (key === "inferredKeys" || key === "remove") {
       const keys = value as string[];
       const kept = keys.filter((k) => READY_PROFILE_KEYS.has(k));
@@ -421,7 +430,11 @@ export function buildTools(
           const before = trip.profile;
           // teto de regras: o merge descarta o excesso em silêncio; a agente precisa saber para não dizer "Anotei"
           const dropped = droppedRules(before, patch);
-          const rulesOut = dropped > 0 ? { rulesDropped: dropped, rulesNote: T.rulesDropped(dropped, MAX_RULES) } : {};
+          const droppedF = droppedFacts(before, patch);
+          const rulesOut = {
+            ...(dropped > 0 ? { rulesDropped: dropped, rulesNote: T.rulesDropped(dropped, MAX_RULES) } : {}),
+            ...(droppedF > 0 ? { factsDropped: droppedF, factsNote: T.factsDropped(droppedF, MAX_FACTS) } : {}),
+          };
           let merged: TravelerProfile | undefined;
           try {
             merged = mergeProfile(before, patch);

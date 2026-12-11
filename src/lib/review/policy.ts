@@ -5,11 +5,20 @@ import type { ReviewFinding } from "./schema";
 export const AUTO_OPS: ReadonlySet<string> = new Set(["moveItem", "moveToDay", "swapDays", "swapStop", "updateItem"]);
 
 /**
- * O que o revisor nunca propõe (nem como pergunta): tirar regra da pessoa, refazer a viagem mais barata ou o esqueleto
+ * O que o revisor nunca propõe (nem como pergunta): tirar regra da pessoa, anotar ou tirar fato dela (fato é o que a
+ * pessoa conta, não o que o revisor supõe), refazer a viagem mais barata ou o esqueleto
  * por texto livre, renomear a viagem e reescrever o título/resumo de um dia. A correção ou a opção que trouxer uma delas
  * sai inteira (as operações dependem umas das outras); sem correção, o achado vira `warn`.
  */
-export const FORBIDDEN_OPS: ReadonlySet<string> = new Set(["removeRule", "cheaper", "frameCustom", "renameTrip", "updateDay"]);
+export const FORBIDDEN_OPS: ReadonlySet<string> = new Set([
+  "removeRule",
+  "addFact",
+  "removeFact",
+  "cheaper",
+  "frameCustom",
+  "renameTrip",
+  "updateDay",
+]);
 
 /** Categorias em que um achado sem ligação com um dia/base/item ainda faz sentido. */
 const GENERIC_OK: ReadonlySet<string> = new Set(["documents", "health", "money"]);

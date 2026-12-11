@@ -138,13 +138,22 @@ describe("CHECKLIST", () => {
   });
 });
 
+describe("checklist e fatos do viajante", () => {
+  it("pt e en pedem para não levantar achado que um fato já responde", () => {
+    expect(CHECKLIST.pt).toMatch(/fato já conhecido do viajante responde/);
+    expect(CHECKLIST.en).toMatch(/known traveler fact already answers/);
+  });
+});
+
 describe("M-a: operações que o revisor nunca propõe", () => {
-  it("removeRule, cheaper, frameCustom, renameTrip e updateDay estão na lista", () => {
-    expect([...FORBIDDEN_OPS].sort()).toEqual(["cheaper", "frameCustom", "removeRule", "renameTrip", "updateDay"]);
+  it("removeRule, addFact, removeFact, cheaper, frameCustom, renameTrip e updateDay estão na lista", () => {
+    expect([...FORBIDDEN_OPS].sort()).toEqual(["addFact", "cheaper", "frameCustom", "removeFact", "removeRule", "renameTrip", "updateDay"]);
   });
   it("correção com op proibida sai inteira: sem correção, o achado vira warn", () => {
     for (const fix of [
       [{ kind: "removeRule", id: "r1" }],
+      [{ kind: "addFact", text: "Tem carteira internacional" }],
+      [{ kind: "removeFact", id: "f1" }],
       [{ kind: "cheaper" }],
       [{ kind: "frameCustom", instruction: "mais barato" }],
       [{ kind: "renameTrip", title: "x" }],
@@ -173,6 +182,9 @@ describe("M-a: operações que o revisor nunca propõe", () => {
     const [g] = enforcePolicy([base({ action: "ask", options: [{ label: "a", ops: [{ kind: "removeRule", id: "r1" }] }] })], { dismissed: [] });
     expect(g.options).toBeUndefined();
     expect(g.action).toBe("warn");
+    const [h] = enforcePolicy([base({ action: "ask", options: [{ label: "a", ops: [{ kind: "addFact", text: "Já comprou o ingresso" }] }] })], { dismissed: [] });
+    expect(h.options).toBeUndefined();
+    expect(h.action).toBe("warn");
   });
 });
 

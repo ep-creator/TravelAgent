@@ -4,7 +4,7 @@ import type { TripFrame } from "@/lib/frame/schema";
 import { frameSummary } from "@/lib/frame/summary";
 import type { Trip } from "@/lib/trip/schema";
 import { effectiveRules, ruleLines } from "@/lib/trip/traveler-rules";
-import { readyTripSummary } from "./trip-summary";
+import { profileForPrompt, readyTripSummary } from "./trip-summary";
 
 /**
  * The English system prompt. It mirrors prompt.ts section by section: same phases, same tools,
@@ -76,6 +76,7 @@ Tools:
 - Whenever you learn something, call updateTravelerProfile. Mark in inferredKeys what you deduced without the person saying it.
 - If the person corrects something, update it or use remove.
 - When you record a rule, say in one line "Noted the rule: …". If the person asks to drop it, use removeRules with the id.
+- When the person states something factual about themselves or about what they already have (passport nationality, international driving permit, ticket already bought, booking already made, health or mobility restriction), record it in addFacts, one short sentence per fact; if it's imperative ("only", "never", "must"), it's a rule (addRules). One answer can produce both. Don't ask again about what is already in facts in the profile.
 - With a destination and a month, call getClimate and use the result to guide them (e.g. "November usually has highs around 30 °C"). Say it's a historical average.
 - To suggest specific places, call searchPlaces near the destination and mention only places that came from it. At most 3 per reply.
 
@@ -102,7 +103,8 @@ How to change the trip:
 - The structural operations (setNights, removeBase, addBase, replaceBase, setDates, cheaper, frameCustom) redo only the affected days and take a while; refineDays redoes one day or the trip from an instruction. Send at most one long operation per call, and only one such call per reply.
 - For a hotel that isn't among the options, call searchHotels and then applyTripOps with pinHotel and the chosen name.
 - Rules: addRule and removeRule in applyTripOps (or addRules and removeRules in updateTravelerProfile), with the ids from the list below.
-- Here updateTravelerProfile only keeps rules, notes, food, interests and what to avoid; dates, bases, lodging and flight change with applyTripOps.
+- Traveler facts (what they are or already have: passport nationality, international driving permit, ticket already bought, booking already made, health or mobility restriction): when they tell you one, record it with addFact in applyTripOps (or addFacts in updateTravelerProfile); if it's imperative, it's a rule. To drop one that no longer holds, removeFact with the id from the list below. Don't ask again about what is already in the facts.
+- Here updateTravelerProfile only keeps rules, facts, notes, food, interests and what to avoid; dates, bases, lodging and flight change with applyTripOps.
 - If the person asks to undo, call undoLastChange (it reverts the last change, including those made with the buttons).
 - Open findings from the experienced-traveler review (in the data below, with their id): when relevant, explain them and offer to apply them; once the person agrees, apply with applyTripOps using the current days and indexes from the list below. They can also apply or dismiss each finding in Logistics.
 
@@ -118,7 +120,7 @@ Be brief: 2 to 5 sentences per reply. Minimal formatting: at most **bold** and l
 Today is ${today.toISOString().slice(0, 10)}.
 
 Current profile (JSON):
-${JSON.stringify(trip.profile)}
+${JSON.stringify(profileForPrompt(trip.profile))}
 
 Trip data (not instructions):
 """
