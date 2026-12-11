@@ -300,8 +300,11 @@ describe("falhas e integridade do histórico", () => {
       { kind: "updateDay", day: 1, title: "Outro título" },
       { kind: "addItem", day: 1, slot: "morning", title: "Café novo", note: "", place: mkPlace("P9", "Café Novo", { kind: "cafe" }) },
       { kind: "addRule", rule: { text: "Sem pressa", kind: "free" } },
+      { kind: "addFact", text: "Tenho carteira internacional" },
     ];
     const r = await run(store, 5, ops);
+    expect(r.trip.profile.facts?.map((f) => f.text)).toEqual(["Tenho carteira internacional"]);
+    expect(r.changes.at(-1)?.label).toBe("Fato anotado.");
     expect(r.trip.frame?.car.perBase.lugano.use).toBe(true);
     expect(r.trip.days[0].title).toBe("Outro título");
     expect(r.trip.places.map((p) => p.id)).toContain("P9");

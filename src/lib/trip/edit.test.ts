@@ -160,3 +160,28 @@ describe("applyTripEdit", () => {
     expect(() => applyTripEdit(t, { kind: "removeRule", id: "r9" })).toThrow(TripEditError);
   });
 });
+
+describe("fatos do viajante (addFact / removeFact)", () => {
+  const now = new Date("2026-12-11T10:00:00Z");
+
+  it("addFact acrescenta com id e data; texto igual (maiúsculas/espaços) não muda nada", () => {
+    const t = baseTrip();
+    const a = applyTripEdit(t, { kind: "addFact", text: "Já comprei o ingresso da Última Ceia" }, now);
+    expect(a.profile.facts).toEqual([{ id: "f1", text: "Já comprei o ingresso da Última Ceia", at: "2026-12-11T10:00:00.000Z" }]);
+    expect(applyTripEdit(a, { kind: "addFact", text: "  já comprei o INGRESSO   da Última Ceia" }, now)).toBe(a);
+    const b = applyTripEdit(a, { kind: "addFact", text: "Passaporte brasileiro" }, now);
+    expect(b.profile.facts?.map((f) => f.id)).toEqual(["f1", "f2"]);
+  });
+
+  it("removeFact tira pelo id e recusa id que não existe", () => {
+    const a = applyTripEdit(baseTrip(), { kind: "addFact", text: "Tenho carteira internacional" }, now);
+    expect(applyTripEdit(a, { kind: "removeFact", id: "f1" }).profile.facts).toEqual([]);
+    expect(() => applyTripEdit(a, { kind: "removeFact", id: "f9" })).toThrow(TripEditError);
+  });
+
+  it("addFact com 30 fatos lança", () => {
+    const facts = Array.from({ length: 30 }, (_, i) => ({ id: `f${i + 1}`, text: `fato ${i}`, at: "" }));
+    const t = { ...baseTrip(), profile: { ...baseTrip().profile, facts } };
+    expect(() => applyTripEdit(t, { kind: "addFact", text: "mais um" })).toThrow(TripEditError);
+  });
+});

@@ -23,6 +23,13 @@ describe("describeOps (M-b)", () => {
     expect(labelOf({ kind: "updateItem", day: 1, index: 0, patch: { slot: "afternoon" } }, "pt")).toBe("Parada do dia 1 atualizada.");
   });
 
+  it("fatos do viajante têm rótulo pt e en", () => {
+    expect(labelOf({ kind: "addFact", text: "Passaporte italiano" }, "pt")).toBe("Fato anotado.");
+    expect(labelOf({ kind: "addFact", text: "Italian passport" }, "en")).toBe("Fact noted.");
+    expect(labelOf({ kind: "removeFact", id: "f1" }, "pt")).toBe("Fato removido.");
+    expect(labelOf({ kind: "removeFact", id: "f1" }, "en")).toBe("Fact removed.");
+  });
+
   it("os módulos que a tela importa (labels.ts, review/stale.ts) só importam tipos ou módulos sem servidor", () => {
     const root = join(__dirname, "..", "..");
     for (const file of [join(root, "trip", "engine", "labels.ts"), join(root, "review", "stale.ts")]) {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { destinationKind, emptyProfile, mergeProfile, missingForFrame, missingForItinerary, nextTopic, TOPIC_ORDER, TOPIC_LABEL, TravelerProfileSchema } from "./profile";
+import { destinationKind, droppedFacts, emptyProfile, mergeProfile, missingForFrame, missingForItinerary, nextTopic, ProfilePatchSchema, TOPIC_ORDER, TOPIC_LABEL, TravelerProfileSchema } from "./profile";
 
 const recife = { name: "Recife", country: "Brasil", latitude: -8.05, longitude: -34.88 };
 
@@ -263,5 +263,44 @@ describe("regras do viajante no perfil", () => {
 
   it("perfil sem regras continua válido", () => {
     expect(TravelerProfileSchema.parse({ inferred: [] }).rules).toBeUndefined();
+  });
+});
+
+describe("fatos do viajante no perfil", () => {
+  const now = new Date("2026-12-11T10:00:00Z");
+
+  it("addFacts cria ids f1, f2 com a data e ignora texto repetido (maiúsculas/espaços)", () => {
+    const a = mergeProfile(emptyProfile(), { addFacts: ["Passaporte italiano", "  passaporte   ITALIANO "] }, now);
+    expect(a.facts).toEqual([{ id: "f1", text: "Passaporte italiano", at: "2026-12-11T10:00:00.000Z" }]);
+    const b = mergeProfile(a, { addFacts: ["Tenho carteira internacional"] }, now);
+    expect(b.facts?.map((f) => f.id)).toEqual(["f1", "f2"]);
+  });
+
+  it("removeFacts tira pelo id; id desconhecido não faz nada", () => {
+    const a = mergeProfile(emptyProfile(), { addFacts: ["um", "dois"] }, now);
+    const b = mergeProfile(a, { removeFacts: ["f1", "f99"] }, now);
+    expect(b.facts?.map((f) => f.text)).toEqual(["dois"]);
+  });
+
+  it("teto de 30 fatos: o excesso é descartado e droppedFacts conta", () => {
+    const thirty = Array.from({ length: 30 }, (_, i) => `fato ${i}`);
+    const a = mergeProfile(emptyProfile(), { addFacts: thirty.slice(0, 10) }, now);
+    const b = mergeProfile(a, { addFacts: thirty.slice(10, 20) }, now);
+    const c = mergeProfile(b, { addFacts: thirty.slice(20, 30) }, now);
+    expect(c.facts).toHaveLength(30);
+    expect(droppedFacts(c, { addFacts: ["novo", "fato 0"] })).toBe(1);
+    expect(mergeProfile(c, { addFacts: ["novo"] }, now).facts).toHaveLength(30);
+    expect(droppedFacts(c, { addFacts: ["novo"], removeFacts: ["f1"] })).toBe(0);
+    expect(TravelerProfileSchema.safeParse({ inferred: [], facts: [...c.facts!, { id: "f31", text: "x", at: "" }] }).success).toBe(false);
+  });
+
+  it("texto do fato: 1 a 200 caracteres", () => {
+    expect(ProfilePatchSchema.safeParse({ addFacts: [""] }).success).toBe(false);
+    expect(ProfilePatchSchema.safeParse({ addFacts: ["x".repeat(201)] }).success).toBe(false);
+    expect(ProfilePatchSchema.safeParse({ addFacts: ["x".repeat(200)] }).success).toBe(true);
+  });
+
+  it("perfil antigo, sem fatos, continua carregando", () => {
+    expect(TravelerProfileSchema.parse({ inferred: [], rules: [] }).facts).toBeUndefined();
   });
 });

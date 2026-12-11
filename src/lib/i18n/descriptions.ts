@@ -33,6 +33,9 @@ export const DESCRIPTIONS_EN: Record<string, string> = {
   "minNightsPerBase (noites) / maxTransferHours (horas)": "minNightsPerBase (nights) / maxTransferHours (hours)",
   "Ausente = viagem inteira": "Absent = the whole trip",
   "Ids de regras a remover; id 'auto-*' desliga a regra automática": "Ids of rules to remove; an 'auto-*' id turns the automatic rule off",
+  "Fatos novos sobre o viajante ou o que ele já tem (documento, carteira, ingresso comprado, reserva feita, saúde), uma frase cada":
+    "New facts about the traveler or what they already have (document, driving permit, ticket bought, booking made, health), one sentence each",
+  "Ids de fatos a remover": "Ids of facts to remove",
   // sugestões de destino
   "Nome do lugar (cidade ou região)": "Place name (city or region)",
   "Uma frase com o motivo, ligada ao que a pessoa quer": "One sentence with the reason, tied to what the person wants",

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Locale } from "@/lib/i18n/locale";
+import { addFacts as appendFacts, FactTextSchema, MAX_FACTS, TravelerFactSchema } from "@/lib/trip/traveler-facts";
 import { newRuleId, RuleInputSchema, TravelerRuleSchema } from "@/lib/trip/traveler-rules";
 
 /**
@@ -120,6 +121,8 @@ export const TravelerProfileSchema = z.object({
   rules: z.array(TravelerRuleSchema).max(MAX_RULES).optional(),
   /** Ids das regras automáticas (`auto-*`) que o viajante desligou. */
   rulesOff: z.array(z.string()).max(30).optional(),
+  /** Fatos do viajante nesta viagem (o que ele é ou já tem); fora de `ProfileFields` pelo mesmo motivo das regras. */
+  facts: z.array(TravelerFactSchema).max(MAX_FACTS).optional(),
 });
 
 export type TravelerProfile = z.infer<typeof TravelerProfileSchema>;
@@ -147,6 +150,12 @@ export const ProfilePatchSchema = z.object({
     .array(z.string())
     .optional()
     .describe("Ids de regras a remover; id 'auto-*' desliga a regra automática"),
+  addFacts: z
+    .array(FactTextSchema)
+    .max(10)
+    .optional()
+    .describe("Fatos novos sobre o viajante ou o que ele já tem (documento, carteira, ingresso comprado, reserva feita, saúde), uma frase cada"),
+  removeFacts: z.array(z.string()).optional().describe("Ids de fatos a remover"),
 });
 
 export type ProfilePatch = z.infer<typeof ProfilePatchSchema>;
@@ -164,9 +173,9 @@ const uniq = (xs: string[]) => Array.from(new Set(xs.map((x) => x.trim()).filter
  * - um campo dito explicitamente deixa de ser "deduzido";
  * - `remove` apaga o campo.
  */
-export function mergeProfile(prev: TravelerProfile, patch: ProfilePatch): TravelerProfile {
+export function mergeProfile(prev: TravelerProfile, patch: ProfilePatch, now: Date = new Date()): TravelerProfile {
   const next: TravelerProfile = { ...prev, inferred: [...prev.inferred] };
-  const { inferredKeys = [], remove = [], addRules, removeRules, ...fields } = patch;
+  const { inferredKeys = [], remove = [], addRules, removeRules, addFacts, removeFacts, ...fields } = patch;
 
   for (const key of PROFILE_KEYS) {
     const value = fields[key];
@@ -237,6 +246,13 @@ export function mergeProfile(prev: TravelerProfile, patch: ProfilePatch): Travel
     if (rulesOff.length) next.rulesOff = rulesOff;
   }
 
+  // fatos: também à parte (têm id); texto repetido não entra de novo e o excesso do teto é descartado (ver droppedFacts)
+  if (addFacts?.length || removeFacts?.length) {
+    const removed = new Set(removeFacts ?? []);
+    const kept = (prev.facts ?? []).filter((f) => !removed.has(f.id));
+    next.facts = appendFacts(kept, addFacts ?? [], now.toISOString()).facts;
+  }
+
   return TravelerProfileSchema.parse(next);
 }
 
@@ -245,6 +261,13 @@ export function droppedRules(prev: TravelerProfile, patch: ProfilePatch): number
   const removed = new Set((patch.removeRules ?? []).filter((id) => !id.startsWith("auto-")));
   const kept = (prev.rules ?? []).filter((r) => !removed.has(r.id)).length;
   return Math.max(0, (patch.addRules?.length ?? 0) - Math.max(0, MAX_RULES - kept));
+}
+
+/** Quantos fatos de `addFacts` o merge descarta por causa do teto (repetidos não contam: só são ignorados). */
+export function droppedFacts(prev: TravelerProfile, patch: ProfilePatch): number {
+  const removed = new Set(patch.removeFacts ?? []);
+  const kept = (prev.facts ?? []).filter((f) => !removed.has(f.id));
+  return appendFacts(kept, patch.addFacts ?? [], "").dropped;
 }
 
 /** Campos mínimos para propor o esqueleto da viagem e montar o roteiro. */

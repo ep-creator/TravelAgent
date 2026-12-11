@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { PlaceSchema, type Place } from "@/lib/tools/places";
 import { newRuleId, RuleInputSchema } from "./traveler-rules";
+import { addFacts, FactTextSchema, hasFact, MAX_FACTS } from "./traveler-facts";
 import { withWalkTimes } from "./build";
 import { SLOTS, type Day, type Item, type Slot, type Trip } from "./schema";
 
@@ -49,6 +50,8 @@ export const TripEditSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("renameTrip"), title: z.string().trim().min(1).max(80) }),
   z.object({ kind: z.literal("addRule"), rule: RuleInputSchema }),
   z.object({ kind: z.literal("removeRule"), id: z.string().min(1).max(60) }),
+  z.object({ kind: z.literal("addFact"), text: FactTextSchema }),
+  z.object({ kind: z.literal("removeFact"), id: z.string().min(1).max(60) }),
 ]);
 
 export type TripEdit = z.infer<typeof TripEditSchema>;
@@ -110,7 +113,7 @@ function mergePlaces(existing: Place[], added?: Place): Place[] {
   return [...existing, added];
 }
 
-export function applyTripEdit(trip: Trip, edit: TripEdit): Trip {
+export function applyTripEdit(trip: Trip, edit: TripEdit, now: Date = new Date()): Trip {
   // regras: só mexem no perfil; dias e frame ficam como estão (a checagem aponta a divergência)
   if (edit.kind === "addRule") {
     const rules = trip.profile.rules ?? [];
@@ -130,6 +133,20 @@ export function applyTripEdit(trip: Trip, edit: TripEdit): Trip {
     const rules = trip.profile.rules ?? [];
     if (!rules.some((r) => r.id === edit.id)) throw new TripEditError("Essa regra não existe na viagem.");
     return { ...trip, profile: { ...trip.profile, rules: rules.filter((r) => r.id !== edit.id) } };
+  }
+
+  // fatos: também só no perfil; texto repetido (sem diferença de maiúsculas/espaços) não muda nada
+  if (edit.kind === "addFact") {
+    const facts = trip.profile.facts ?? [];
+    if (hasFact(facts, edit.text)) return trip;
+    if (facts.length >= MAX_FACTS) throw new TripEditError("Limite de 30 fatos por viagem.");
+    return { ...trip, profile: { ...trip.profile, facts: addFacts(facts, [edit.text], now.toISOString()).facts } };
+  }
+
+  if (edit.kind === "removeFact") {
+    const facts = trip.profile.facts ?? [];
+    if (!facts.some((f) => f.id === edit.id)) throw new TripEditError("Esse fato não existe na viagem.");
+    return { ...trip, profile: { ...trip.profile, facts: facts.filter((f) => f.id !== edit.id) } };
   }
 
   const places = edit.kind === "addItem" ? mergePlaces(trip.places, edit.place) : trip.places;

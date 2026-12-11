@@ -19,7 +19,7 @@ export const maxDuration = 800;
 const BodySchema = z.object({ baseVersion: z.number().int().min(0), ops: z.array(PublicTripOpSchema).min(1).max(10) });
 
 /** O que a rota aceita numa viagem que ainda não está pronta: nada que dependa dos dias ou do esqueleto aprovado. */
-const DRAFT_OPS: ReadonlySet<TripOp["kind"]> = new Set<TripOp["kind"]>(["renameTrip", "addRule", "removeRule"]);
+const DRAFT_OPS: ReadonlySet<TripOp["kind"]> = new Set<TripOp["kind"]>(["renameTrip", "addRule", "removeRule", "addFact", "removeFact"]);
 
 
 /** Aplica um lote de operações como uma única versão. Responde em NDJSON: progresso e, no fim, done ou error. */
