@@ -50,6 +50,15 @@ Os testes não precisam de chave. Mudança só em documentação não precisa de
    - Textos de um módulo: tabela `{ pt, en }` com `satisfies Record<Locale, …>`, no arquivo ou em um `.text.ts` ao lado.
    - Prompt do agente: `prompt.ts` e `prompt.en.ts`. Campo novo com `.describe()`: tradução em `i18n/descriptions.ts`.
 
+## Tarefas e branches
+
+- **Uma entrega pequena por vez:** objetivo que cabe em uma frase, funciona sozinha e dá para revisar de uma vez.
+- **Pedido grande: não comece a programar.** Se junta vários objetivos ou mexe em várias áreas do mapa, proponha as entregas em ordem. Depois do ok, faça só a primeira.
+- **Uma branch por entrega**, `tipo/assunto-curto`, como `feat/cartao-do-agora`. Tipos: `feat`, `fix`, `refactor`, `design`, `docs`, `test`, `chore`.
+- Ela nasce da branch de integração, hoje `refactor/viajante-experiente`. A `main` só muda por decisão do dono.
+- **Um assunto por commit:** `tipo(área): o que mudou`. Merge, push e apagar branch, só quando pedirem.
+- Assunto novo no meio do trabalho: avise e deixe para outra branch.
+
 ## Código
 
 - **Busque antes de criar.** Procure função, componente ou texto parecido em `src` e reaproveite.
@@ -67,6 +76,7 @@ Os testes não precisam de chave. Mudança só em documentação não precisa de
 | `DESIGN.md` | Vai criar ou mudar tela |
 | `docs/design-pendencias.md` | Vai corrigir um item `[P…]` ou tocar uma tela listada lá |
 | `PRODUCT.md` | Decisão de produto: público, voz, o que entra ou não |
+| `docs/README.md` | Achar a spec que ainda vale; `docs/archive/` é só histórico |
 | `docs/DEPLOY-HOME-SERVER.md` | Deploy, servidor ou backup |
 | `README.md` | Instalação, variáveis de ambiente e fontes de dados |
 
