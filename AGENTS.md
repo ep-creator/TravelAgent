@@ -7,3 +7,71 @@ This version has breaking changes — APIs, conventions, and file structure may 
 This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
 <!-- END:nextjs-agent-rules -->
+
+# TravelAgent
+
+Agente de viagem para quem quer viajar e não sabe planejar: conversa, propõe um esqueleto, monta o roteiro com lugares reais e revisa o conjunto.
+Next.js 16, React 19, AI SDK com Gemini e SQLite (contas); viagens em arquivos JSON. Roda num servidor próprio.
+
+## Mapa
+
+| Pasta | O que tem |
+|---|---|
+| `src/app` | Páginas e rotas de API (`api/`) |
+| `src/components` | Telas e peças de interface; `trip/` é a página da viagem |
+| `src/lib/agent` | Agente da conversa: prompts, ferramentas, modelos |
+| `src/lib/chat` | Conversa salva, funil da entrevista, notas de fonte |
+| `src/lib/frame` | Esqueleto: cidades, trechos, voo, hospedagem, orçamento |
+| `src/lib/trip` | Roteiro: montagem, regras do viajante, checagens, armazenamento |
+| `src/lib/trip/engine` | Motor: o caminho único para mudar uma viagem |
+| `src/lib/review` | Revisor com IA e a política do que ele pode corrigir sozinho |
+| `src/lib/sources`, `src/lib/tools` | Dados externos: SerpApi, OpenStreetMap, clima, geocodificação |
+| `src/lib/i18n` | Idioma, dicionários (`dict/`), formatos e erros das APIs |
+| `src/lib/map`, `src/lib/auth` | Mapa; contas e convites |
+
+## Comandos
+
+| Comando | Quando |
+|---|---|
+| `npx vitest run src/lib/trip` (a pasta em que mexeu) | Durante o trabalho |
+| `npm test` e `npm run typecheck` | Antes de dizer que terminou qualquer mudança de código |
+| `npx eslint src` | Antes do commit; 0 erros. `npm run lint` também varre `.claude/worktrees` e acusa erros que não são seus |
+| `npm run build` | Se mexeu em página, rota, componente, configuração ou dependência |
+
+Os testes não precisam de chave. Mudança só em documentação não precisa de nenhum deles.
+
+## Regras fixas
+
+1. **Nada inventado.** Lugar, hotel, nota e horário vêm de uma fonte real. Preço estimado é sempre faixa, marcada como estimativa; totais são somados por código, nunca pelo modelo. Sem dado, a tela diz que não tem.
+2. **Regra do viajante é obrigatória**, não preferência. Leia as regras com `effectiveRules` (`src/lib/trip/traveler-rules.ts`), que inclui as automáticas. Se não der para cumprir, o app avisa; nunca quebra em silêncio.
+3. **Todo texto em PT e EN, na mesma mudança.**
+   - Interface: `src/lib/i18n/dict/pt.ts` e `en.ts`.
+   - Erros de API: `src/lib/i18n/api.ts`.
+   - Textos de um módulo: tabela `{ pt, en }` com `satisfies Record<Locale, …>`, no arquivo ou em um `.text.ts` ao lado.
+   - Prompt do agente: `prompt.ts` e `prompt.en.ts`. Campo novo com `.describe()`: tradução em `i18n/descriptions.ts`.
+
+## Código
+
+- **Busque antes de criar.** Procure função, componente ou texto parecido em `src` e reaproveite.
+- **Um componente, uma responsabilidade.** Se a descrição precisa de "e", são dois.
+- **Não aumente arquivo grande** (mais de 400 linhas, fora testes e dicionários). Parte nova vai para arquivo próprio. Os maiores: `TripView.tsx`, `trip/build.ts`, `agent/tools.ts`, `MapStage.tsx`, `frame/adjust.ts`.
+- **Conteúdo de viagem salva só muda por `runOps`**; revisão e compartilhamento, por `updateTripMeta` (`src/lib/trip/engine/service.ts`). Não chame `store.save` em código novo.
+- **Componente não importa módulo que usa Node** (`node:fs`, SerpApi), a não ser com `import type`.
+- Teste fica ao lado do arquivo (`x.ts`, `x.test.ts`) e entra na mesma mudança.
+- Faça só o que foi pedido. Problema fora do escopo: avise, não corrija junto.
+
+## Leia só quando precisar
+
+| Documento | Quando |
+|---|---|
+| `DESIGN.md` | Vai criar ou mudar tela |
+| `docs/design-pendencias.md` | Vai corrigir um item `[P…]` ou tocar uma tela listada lá |
+| `PRODUCT.md` | Decisão de produto: público, voz, o que entra ou não |
+| `docs/DEPLOY-HOME-SERVER.md` | Deploy, servidor ou backup |
+| `README.md` | Instalação, variáveis de ambiente e fontes de dados |
+
+## Economia
+
+- Busque dentro de `src` antes de abrir arquivo grande e leia só o trecho necessário.
+- Não leia `package-lock.json`, `.next` nem `.claude/worktrees` (cópias do repositório).
+- Não releia o que já está na conversa. Mostre só o fim da saída de comandos longos.
