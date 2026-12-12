@@ -8,7 +8,7 @@
 
 **Tech Stack:** Next.js 16, AI SDK 7 (`streamText`, `generateText`, `Output.object`, `stepCountIs`, `hasToolCall`, `MockLanguageModelV4`), Zod 4, Vitest.
 
-**Spec:** `docs/specs/2026-10-05-entrevistadora-e-planejadora.md`
+**Spec:** `docs/archive/specs/2026-10-05-entrevistadora-e-planejadora.md`
 
 ## Global Constraints
 
@@ -241,7 +241,7 @@ it("falha nos lugares: monta com tempo livre e mostra o motivo", async () => {
 ### Task 7: Documentação e instalação
 
 **Files:**
-- Modify: `README.md`, `docs/ANALISE-RECOMECO.md` (seção 8)
+- Modify: `README.md`, `docs/archive/ANALISE-RECOMECO.md` (seção 8)
 
 - [ ] **Step 1:** README: seção "Modelos" com a tabela de papéis e o orçamento de pedidos da spec; trocar as menções a `GEMINI_MODEL`; citar `OVERPASS_URLS`. ANALISE: item "Entrevistadora + planejadora (2026-10-05)" em uma linha + link para a spec.
 - [ ] **Step 2:** `npx vitest run && npx next build` → PASS.

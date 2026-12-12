@@ -1,6 +1,6 @@
 # Análise de modelos — nível pago do Gemini (outubro de 2026)
 
-> Contexto: o faturamento do projeto no Google AI Studio foi ativado. O app tem dois papéis (spec `docs/specs/2026-10-05-entrevistadora-e-planejadora.md`): a **entrevistadora** (conversa, muitas chamadas pequenas) e a **planejadora** (bairros + roteiro, poucas chamadas grandes).
+> Contexto: o faturamento do projeto no Google AI Studio foi ativado. O app tem dois papéis (spec `docs/archive/specs/2026-10-05-entrevistadora-e-planejadora.md`): a **entrevistadora** (conversa, muitas chamadas pequenas) e a **planejadora** (bairros + roteiro, poucas chamadas grandes).
 > Preços consultados em 2026-10-05 na página oficial de preços. Valores em dólar, por 1 milhão de tokens.
 
 ## 1. O que mudou com o faturamento

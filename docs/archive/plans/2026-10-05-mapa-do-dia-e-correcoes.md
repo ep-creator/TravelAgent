@@ -8,7 +8,7 @@
 
 **Tech Stack:** Next.js 16, React 19, MapLibre GL 6 (globo), AI SDK 7, Zod 4, Vitest, Playwright (verificação visual, já instalado no ambiente).
 
-**Spec:** `docs/specs/2026-10-05-mapa-do-dia-e-correcoes.md`
+**Spec:** `docs/archive/specs/2026-10-05-mapa-do-dia-e-correcoes.md`
 
 ## Global Constraints
 
@@ -136,10 +136,10 @@ expect(keepNearbyAreas([toquio, quioto], japao, AREA_MAX_KM.city)).toHaveLength(
 ### Task 5: Análise de modelos (pesquisa, sem código)
 
 **Files:**
-- Create: `docs/ANALISE-MODELOS.md`
+- Create: `docs/archive/ANALISE-MODELOS.md`
 
 - [ ] **Step 1:** Pesquisar na web (documentação oficial do Gemini API e página de preços) os modelos disponíveis hoje no nível pago, preço por milhão de tokens de entrada/saída, limites (RPM/TPM/RPD) do nível 1, suporte a saída estruturada, ferramentas, "thinking" e cache de contexto.
-- [ ] **Step 2:** Escrever `docs/ANALISE-MODELOS.md`: modelo recomendado por papel (entrevistadora, sugestões de destino, escolha de bairros, roteiro, troca), nível de raciocínio, reservas, estimativa de custo por conversa típica (8 mensagens) e por viagem montada, o que muda ao sair do nível gratuito, e a configuração sugerida de `CHAT_MODEL`, `PLANNER_MODEL` e reservas. Fontes com link.
+- [ ] **Step 2:** Escrever `docs/archive/ANALISE-MODELOS.md`: modelo recomendado por papel (entrevistadora, sugestões de destino, escolha de bairros, roteiro, troca), nível de raciocínio, reservas, estimativa de custo por conversa típica (8 mensagens) e por viagem montada, o que muda ao sair do nível gratuito, e a configuração sugerida de `CHAT_MODEL`, `PLANNER_MODEL` e reservas. Fontes com link.
 - [ ] **Step 3:** Commit `docs: análise de modelos no nível pago`.
 
 ### Task 6: Documentação e instalação

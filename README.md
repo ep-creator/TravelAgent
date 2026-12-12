@@ -223,7 +223,7 @@ Dois papéis distintos, configuráveis via variáveis de ambiente (veja `.env.ex
 | Montar roteiro | 2 (bairros → roteiro) | Planejadora |
 | Trocar atividade | 1 | Entrevistadora |
 
-Destinos podem ser cidades, regiões ou países (`kind` vindo do geocode): para países, a planejadora escolhe cidades distribuídas pelo território. Veja também [`docs/ANALISE-MODELOS.md`](docs/ANALISE-MODELOS.md).
+Destinos podem ser cidades, regiões ou países (`kind` vindo do geocode): para países, a planejadora escolhe cidades distribuídas pelo território. Veja também [`docs/archive/ANALISE-MODELOS.md`](docs/archive/ANALISE-MODELOS.md).
 
 ---
 
@@ -301,10 +301,10 @@ scripts/
 
 | Documento | Conteúdo |
 |---|---|
-| [`docs/ANALISE-RECOMECO.md`](docs/ANALISE-RECOMECO.md) | Diagnóstico do protótipo inicial, especificação e plano por fases |
-| [`docs/ANALISE-MODELOS.md`](docs/ANALISE-MODELOS.md) | Análise de modelos, latência e custos por papel |
+| [`docs/archive/ANALISE-RECOMECO.md`](docs/archive/ANALISE-RECOMECO.md) | Diagnóstico do protótipo inicial, especificação e plano por fases |
+| [`docs/archive/ANALISE-MODELOS.md`](docs/archive/ANALISE-MODELOS.md) | Análise de modelos, latência e custos por papel |
 | [`docs/DEPLOY-HOME-SERVER.md`](docs/DEPLOY-HOME-SERVER.md) | Deploy completo em Ubuntu com Docker, Cloudflare Tunnel e backup Restic |
-| [`docs/specs/2026-10-05-entrevistadora-e-planejadora.md`](docs/specs/2026-10-05-entrevistadora-e-planejadora.md) | Arquitetura de dois papéis e orçamento de chamadas |
-| [`docs/specs/2026-10-05-mapa-do-dia-e-correcoes.md`](docs/specs/2026-10-05-mapa-do-dia-e-correcoes.md) | Mapa contínuo, traçado do dia e correções de UX |
-| [`docs/specs/2026-10-06-precos-funil-e-robustez.md`](docs/specs/2026-10-06-precos-funil-e-robustez.md) | Preços estimados, funil de perguntas e resiliência |
-| [`docs/specs/2026-10-07-esqueleto-da-viagem.md`](docs/specs/2026-10-07-esqueleto-da-viagem.md) | Esqueleto da viagem (bases, voo, hospedagem e dados do Google) |
+| [`docs/archive/specs/2026-10-05-entrevistadora-e-planejadora.md`](docs/archive/specs/2026-10-05-entrevistadora-e-planejadora.md) | Arquitetura de dois papéis e orçamento de chamadas |
+| [`docs/archive/specs/2026-10-05-mapa-do-dia-e-correcoes.md`](docs/archive/specs/2026-10-05-mapa-do-dia-e-correcoes.md) | Mapa contínuo, traçado do dia e correções de UX |
+| [`docs/archive/specs/2026-10-06-precos-funil-e-robustez.md`](docs/archive/specs/2026-10-06-precos-funil-e-robustez.md) | Preços estimados, funil de perguntas e resiliência |
+| [`docs/archive/specs/2026-10-07-esqueleto-da-viagem.md`](docs/archive/specs/2026-10-07-esqueleto-da-viagem.md) | Esqueleto da viagem (bases, voo, hospedagem e dados do Google) |

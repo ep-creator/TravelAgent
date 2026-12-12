@@ -8,7 +8,7 @@
 
 **Tech Stack:** Next.js 16, React 19, AI SDK 7, Zod 4, MapLibre GL 6, Vitest, Playwright (verificação visual).
 
-**Spec:** `docs/specs/2026-10-06-precos-funil-e-robustez.md`
+**Spec:** `docs/archive/specs/2026-10-06-precos-funil-e-robustez.md`
 
 ## Global Constraints
 

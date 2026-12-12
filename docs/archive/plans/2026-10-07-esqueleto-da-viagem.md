@@ -12,7 +12,7 @@
 
 **Tech Stack:** Next.js 16.3.8 (App Router), React 19, AI SDK 7 (`tool`, `toModelOutput`, `generateText` + `Output.object`), Zod 4, Vitest, MapLibre 6.12, SerpApi (HTTP JSON).
 
-**Spec:** `docs/specs/2026-10-07-esqueleto-da-viagem.md`. Leia as seções citadas em cada task.
+**Spec:** `docs/archive/specs/2026-10-07-esqueleto-da-viagem.md`. Leia as seções citadas em cada task.
 
 ## Global Constraints
 
@@ -606,7 +606,7 @@ Spec §11 ("Tela do roteiro").
 ### Task 14: Documentação e verificação real
 
 **Files:**
-- Modify: `README.md`, `docs/ANALISE-RECOMECO.md`, `.env.example`
+- Modify: `README.md`, `docs/archive/ANALISE-RECOMECO.md`, `.env.example`
 
 - [ ] **Step 1: Atualizar a documentação.**
   - README: as fases da conversa; a SerpApi (`SERP_API_API_KEY`, plano grátis de 250/mês, cache de 6 h, tetos 20/6/12, reserva); os obrigatórios novos.

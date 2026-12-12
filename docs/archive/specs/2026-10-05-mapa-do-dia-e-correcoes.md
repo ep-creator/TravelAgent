@@ -36,4 +36,4 @@ Para região e país, a planejadora escolhe cidades/bairros pelo território e a
 
 ## 4. Análise de modelos (depois do código)
 
-O Enzo ativou o faturamento no Google AI Studio. Depois das correções e do mapa, fazer uma análise com dados atuais (preço, limites do nível pago, modelos disponíveis) de quais modelos usar em cada papel (entrevistadora, planejadora, sugestões, troca), com custo estimado por conversa e por viagem, e recomendação de configuração (`CHAT_MODEL`, `PLANNER_MODEL` e reservas). Entregue como `docs/ANALISE-MODELOS.md`.
+O Enzo ativou o faturamento no Google AI Studio. Depois das correções e do mapa, fazer uma análise com dados atuais (preço, limites do nível pago, modelos disponíveis) de quais modelos usar em cada papel (entrevistadora, planejadora, sugestões, troca), com custo estimado por conversa e por viagem, e recomendação de configuração (`CHAT_MODEL`, `PLANNER_MODEL` e reservas). Entregue como `docs/archive/ANALISE-MODELOS.md`.

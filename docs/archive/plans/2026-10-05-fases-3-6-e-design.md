@@ -1,6 +1,6 @@
 # Plano — Fases 3 a 6 + revisão de design
 
-Spec: `docs/ANALISE-RECOMECO.md` (seções 3–7). Pedido do Enzo (2026-10-05): "revise o design da página em todas as partes, deixe mais bonito e com animações fluidas que transmitam a ideia do site" + "implementar todas as ideias do plano".
+Spec: `docs/archive/ANALISE-RECOMECO.md` (seções 3–7). Pedido do Enzo (2026-10-05): "revise o design da página em todas as partes, deixe mais bonito e com animações fluidas que transmitam a ideia do site" + "implementar todas as ideias do plano".
 
 ## Global Constraints
 
@@ -128,7 +128,7 @@ Commit "UI da viagem".
 
 ## Task 13: Celular, docs e entrega
 
-Files: CSS responsivo, `README.md`, `docs/ANALISE-RECOMECO.md` (status).
+Files: CSS responsivo, `README.md`, `docs/archive/ANALISE-RECOMECO.md` (status).
 Verificação: screenshots 390×844; suíte, typecheck, lint, build verdes.
 Commit "mobile e docs".
 
