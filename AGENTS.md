@@ -55,19 +55,23 @@ Os testes não precisam de chave. Mudança só em documentação não precisa de
 - **Uma entrega pequena por vez:** objetivo que cabe em uma frase, funciona sozinha e dá para revisar de uma vez.
 - **Pedido grande: não comece a programar.** Se junta vários objetivos ou mexe em várias áreas do mapa, proponha as entregas em ordem. Depois do ok, faça só a primeira.
 - **Uma branch por entrega**, `tipo/assunto-curto`, como `feat/cartao-do-agora`. Tipos: `feat`, `fix`, `refactor`, `design`, `docs`, `test`, `chore`.
-- Ela nasce da branch de integração, hoje `refactor/viajante-experiente`. A `main` só muda por decisão do dono.
+- Ela nasce da `dev` e volta para a `dev`. A `main` é a versão publicada e só muda por decisão do dono.
 - **Um assunto por commit:** `tipo(área): o que mudou`. Merge, push e apagar branch, só quando pedirem.
-- Assunto novo no meio do trabalho: avise e deixe para outra branch.
+- Faça só o que foi pedido. Problema ou assunto novo no meio do trabalho: avise e deixe para outra branch.
 
 ## Código
 
 - **Busque antes de criar.** Procure função, componente ou texto parecido em `src` e reaproveite.
 - **Um componente, uma responsabilidade.** Se a descrição precisa de "e", são dois.
-- **Não aumente arquivo grande** (mais de 400 linhas, fora testes e dicionários). Parte nova vai para arquivo próprio. Os maiores: `TripView.tsx`, `trip/build.ts`, `agent/tools.ts`, `MapStage.tsx`, `frame/adjust.ts`.
+- **Não aumente arquivo grande** (mais de 400 linhas, fora testes e dicionários). Parte nova vai para arquivo próprio.
 - **Conteúdo de viagem salva só muda por `runOps`**; revisão e compartilhamento, por `updateTripMeta` (`src/lib/trip/engine/service.ts`). Não chame `store.save` em código novo.
 - **Componente não importa módulo que usa Node** (`node:fs`, SerpApi), a não ser com `import type`.
 - Teste fica ao lado do arquivo (`x.ts`, `x.test.ts`) e entra na mesma mudança.
-- Faça só o que foi pedido. Problema fora do escopo: avise, não corrija junto.
+
+## Limites
+
+- **Pergunte antes:** dependência nova, deploy, ou mudança no formato dos dados salvos (viagem antiga precisa continuar abrindo).
+- **Nunca:** commitar segredo ou `.env`; apagar `.data/` (contas e viagens); gastar cota real em teste (simule o `fetch`); afrouxar um teste só para ele passar.
 
 ## Leia só quando precisar
 
@@ -84,4 +88,3 @@ Os testes não precisam de chave. Mudança só em documentação não precisa de
 
 - Busque dentro de `src` antes de abrir arquivo grande e leia só o trecho necessário.
 - Não leia `package-lock.json`, `.next` nem `.claude/worktrees` (cópias do repositório).
-- Não releia o que já está na conversa. Mostre só o fim da saída de comandos longos.
