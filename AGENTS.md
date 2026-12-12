@@ -13,21 +13,12 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 Agente de viagem para quem quer viajar e não sabe planejar: conversa, propõe um esqueleto, monta o roteiro com lugares reais e revisa o conjunto.
 Next.js 16, React 19, AI SDK com Gemini e SQLite (contas); viagens em arquivos JSON. Roda num servidor próprio.
 
-## Mapa
+## O que os nomes não dizem
 
-| Pasta | O que tem |
-|---|---|
-| `src/app` | Páginas e rotas de API (`api/`) |
-| `src/components` | Telas e peças de interface; `trip/` é a página da viagem |
-| `src/lib/agent` | Agente da conversa: prompts, ferramentas, modelos |
-| `src/lib/chat` | Conversa salva, funil da entrevista, notas de fonte |
-| `src/lib/frame` | Esqueleto: cidades, trechos, voo, hospedagem, orçamento |
-| `src/lib/trip` | Roteiro: montagem, regras do viajante, checagens, armazenamento |
-| `src/lib/trip/engine` | Motor: o caminho único para mudar uma viagem |
-| `src/lib/review` | Revisor com IA e a política do que ele pode corrigir sozinho |
-| `src/lib/sources`, `src/lib/tools` | Dados externos: SerpApi, OpenStreetMap, clima, geocodificação |
-| `src/lib/i18n` | Idioma, dicionários (`dict/`), formatos e erros das APIs |
-| `src/lib/map`, `src/lib/auth` | Mapa; contas e convites |
+- `src/lib/frame` é o **esqueleto** (cidades, trechos, voo, hospedagem), aprovado antes do roteiro. `src/lib/trip` é o **roteiro** dia a dia.
+- `src/lib/trip/engine` é o caminho único para mudar uma viagem, pela tela ou pela conversa.
+- `src/lib/review` é o revisor com IA; `policy.ts` decide o que ele corrige sozinho. `src/lib/trip/checks.ts` são as checagens sem IA.
+- `src/lib/sources` usa a SerpApi, com cota e reserva gratuita. `src/lib/tools` são as fontes sem chave.
 
 ## Comandos
 
@@ -39,6 +30,7 @@ Next.js 16, React 19, AI SDK com Gemini e SQLite (contas); viagens em arquivos J
 | `npm run build` | Se mexeu em página, rota, componente, configuração ou dependência |
 
 Os testes não precisam de chave. Mudança só em documentação não precisa de nenhum deles.
+Ao terminar, diga o que mudou, o que rodou e o resultado, e o que ficou pendente ou sem conferir.
 
 ## Regras fixas
 
@@ -53,9 +45,10 @@ Os testes não precisam de chave. Mudança só em documentação não precisa de
 ## Tarefas e branches
 
 - **Uma entrega pequena por vez:** objetivo que cabe em uma frase, funciona sozinha e dá para revisar de uma vez.
-- **Pedido grande: não comece a programar.** Se junta vários objetivos ou mexe em várias áreas do mapa, proponha as entregas em ordem. Depois do ok, faça só a primeira.
-- **Uma branch por entrega**, `tipo/assunto-curto`, como `feat/cartao-do-agora`. Tipos: `feat`, `fix`, `refactor`, `design`, `docs`, `test`, `chore`.
-- Ela nasce da `dev` e volta para a `dev`. A `main` é a versão publicada e só muda por decisão do dono.
+- **Pedido grande: não comece a programar.** Se junta vários objetivos ou mexe em várias pastas de `src/lib`, proponha as entregas em ordem. Depois do ok, faça só a primeira.
+- **Uma branch por entrega**, `tipo/assunto-curto`, como `feat/cartao-do-agora`. Tipos: `feat`, `fix`, `refactor`, `design`, `docs`, `test`, `perf`, `chore`.
+- **Antes de criar a branch, rode `git status`.** Se houver mudança que não é sua (fora `.claude/`), pare e pergunte: pode haver outro chat na mesma pasta.
+- A branch nasce da `dev` e volta para a `dev`. A `main` é a versão publicada e só muda por decisão do dono.
 - **Um assunto por commit:** `tipo(área): o que mudou`. Merge, push e apagar branch, só quando pedirem.
 - Faça só o que foi pedido. Problema ou assunto novo no meio do trabalho: avise e deixe para outra branch.
 
@@ -64,6 +57,9 @@ Os testes não precisam de chave. Mudança só em documentação não precisa de
 - **Busque antes de criar.** Procure função, componente ou texto parecido em `src` e reaproveite.
 - **Um componente, uma responsabilidade.** Se a descrição precisa de "e", são dois.
 - **Não aumente arquivo grande** (mais de 400 linhas, fora testes e dicionários). Parte nova vai para arquivo próprio.
+- **Arquivo novo vai na pasta do assunto.** Se a pasta passar de uns 15 arquivos de código soltos, proponha agrupar. Mover arquivo é uma entrega só disso: muda o lugar e os imports, nada mais.
+- **Refatorar não muda comportamento.** Os testes continuam verificando o mesmo. Termine apagando o que foi substituído, sem deixar duas versões.
+- **Não crie camada ou opção para um uso só.** Extraia quando houver repetição real ou quando o arquivo ficar mais fácil de entender.
 - **Conteúdo de viagem salva só muda por `runOps`**; revisão e compartilhamento, por `updateTripMeta` (`src/lib/trip/engine/service.ts`). Não chame `store.save` em código novo.
 - **Componente não importa módulo que usa Node** (`node:fs`, SerpApi), a não ser com `import type`.
 - Teste fica ao lado do arquivo (`x.ts`, `x.test.ts`) e entra na mesma mudança.
