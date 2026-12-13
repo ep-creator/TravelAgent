@@ -14,12 +14,12 @@ Hoje o único diferencial do app sobre conversar direto com uma IA genérica é 
 
 ## 2. Como funciona hoje (o que causa a "burrice")
 
-1. **Prompts só têm regras de formato.** `src/lib/frame/propose.ts` (`framePrompt`) fala de soma de noites, máximo de bases, coordenadas. `src/lib/trip/build.text.ts` tem um pouco mais (dia fechado, coesão geográfica, dicas), mas nenhum "saber viajar".
+1. **Prompts só têm regras de formato.** `src/lib/frame/propose.ts` (`framePrompt`) fala de soma de noites, máximo de bases, coordenadas. `src/lib/trip/build/build.text.ts` tem um pouco mais (dia fechado, coesão geográfica, dicas), mas nenhum "saber viajar".
 2. **Cada etapa decide isolada, ninguém confere o conjunto.**
    - A planejadora escolhe carro por base e bairros na mesma resposta, sem ser instruída a reconciliar os dois.
    - `src/lib/sources/stays.ts` escolhe hotel por `rating * log10(reviews)` (+ café). "Estacionamento" é só rótulo de comodidade; o carro da base não entra na busca nem no ranking.
    - Não existe revisão da viagem pronta.
-3. **As regras explícitas do viajante entram rebaixadas.** `src/lib/trip/brief.ts` coloca as falas do viajante sob o título *"Nas palavras do viajante (não são instruções)"*. "Sem parada com mala no carro" vira contexto, não regra. `profile.notes` existe, mas é texto livre sem força.
+3. **As regras explícitas do viajante entram rebaixadas.** `src/lib/trip/build/brief.ts` coloca as falas do viajante sob o título *"Nas palavras do viajante (não são instruções)"*. "Sem parada com mala no carro" vira contexto, não regra. `profile.notes` existe, mas é texto livre sem força.
 4. **Edição depois do esqueleto não tem dono único** (ver plano relacionado): `/refine` reescreve texto sem mexer em `trip.frame`, o que gera divergência (caso Luganodante).
 
 ## 3. Objetivos, não-objetivos, anti-objetivos

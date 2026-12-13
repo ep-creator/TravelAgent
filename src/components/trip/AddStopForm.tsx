@@ -2,13 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Place } from "@/lib/tools/places";
-import { isMealKind } from "@/lib/trip/meals";
+import { isMealKind } from "@/lib/trip/build/meals";
 import { SLOTS, type Item, type Slot } from "@/lib/trip/schema";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { numberFmt, ratingFmt as ratingFmtOf } from "@/lib/i18n/format";
 import type { Locale } from "@/lib/i18n/locale";
 import { kindLabel } from "@/lib/trip/display/view";
-import type { PlaceSearchKind } from "@/lib/trip/search-places";
+import type { PlaceSearchKind } from "@/lib/trip/build/search-places";
 import { PlacePhoto } from "../PlacePhoto";
 import { RouteDots } from "../RouteDots";
 

@@ -6,7 +6,7 @@ import { defaultChatStore } from "@/lib/chat/store";
 import { clientKey, tooManyRequests, tripLimiter } from "@/lib/ratelimit";
 import { canEditTrip } from "@/lib/trip/access";
 import { frameRequired } from "@/lib/trip/body";
-import { buildTrip, TripInputError } from "@/lib/trip/build";
+import { buildTrip, TripInputError } from "@/lib/trip/build/build";
 import { isUserError } from "@/lib/trip/engine/http";
 import { runOps, TripConflictError } from "@/lib/trip/engine/service";
 import { ndjsonStream } from "@/lib/trip/ndjson";

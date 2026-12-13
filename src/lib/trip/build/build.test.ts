@@ -11,8 +11,8 @@ import type { TripFrame } from "@/lib/frame/schema";
 import { emptyProfile, mergeProfile } from "@/lib/profile";
 import { haversineM, resetServerHealth, type Place } from "@/lib/tools/places";
 import { buildTrip, generateDays, groupAnchors, monthFromProfile, TripInputError } from "./build";
-import { dayPlan } from "./days";
-import { TripSchema, type Day, type ProgressEvent, type Trip } from "./schema";
+import { dayPlan } from "../days";
+import { TripSchema, type Day, type ProgressEvent, type Trip } from "../schema";
 import { BREAKFAST_TITLES, isBreakfastTitle } from "./meals";
 
 const usage = {
@@ -1068,7 +1068,7 @@ describe("descrições do PlanSchema", () => {
   it("todas têm tradução para o inglês", async () => {
     const { asSchema } = await import("ai");
     const { untranslated } = await import("@/lib/i18n/schema");
-    const { PlanSchema } = await import("./schema");
+    const { PlanSchema } = await import("../schema");
     expect(await untranslated(asSchema(PlanSchema))).toEqual([]);
   });
 });

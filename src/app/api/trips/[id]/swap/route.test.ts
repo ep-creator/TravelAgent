@@ -8,8 +8,8 @@ import type { Place } from "@/lib/tools/places";
 
 const place = (id: string): Place => ({ id, name: id, kind: "museum", latitude: 1, longitude: 1, distanceM: 0 });
 
-vi.mock("@/lib/trip/swap", async (orig) => ({
-  ...(await orig<typeof import("@/lib/trip/swap")>()),
+vi.mock("@/lib/trip/build/swap", async (orig) => ({
+  ...(await orig<typeof import("@/lib/trip/build/swap")>()),
   suggestSwaps: vi.fn(async () => ({ options: [{ place: place("p1"), why: "porque" }, { place: place("p2"), why: "também" }] })),
 }));
 vi.mock("@/lib/agent/model", () => ({ plannerModel: () => ({}) }));

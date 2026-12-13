@@ -17,8 +17,8 @@ const built = vi.hoisted(() => ({
   calls: [] as Array<{ profile: unknown; frame: unknown; userTexts?: string[] }>,
   before: undefined as undefined | (() => Promise<void>),
 }));
-vi.mock("@/lib/trip/build", async (orig) => {
-  const real = await orig<typeof import("@/lib/trip/build")>();
+vi.mock("@/lib/trip/build/build", async (orig) => {
+  const real = await orig<typeof import("@/lib/trip/build/build")>();
   return {
     ...real,
     buildTrip: async (opts: { profile: Trip["profile"]; frame?: TripFrame; userTexts?: string[]; onProgress: (e: ProgressEvent) => void }) => {

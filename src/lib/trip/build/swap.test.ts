@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { MockLanguageModelV4 } from "ai/test";
 import { applySwap, suggestSwaps, SwapError } from "./swap";
-import type { Trip } from "./schema";
+import type { Trip } from "../schema";
 import type { Place } from "@/lib/tools/places";
 import { exampleFrame } from "@/lib/frame/__fixtures__/frame";
 

@@ -3,8 +3,8 @@ import { friendlyModelError } from "@/lib/agent/fallback";
 import { localizeError, msg } from "@/lib/i18n/api";
 import { localeFromRequest } from "@/lib/i18n/request";
 import { TripEditError } from "../edit";
-import { RefineError } from "../refine";
-import { SwapError } from "../swap";
+import { RefineError } from "../build/refine";
+import { SwapError } from "../build/swap";
 import { TripOpError } from "./ops";
 import { NoHistoryError, TripConflictError } from "./service";
 

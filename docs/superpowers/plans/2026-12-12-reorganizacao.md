@@ -77,7 +77,7 @@ Estas três só movem arquivos (com o teste ao lado) e ajustam imports. Ficam 12
 - [x] **8. Pasta `display/`** · `refactor/trip-pasta-display`
   - `view`, `dayview`, `insights`, `links`, `zoom`.
   - Depende de: 7.
-- [ ] **9. Pasta `build/`** · `refactor/trip-pasta-build`
+- [x] **9. Pasta `build/`** · `refactor/trip-pasta-build`
   - `build`, `build.text`, `brief`, `meals`, `refine`, `swap`, `search-places`.
   - Depende de: 8.
 

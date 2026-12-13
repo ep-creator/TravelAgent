@@ -4,7 +4,7 @@ import { SearchBudget } from "@/lib/sources/serpapi";
 import { fold } from "@/lib/text";
 import { haversineM, qualityScore, type LatLng, type Place } from "@/lib/tools/places";
 import { isMealKind } from "./meals";
-import type { Trip } from "./schema";
+import type { Trip } from "../schema";
 import { localeOrDefault } from "@/lib/i18n/locale";
 
 export const PlaceSearchQuerySchema = z.object({

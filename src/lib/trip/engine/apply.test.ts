@@ -9,7 +9,7 @@ import { MockLanguageModelV4 } from "ai/test";
 import { exampleFrame } from "@/lib/frame/__fixtures__/frame";
 import type { Place } from "@/lib/tools/places";
 import { reconcileLodging } from "../lodging";
-import { isBreakfastTitle } from "../meals";
+import { isBreakfastTitle } from "../build/meals";
 import type { Trip } from "../schema";
 import { applyOps } from "./apply";
 import { LONG_OPS, MODEL_OPS, TripOpError, TripOpSchema, type TripOp } from "./ops";
@@ -19,7 +19,7 @@ import { createTripStore } from "../store";
 import { runOps } from "./service";
 
 const generateDaysMock = vi.hoisted(() => vi.fn());
-vi.mock("../build", async (orig) => ({ ...(await orig<typeof import("../build")>()), generateDays: (...a: unknown[]) => generateDaysMock(...a) }));
+vi.mock("../build/build", async (orig) => ({ ...(await orig<typeof import("../build/build")>()), generateDays: (...a: unknown[]) => generateDaysMock(...a) }));
 
 const usage = {
   inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 },

@@ -19,7 +19,7 @@ import { badgeLabel, dayHeader, dayMapPoints, dayMobilitySummary } from "@/lib/t
 import type { TripOp } from "@/lib/trip/engine/ops";
 import { analyzeDay } from "@/lib/trip/display/insights";
 import { eventsSearchUrl, flightsSearchUrl, staysSearchUrl } from "@/lib/trip/display/links";
-import { isMealKind } from "@/lib/trip/meals";
+import { isMealKind } from "@/lib/trip/build/meals";
 import { readNdjson } from "@/lib/trip/ndjson";
 import { tripStage, tripVersion, type Day, type Item, type Slot, type Trip } from "@/lib/trip/schema";
 import { kindLabel, tripSubtitle } from "@/lib/trip/display/view";

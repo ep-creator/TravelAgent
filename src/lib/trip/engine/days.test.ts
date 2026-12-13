@@ -9,7 +9,7 @@ import { reconcileDays } from "./days";
 import { TripOpError } from "./ops";
 
 const generateDaysMock = vi.hoisted(() => vi.fn());
-vi.mock("../build", async (orig) => ({ ...(await orig<typeof import("../build")>()), generateDays: generateDaysMock }));
+vi.mock("../build/build", async (orig) => ({ ...(await orig<typeof import("../build/build")>()), generateDays: generateDaysMock }));
 
 const manual = (title: string): Item => ({ slot: "morning", placeId: null, title, note: "feito à mão", walkMinFromPrev: null, role: "anchor" });
 

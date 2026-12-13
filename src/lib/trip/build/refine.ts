@@ -5,9 +5,9 @@ import { SearchBudget } from "@/lib/sources/serpapi";
 import { haversineM, qualityScore, type LatLng, type Place, type PlaceKind } from "@/lib/tools/places";
 import { buildBrief } from "./brief";
 import { withWalkTimes } from "./build";
-import { currencyOf, orderRange } from "./budget";
+import { currencyOf, orderRange } from "../budget";
 import { isCheckInTitle } from "./meals";
-import { DAY_TYPES, RangeSchema, SLOTS, type Day, type Item, type Trip } from "./schema";
+import { DAY_TYPES, RangeSchema, SLOTS, type Day, type Item, type Trip } from "../schema";
 import { localeOrDefault, type Locale } from "@/lib/i18n/locale";
 import { describedIn } from "@/lib/i18n/schema";
 

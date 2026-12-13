@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { resetServerHealth } from "@/lib/tools/places";
 import { PlaceSearchQuerySchema, searchTripPlaces } from "./search-places";
-import type { Trip } from "./schema";
+import type { Trip } from "../schema";
 
 let dir: string;
 let savedKey: string | undefined;
