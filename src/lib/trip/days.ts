@@ -1,6 +1,9 @@
 import { frameDays } from "@/lib/frame/budget";
 import type { TripFrame } from "@/lib/frame/schema";
 
+/** Máximo de dias de um roteiro. */
+export const MAX_DAYS = 14;
+
 export type PlannedDay = { n: number; base: string; type: "travel" | "normal" };
 
 /**

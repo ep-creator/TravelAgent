@@ -7,7 +7,7 @@ import { haversineM } from "@/lib/tools/places";
 import type { Stay } from "@/lib/sources/stays";
 import { buildBrief } from "@/lib/trip/build/brief";
 import { orderRange } from "@/lib/trip/budget";
-import { MAX_DAYS } from "@/lib/trip/build/build";
+import { MAX_DAYS } from "@/lib/trip/days";
 import type { Range } from "@/lib/trip/schema";
 import { ADJ } from "./adjust.text";
 import { frameBudget, frameDays } from "./budget";

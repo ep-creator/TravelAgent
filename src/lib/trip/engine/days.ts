@@ -1,8 +1,8 @@
 import { localeOrDefault, type Locale } from "@/lib/i18n/locale";
 import type { Base, TripFrame } from "@/lib/frame/schema";
 import { getClimate } from "@/lib/tools/climate";
-import { generateDays, MAX_DAYS } from "../build/build";
-import { dayPlan, type PlannedDay } from "../days";
+import { generateDays } from "../build/build";
+import { dayPlan, MAX_DAYS, type PlannedDay } from "../days";
 import { chosenOf } from "../display/dayview";
 import { reconcileLodging } from "../lodging";
 import type { Day, ProgressEvent, Trip } from "../schema";
