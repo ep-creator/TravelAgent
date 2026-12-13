@@ -127,3 +127,151 @@ describe("analyzeDay", () => {
     expect(analyzeDay(tripBase, { ...emptyDay, type: "travel" })).toEqual([]);
   });
 });
+
+describe("textos das dicas, por inteiro, nos dois idiomas", () => {
+  type Stop = Day["items"][number];
+  const stop = (title: string, extra: Partial<Stop> = {}): Stop => ({
+    slot: "morning",
+    placeId: "p3",
+    title,
+    note: "",
+    walkMinFromPrev: null,
+    role: "anchor",
+    ...extra,
+  });
+  const dinner = stop("Tasca", { slot: "evening", placeId: "m1", role: "meal" });
+  const dayOf = (items: Stop[], type: Day["type"] = "normal"): Day => ({ n: 7, type, title: "Dia", summary: "", items });
+  const slow: Trip = { ...tripBase, profile: { pacing: "slow", inferred: [] } };
+  const rainy: Trip = { ...tripBase, climate: { ...tripBase.climate!, rainyDayShare: 0.5 } };
+
+  const thinPt = {
+    id: "thin-day",
+    tone: "warn",
+    title: "Dia pouco detalhado",
+    actionLabel: "Detalhar com IA",
+    refinePrompt:
+      "Enriqueça o Dia 7 com 2 a 3 paradas reais na mesma região (usando lugares reais do destino), dicas práticas de horário/ingresso e sugestões de almoço e jantar por perto.",
+  };
+  const thinEn = {
+    id: "thin-day",
+    tone: "warn",
+    title: "Day light on details",
+    actionLabel: "Fill in with AI",
+    refinePrompt:
+      "Enrich Day 7 with 2 to 3 real stops in the same area (using real places at the destination), practical tips on timing/tickets and nearby lunch and dinner suggestions.",
+  };
+  const heavyPt = {
+    id: "heavy-day",
+    tone: "warn",
+    title: "Dia intenso demais",
+    actionLabel: "Deixar mais leve",
+    refinePrompt: "Deixe este dia com um ritmo mais leve, mantendo apenas as 2 paradas principais e um período de respiro.",
+  };
+  const heavyEn = {
+    id: "heavy-day",
+    tone: "warn",
+    title: "Day too packed",
+    actionLabel: "Make it lighter",
+    refinePrompt: "Give this day a lighter pace, keeping only the 2 main stops and some breathing room.",
+  };
+
+  it.each([
+    {
+      name: "long-hop",
+      trip: tripBase,
+      day: dayOf([stop("Museu do Azulejo"), stop("Café São Bento", { walkMinFromPrev: 44 }), dinner]),
+      pt: {
+        id: "long-hop",
+        tone: "warn",
+        title: "Deslocamento longo no dia",
+        detail: "Entre Museu do Azulejo e Café São Bento dá ~44 min a pé — vale reagrupar por bairro.",
+        actionLabel: "Reorganizar rota",
+        refinePrompt:
+          "Reorganize as paradas deste dia para reduzir o deslocamento longo entre Museu do Azulejo e Café São Bento, mantendo tudo no mesmo bairro ou região.",
+      },
+      en: {
+        id: "long-hop",
+        tone: "warn",
+        title: "Long hop in the day",
+        detail: "Between Museu do Azulejo and Café São Bento it's ~44 min on foot; worth regrouping by neighborhood.",
+        actionLabel: "Reorganize route",
+        refinePrompt:
+          "Reorganize this day's stops to cut the long hop between Museu do Azulejo and Café São Bento, keeping everything in the same neighborhood or area.",
+      },
+    },
+    {
+      name: "thin-day sem parada",
+      trip: tripBase,
+      day: dayOf([stop("Manhã livre", { placeId: null })], "free"),
+      pt: { ...thinPt, detail: "Este dia ainda não tem paradas fixadas no mapa nem dicas práticas." },
+      en: { ...thinEn, detail: "This day has no stops on the map or practical tips yet." },
+    },
+    {
+      name: "thin-day com 1 parada",
+      trip: tripBase,
+      day: dayOf([stop("Museu")]),
+      pt: { ...thinPt, detail: "Este dia tem apenas 1 parada no mapa e nenhuma dica prática de horário ou ingresso." },
+      en: { ...thinEn, detail: "This day has only 1 stop on the map and no practical tip on timing or tickets." },
+    },
+    {
+      name: "heavy-day por horas",
+      trip: tripBase,
+      day: dayOf([stop("A", { durationMin: 240 }), stop("B", { durationMin: 250 }), dinner]),
+      pt: { ...heavyPt, detail: "Mais de 8 h previstas em visitas — deixar um respiro deixa o dia melhor." },
+      en: { ...heavyEn, detail: "Over 8 h of visits planned; leaving some breathing room makes the day better." },
+    },
+    {
+      name: "heavy-day por quantidade",
+      trip: slow,
+      day: dayOf([stop("A"), stop("B"), stop("C"), stop("D"), dinner]),
+      pt: { ...heavyPt, detail: "4 passeios no mesmo dia pode cansar para um ritmo tranquilo." },
+      en: { ...heavyEn, detail: "4 outings in one day can be tiring at a slow pace." },
+    },
+    {
+      name: "rain-risk",
+      trip: rainy,
+      day: dayOf([stop("Parque", { placeId: "p1" }), stop("Miradouro", { placeId: "p2" }), dinner]),
+      pt: {
+        id: "rain-risk",
+        tone: "info",
+        title: "Dia todo ao ar livre",
+        detail: "Nesta época costuma chover em ~50% dos dias — vale ter uma opção coberta.",
+        actionLabel: "Plano para chuva",
+        refinePrompt: "Inclua ao menos uma alternativa coberta (museu, mercado ou galeria) para o caso de chuva neste dia.",
+      },
+      en: {
+        id: "rain-risk",
+        tone: "info",
+        title: "All-outdoor day",
+        detail: "It usually rains on ~50% of days this time of year; worth having an indoor option.",
+        actionLabel: "Rainy-day plan",
+        refinePrompt: "Add at least one indoor alternative (museum, market or gallery) in case of rain on this day.",
+      },
+    },
+    {
+      name: "no-dinner",
+      trip: tripBase,
+      day: dayOf([stop("A"), stop("B")]),
+      pt: {
+        id: "no-dinner",
+        tone: "info",
+        title: "Noite sem sugestão de jantar",
+        detail: "Ainda não há onde jantar perto das últimas paradas do dia.",
+        actionLabel: "Sugerir jantar",
+        refinePrompt: "Acrescente uma boa sugestão de jantar real na mesma região da última parada do dia.",
+      },
+      en: {
+        id: "no-dinner",
+        tone: "info",
+        title: "Evening with no dinner suggestion",
+        detail: "There's no place to have dinner near the day's last stops yet.",
+        actionLabel: "Suggest dinner",
+        refinePrompt: "Add a good real dinner suggestion in the same area as the day's last stop.",
+      },
+    },
+  ])("$name", ({ trip, day, pt, en }) => {
+    expect(analyzeDay(trip, day)).toEqual([pt]);
+    expect(analyzeDay(trip, day, "pt")).toEqual([pt]);
+    expect(analyzeDay(trip, day, "en")).toEqual([en]);
+  });
+});
