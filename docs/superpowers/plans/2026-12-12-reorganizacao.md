@@ -50,7 +50,7 @@ Base medida em 12/12/2026, na `dev` (`52402d1`): 1.314 testes passando, 11 arqui
   - Risco: baixo.
   - Como conferir: os testes atuais, sem alterar nenhum.
   - Depende de: 3 (mexe nos mesmos arquivos).
-- [ ] **5. Juntar peças de tela repetidas** · `refactor/repeticoes-tela`
+- [x] **5. Juntar peças de tela repetidas** · `refactor/repeticoes-tela`
   - `Price` (em `FrameCard` e `logistics/Price`) e a cor de severidade (em `Logistics` e `FindingCard`). Os botões "escolher" diferem quando desativados e ficam como estão.
   - Ganho: uma peça em vez de duas.
   - Risco: baixo.

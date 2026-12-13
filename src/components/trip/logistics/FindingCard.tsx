@@ -6,8 +6,8 @@ import type { ReviewFinding } from "@/lib/review/schema";
 import { describeOps } from "@/lib/trip/engine/labels";
 import type { Trip } from "@/lib/trip/schema";
 import type { FindingStatus, TripReview } from "./ReviewFindings";
+import { SeverityDot } from "./SeverityDot";
 
-const SEVERITY_DOT: Record<ReviewFinding["severity"], string> = { high: "bg-warn", medium: "bg-ink-2", low: "bg-line-strong" };
 export const actionCls =
   "btn-press min-h-9 rounded-full border border-line-strong px-3.5 text-xs font-semibold text-ink hover:border-ink hover:bg-soft disabled:opacity-50";
 const quietCls = "btn-press min-h-9 rounded-full px-3 text-xs text-muted hover:bg-soft hover:text-ink disabled:opacity-50";
@@ -93,7 +93,7 @@ export function FindingCard({
   return (
     <div id={domId} className={`rounded-xl py-3 text-[15px]${flash}`}>
       <p className="flex items-baseline gap-2.5 leading-snug">
-        <span aria-hidden="true" className={`h-1.5 w-1.5 flex-none translate-y-[-2px] rounded-full ${SEVERITY_DOT[f.severity]}`} />
+        <SeverityDot severity={f.severity} />
         <span className="min-w-0 text-ink-2">
           <span className="sr-only">{tc.severity[f.severity]}: </span>
           {where && <span className="mr-1.5 text-sm font-medium text-ink">{where}</span>}

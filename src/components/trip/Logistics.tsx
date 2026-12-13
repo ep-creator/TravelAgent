@@ -4,7 +4,7 @@ import { useId, useMemo, useState } from "react";
 import { flightFacts } from "@/lib/frame/client";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { formatRange } from "@/lib/trip/budget";
-import { checkTrip, type Finding } from "@/lib/trip/checks";
+import { checkTrip } from "@/lib/trip/checks";
 import { chosenOf, formatDuration } from "@/lib/trip/dayview";
 import type { TripOp } from "@/lib/trip/engine/ops";
 import { staysSearchUrl } from "@/lib/trip/links";
@@ -15,6 +15,7 @@ import { effectiveRules, ruleText } from "@/lib/trip/traveler-rules";
 import { PlacePhoto } from "../PlacePhoto";
 import { chooseCls, LodgingControls, ParkingBadge, type DoneMsg, type RunOp } from "./logistics/LodgingControls";
 import { Price } from "./logistics/Price";
+import { SeverityDot } from "./logistics/SeverityDot";
 
 const linkCls = "underline underline-offset-4 hover:text-ink print:hidden";
 const stepCls =
@@ -28,9 +29,6 @@ function Block({ title, children }: { title: string; children: React.ReactNode }
     </section>
   );
 }
-
-/** Ponto discreto da severidade: só a alta usa a cor de aviso; o texto vai para leitor de tela. */
-const SEVERITY_DOT: Record<Finding["severity"], string> = { high: "bg-warn", medium: "bg-ink-2", low: "bg-line-strong" };
 
 /**
  * Voo, trechos, hospedagem e carro do esqueleto aprovado. Viagens sem esqueleto não têm esta seção.
@@ -121,7 +119,7 @@ export function Logistics({
                 const where = f.day !== undefined ? tc.day(f.day) : undefined;
                 return (
                   <li key={f.id} className="flex items-baseline gap-2.5 leading-snug">
-                    <span aria-hidden="true" className={`h-1.5 w-1.5 flex-none translate-y-[-2px] rounded-full ${SEVERITY_DOT[f.severity]}`} />
+                    <SeverityDot severity={f.severity} />
                     <span className="min-w-0 text-ink-2">
                       <span className="sr-only">{tc.severity[f.severity]}: </span>
                       {where && <span className="mr-1.5 text-sm font-medium text-ink">{where}</span>}
