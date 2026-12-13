@@ -164,4 +164,4 @@ Só quando outra mudança passar pelo arquivo. Até lá, o teto do lint impede q
 | 24 | `src/components/frame/FrameCard.tsx` | 476 | [x] seções em `src/components/frame/card/` |
 | 25 | `src/components/trip/Logistics.tsx` | 448 | [x] blocos em `src/components/trip/logistics/` |
 | 26 | `src/components/trip/ItemRow.tsx` | 435 | [x] resolvida por `fix/texto-perdido-ao-salvar`: 268 linhas |
-| 27 | `src/components/map/MapStage.tsx` | 651 | [ ] |
+| 27 | `src/components/map/MapStage.tsx` | 651 | [x] peças em `src/components/map/` |
