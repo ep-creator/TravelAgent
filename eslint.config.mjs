@@ -14,7 +14,7 @@ const OVERSIZED = {
   "src/components/map/MapStage.tsx": 651,
   "src/components/trip/ItemRow.tsx": 435,
   "src/components/trip/Logistics.tsx": 446,
-  "src/components/trip/TripView.tsx": 675,
+  "src/components/trip/TripView.tsx": 603,
   "src/lib/auth/db.ts": 480,
   "src/lib/frame/adjust.ts": 643,
   "src/lib/profile.ts": 451,
