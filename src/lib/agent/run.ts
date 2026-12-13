@@ -1,5 +1,6 @@
 import { convertToModelMessages, stepCountIs, streamText, type LanguageModel, type StopCondition, type ToolSet, type UIMessage } from "ai";
-import { buildTools, toolsForStage, type TripContext } from "@/lib/agent/tools";
+import { buildTools, toolsForStage } from "@/lib/agent/tools";
+import type { TripContext } from "@/lib/agent/turn";
 import { systemPromptFor } from "@/lib/agent/prompt";
 import { tripStage, type Trip } from "@/lib/trip/schema";
 import { userTextsOf } from "@/lib/chat/sanitize";

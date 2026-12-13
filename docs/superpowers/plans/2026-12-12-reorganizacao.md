@@ -106,7 +106,7 @@ Estas três só movem arquivos (com o teste ao lado) e ajustam imports. Ficam 12
   - Risco: baixo.
   - Como conferir: textos idênticos, em PT e EN.
   - Depende de: 9.
-- [ ] **14. Separar as ferramentas por grupo** · `refactor/tools-grupos`
+- [x] **14. Separar as ferramentas por grupo** · `refactor/tools-grupos`
   - Busca, esqueleto e viagem.
   - Ganho: `tools.ts` abaixo de 400 linhas.
   - Risco: médio a alto; as ferramentas dividem o estado do turno (viagem corrente, fila, conflito, limites).
