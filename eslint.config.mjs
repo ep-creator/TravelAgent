@@ -15,7 +15,6 @@ const OVERSIZED = {
   "src/components/trip/ItemRow.tsx": 435,
   "src/components/trip/Logistics.tsx": 446,
   "src/components/trip/TripView.tsx": 1642,
-  "src/lib/agent/tools.ts": 609,
   "src/lib/auth/db.ts": 480,
   "src/lib/frame/adjust.ts": 643,
   "src/lib/profile.ts": 451,
@@ -47,7 +46,7 @@ const NO_ACCENT_COPY = {
 const MAY_SAVE = ["src/lib/trip/engine/service.ts", "src/lib/trip/store.ts", "src/lib/trip/draft.ts"];
 
 /** A função única e os dois lugares que tiram mais sinais do que ela. */
-const MAY_NORMALIZE = ["src/lib/text.ts", "src/lib/sources/attractions.ts", "src/lib/agent/tools.ts"];
+const MAY_NORMALIZE = ["src/lib/text.ts", "src/lib/sources/attractions.ts", "src/lib/agent/search-tools.ts"];
 
 const eslintConfig = defineConfig([
   ...nextVitals,
