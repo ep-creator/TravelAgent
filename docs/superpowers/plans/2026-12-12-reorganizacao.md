@@ -115,7 +115,7 @@ Estas três só movem arquivos (com o teste ao lado) e ajustam imports. Ficam 12
 
 ## Chat F: dividir `TripView.tsx`, 1.646 linhas (15 a 17)
 
-- [ ] **15. Tirar `DayTimeline` e `Overview`** · `refactor/tripview-dia-e-visao`
+- [x] **15. Tirar `DayTimeline` e `Overview`** · `refactor/tripview-dia-e-visao`
   - Ganho: cai para cerca de 1.070 linhas.
   - Risco: baixo; já são funções separadas.
   - Como conferir: capturas do dia, da visão geral e da impressão.
