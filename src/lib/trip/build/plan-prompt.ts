@@ -6,7 +6,7 @@ import { currencyOf } from "../budget";
 import { dayPlan, MAX_DAYS, type PlannedDay } from "../days";
 import { WEEKDAY_KEYS } from "../rules/checks";
 import { FOOD_GROUP_M } from "./anchor-groups";
-import { BUILD_TEXT } from "./build.text";
+import { BUILD_TEXT, type BuildText } from "./build.text";
 import { norm } from "./place-match";
 
 /** Trecho do esqueleto usado em cada dia de deslocamento: chegada, troca de base (na ordem) e volta. */
@@ -22,8 +22,6 @@ function legsByDay(frame: TripFrame, days: PlannedDay[]): Map<number, TripFrame[
   return out;
 }
 
-type W = (typeof BUILD_TEXT)[Locale];
-
 function compass(from: LatLng, to: LatLng, dirs: readonly string[]): string {
   const dLat = to.latitude - from.latitude;
   const dLng = (to.longitude - from.longitude) * Math.cos(((from.latitude + to.latitude) / 2) * (Math.PI / 180));
@@ -32,7 +30,7 @@ function compass(from: LatLng, to: LatLng, dirs: readonly string[]): string {
   return dirs[Math.round(deg / 45) % 8];
 }
 
-function zoneLabels(list: Place[], origin: LatLng, w: W): Map<string, { zone: string; distM: number; dir: string }> {
+function zoneLabels(list: Place[], origin: LatLng, w: BuildText): Map<string, { zone: string; distM: number; dir: string }> {
   const sorted = [...list].sort((a, b) => haversineM(origin, a) - haversineM(origin, b));
   const seeds: LatLng[] = [];
   const out = new Map<string, { zone: string; distM: number; dir: string }>();
@@ -53,7 +51,7 @@ function formatDist(distM: number, dir: string, refLabel: string): string {
   return `${d}${dir ? ` ${dir}` : ""} ${refLabel}`;
 }
 
-export function dayCalendar(startIso: string, n: number, w: W): { dateLabel: string; weekdayKey: string; weekdayPt: string } | null {
+export function dayCalendar(startIso: string, n: number, w: BuildText): { dateLabel: string; weekdayKey: string; weekdayPt: string } | null {
   const m = startIso.match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (!m) return null;
   const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + n - 1));
@@ -63,7 +61,7 @@ export function dayCalendar(startIso: string, n: number, w: W): { dateLabel: str
   return { dateLabel: w.dateLabel(dd, mm), weekdayKey: WEEKDAY_KEYS[wd], weekdayPt: w.weekdays[wd] };
 }
 
-function attractionLine(alias: string, p: Place, w: W, geo?: { zone: string; distM: number; dir: string }, refLabel = w.fromCenter, isAnchorMatch = false) {
+function attractionLine(alias: string, p: Place, w: BuildText, geo?: { zone: string; distM: number; dir: string }, refLabel = w.fromCenter, isAnchorMatch = false) {
   const rating = p.rating !== undefined ? w.rating(p.rating, p.reviews) : "";
   const cuisine = p.cuisine ? ` | ${p.cuisine}` : "";
   const placeGeo = geo ? ` | ${geo.zone} · ${formatDist(geo.distM, geo.dir, refLabel)}` : "";

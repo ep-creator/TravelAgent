@@ -3,20 +3,20 @@ import { MONTH_NAMES, MONTH_NAMES_EN } from "@/lib/chat/notes";
 import { missingText } from "@/lib/chat/readiness";
 import type { Base, TripFrame } from "@/lib/frame/schema";
 import { missingForItinerary, type TravelerProfile } from "@/lib/profile";
-import { findAttractions, findFood } from "@/lib/sources/attractions";
 import { enrichTripImages } from "@/lib/sources/images";
 import { SearchBudget } from "@/lib/sources/serpapi";
 import { getClimate } from "@/lib/tools/climate";
 import { geocode } from "@/lib/tools/geocode";
-import { haversineM, walkMinutes, type LatLng, type Place } from "@/lib/tools/places";
+import { haversineM, walkMinutes, type Place } from "@/lib/tools/places";
 import { orderRange } from "../budget";
 import { FRAME_REQUIRED } from "../body";
-import { groupAnchors, MAX_FOOD_RADIUS_M } from "./anchor-groups";
+import { searchAttractions, type SearchContext } from "./attraction-search";
 import { buildBrief } from "./brief";
 import { dayPlan, MAX_DAYS, type PlannedDay } from "../days";
 import { reconcileLodging } from "../lodging";
+import { searchFood } from "./food-search";
 import { assignMeals, isMealKind } from "./meals";
-import { norm } from "./place-match";
+import { norm, sameCityBaseIn } from "./place-match";
 import { dayCalendar, planPrompt } from "./plan-prompt";
 import { PlanSchema, type Day, type Item, type Plan, type ProgressEvent, type Trip } from "../schema";
 import { newTripId } from "../store";
@@ -66,8 +66,6 @@ const ChunkPlanSchema = PlanSchema.pick({ days: true });
 const PLACES_BUDGET_MS = 30_000;
 /** Buscas reservadas para a comida, por base. */
 const FOOD_SEARCHES_PER_BASE = 2;
-/** Lugares para comer por grupo de âncoras. */
-const FOOD_LIMIT = 20;
 
 export type GenerateDaysOptions = {
   profile: TravelerProfile;
@@ -124,6 +122,7 @@ async function runDays(opts: GenerateDaysOptions, whole?: WholeTrip): Promise<Ge
   const baseById = new Map(frame.bases.map((b) => [b.id, b]));
   const baseIds = [...new Set(planned.map((d) => d.base))];
   const bases = baseIds.map((id) => baseById.get(id)).filter((b): b is Base => !!b);
+  const sameCityBase = sameCityBaseIn(baseById);
   const brief = buildBrief(profile, opts.userTexts ?? [], locale, frame);
   const budgetMs = opts.placesBudgetMs ?? PLACES_BUDGET_MS;
   // dias que ficam: lugares e passeios deles não se repetem; o catálogo da viagem é o ponto de partida
@@ -140,7 +139,7 @@ async function runDays(opts: GenerateDaysOptions, whole?: WholeTrip): Promise<Ge
   const attractionBudgets = bases.map(
     (_, i) => new SearchBudget(Math.floor(attractionSearches / bases.length) + (i < attractionSearches % bases.length ? 1 : 0)),
   );
-  const ctx = (budget: SearchBudget, deadline: number) => ({
+  const ctx = (budget: SearchBudget, deadline: number): SearchContext => ({
     budget,
     fetchImpl,
     cacheDir: opts.cacheDir,
@@ -153,56 +152,14 @@ async function runDays(opts: GenerateDaysOptions, whole?: WholeTrip): Promise<Ge
   // 1. atrações por base
   onProgress({ step: "areas", status: "running" });
   const attractionsDeadline = Date.now() + budgetMs;
-  const byBase = new Map<string, Place[]>();
-  const byId = new Map<string, Place>(catalog.map((p) => [p.id, p]));
-  const notes: string[] = [];
-  const sameCityBase = (aId?: string, bId?: string): boolean => {
-    if (!aId || !bId) return false;
-    if (aId === bId) return true;
-    const a = baseById.get(aId);
-    const b = baseById.get(bId);
-    return !!a && !!b && (norm(a.name) === norm(b.name) || haversineM(a, b) <= 20_000);
-  };
-
-  const baseAttractionResults = await Promise.all(
-    bases.map((b, i) =>
-      findAttractions(
-        {
-          base: b.name,
-          latitude: b.latitude,
-          longitude: b.longitude,
-          interests: profile.interests ?? [],
-          avoid: profile.avoid ?? [],
-          anchors: b.anchors,
-          dayTrips: b.dayTrips,
-          limit: 35,
-        },
-        ctx(attractionBudgets[i], attractionsDeadline),
-      ),
-    ),
-  );
-  signal?.throwIfAborted();
-  for (const [i, b] of bases.entries()) {
-    const r = baseAttractionResults[i];
-    if (r.note && r.source !== "osm") notes.push(r.note);
-    const own: Place[] = [];
-    for (const p of r.places) {
-      const existing = byId.get(p.id);
-      if (existing) {
-        // Mesma cidade visitada novamente (ex.: milao -> ... -> milao-2) compartilha o acervo da base original
-        if (sameCityBase(existing.baseId, b.id)) own.push(existing);
-        continue;
-      }
-      const place = { ...p, area: b.name, baseId: b.id };
-      byId.set(p.id, place);
-      own.push(place);
-    }
-    // atrações do catálogo da mesma cidade que a busca não trouxe de volta continuam valendo
-    for (const p of catalog) {
-      if (!isMealKind(p.kind) && sameCityBase(p.baseId, b.id) && !own.includes(p)) own.push(p);
-    }
-    byBase.set(b.id, own);
-  }
+  const { byBase, byId, notes } = await searchAttractions({
+    bases,
+    profile,
+    catalog,
+    sameCityBase,
+    contexts: attractionBudgets.map((b) => ctx(b, attractionsDeadline)),
+    signal,
+  });
   const attractionCount = new Set([...byBase.values()].flat().map((p) => p.id)).size;
   onProgress({
     step: "areas",
@@ -504,65 +461,17 @@ async function runDays(opts: GenerateDaysOptions, whole?: WholeTrip): Promise<Ge
   const foodDeadline = Date.now() + budgetMs;
   const attractionsUsed = attractionBudgets.reduce((n, b) => n + b.used, 0);
   const foodBudget = new SearchBudget(TRIP_SEARCHES - attractionsUsed);
-  const foodByBase = new Map<string, Place[]>(bases.map((b) => [b.id, []]));
-  const foodTasks: Array<{ base: Base; center: LatLng; radiusM: number; query?: string }> = [];
-  for (const b of bases) {
-    const anchors = days
-      .filter((d) => d.base === b.id)
-      .flatMap((d) => d.items)
-      .filter((it) => it.role === "anchor" && it.placeId)
-      .map((it) => byId.get(it.placeId!)!);
-    const prefFoodQuery = profile.food?.likes?.[0]
-      ? w.foodQueryLike(profile.food.likes[0])
-      : profile.food?.restrictions?.some((x) => /vegetari|vegan|sem carne|no meat/i.test(x))
-        ? w.foodQueryVeg
-        : undefined;
-    const groups = groupAnchors(anchors);
-    if (!groups.length && foodBudget.remaining > 0) {
-      const area = b.areas[b.chosenArea];
-      const stay = b.chosenStay !== null ? area?.stays[b.chosenStay] : undefined;
-      const center =
-        stay?.latitude !== undefined && stay?.longitude !== undefined
-          ? { latitude: stay.latitude, longitude: stay.longitude }
-          : area
-            ? { latitude: area.latitude, longitude: area.longitude }
-            : { latitude: b.latitude, longitude: b.longitude };
-      groups.push({ center, radiusM: MAX_FOOD_RADIUS_M });
-    }
-    for (const [gi, g] of groups.entries()) {
-      foodTasks.push({
-        base: b,
-        center: g.center,
-        radiusM: g.radiusM,
-        ...(gi > 0 && prefFoodQuery ? { query: prefFoodQuery } : {}),
-      });
-    }
-  }
-  const groupCount = foodTasks.length;
-  for (let s = 0; s < foodTasks.length; s += 4) {
-    const batch = foodTasks.slice(s, s + 4);
-    const results = await Promise.all(
-      batch.map((t) =>
-        findFood({ ...t.center, radiusM: t.radiusM, limit: FOOD_LIMIT, ...(t.query ? { query: t.query } : {}) }, ctx(foodBudget, foodDeadline)),
-      ),
-    );
-    signal?.throwIfAborted();
-    for (const [bi, r] of results.entries()) {
-      const b = batch[bi].base;
-      const found = foodByBase.get(b.id)!;
-      for (const p of r.places) {
-        const known = byId.get(p.id);
-        if (known) {
-          // restaurante do catálogo da viagem achado de novo perto destas âncoras volta a ser opção (os já usados ficam de fora)
-          if (catalogIds.has(p.id) && isMealKind(known.kind) && sameCityBase(known.baseId, b.id) && !found.includes(known)) found.push(known);
-          continue;
-        }
-        const place = { ...p, area: b.name, baseId: b.id };
-        byId.set(p.id, place);
-        found.push(place);
-      }
-    }
-  }
+  const { foodByBase, groupCount } = await searchFood({
+    bases,
+    days,
+    byId,
+    catalogIds,
+    profile,
+    sameCityBase,
+    context: ctx(foodBudget, foodDeadline),
+    w,
+    signal,
+  });
   const foodCount = [...foodByBase.values()].reduce((n, f) => n + f.length, 0);
   const allPlaces = [...byId.values()];
   const mealsUsed = new Set<string>(usedBefore);
