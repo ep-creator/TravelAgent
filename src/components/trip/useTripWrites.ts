@@ -67,6 +67,11 @@ export function useTripWrites(o: {
     [router, setTrip],
   );
 
+  /** O pedido não chegou ou a resposta se perdeu: o erro do navegador vem em inglês técnico. */
+  const connectionLost = useCallback((): never => {
+    throw new Error(tx.connectionLost);
+  }, [tx.connectionLost]);
+
   /** Busca a versão gravada da viagem e põe na tela (lança se a carga falhar). */
   const loadLatest = useCallback(async () => {
     const res = await fetch(`/api/trips/${trip.id}`, { cache: "no-store" });
@@ -142,7 +147,7 @@ export function useTripWrites(o: {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ baseVersion: at?.baseVersion ?? tripVersion(trip), ops: Array.isArray(edit) ? edit : [edit] }),
-        });
+        }).catch(connectionLost);
         if (!res.ok || !res.body) {
           const body = (await res.json().catch(() => ({}))) as { error?: string };
           if (res.status === 409) {
@@ -161,7 +166,7 @@ export function useTripWrites(o: {
           if (e.type === "progress" && long && e.message && progressSeen++ > 0) showProgress(e.message);
           if (e.type === "done") done = e.trip;
           if (e.type === "error") failure = { message: e.error ?? e.message ?? (e.conflict === true ? tx.conflictFallback : tx.saveFailed), conflict: e.conflict === true };
-        });
+        }).catch(connectionLost);
         if (failure?.conflict) {
           await onConflict(failure.message);
           return false;
@@ -180,7 +185,7 @@ export function useTripWrites(o: {
         endWrite();
       }
     },
-    [trip, beginWrite, endWrite, showToast, showProgress, showTrip, showWholeDay, reloadOnConflict, loadLatest, tx.saveFailed, tx.conflictFallback, t.logistics.working],
+    [trip, beginWrite, endWrite, showToast, showProgress, showTrip, showWholeDay, reloadOnConflict, loadLatest, connectionLost, tx.saveFailed, tx.conflictFallback, t.logistics.working],
   );
 
   /** Desfazer do servidor: volta a versão anterior inteira; só avisa "desfeito" quando o servidor confirmou. */
@@ -191,7 +196,7 @@ export function useTripWrites(o: {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ baseVersion: tripVersion(trip) }),
-      });
+      }).catch(connectionLost);
       const body = (await res.json().catch(() => ({}))) as { trip?: Trip; error?: string };
       if (res.status === 409) {
         await reloadOnConflict(body.error ?? tx.conflictFallback);
@@ -207,7 +212,7 @@ export function useTripWrites(o: {
     } finally {
       endWrite();
     }
-  }, [trip, beginWrite, endWrite, showToast, showTrip, showWholeDay, reloadOnConflict, tx.undoFailed, tx.conflictFallback, tx.undone]);
+  }, [trip, beginWrite, endWrite, showToast, showTrip, showWholeDay, reloadOnConflict, connectionLost, tx.undoFailed, tx.conflictFallback, tx.undone]);
 
   /** Aplica a correção de um achado da revisão: o lote vai com a versão da revisão; um conflito tem aviso próprio. */
   const applyReviewOps = useCallback(

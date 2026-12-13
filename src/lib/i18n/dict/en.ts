@@ -257,6 +257,7 @@ export const en: Dict = {
     hoursTip: (h: string) => `Hours: ${h}.`,
     budgetLines: { flights: "Round-trip flights", legs: "Legs", lodging: "Lodging", car: "Car", food: "Food", transport: "Local transport", activities: "Attractions and outings" },
     saveFailed: "Couldn't save the change.",
+    connectionLost: "No connection. Check your internet and try again.",
     conflictFallback: "The trip changed outside the conversation. I loaded the latest version.",
     undone: "Change undone.",
     undoFailed: "Couldn't undo.",

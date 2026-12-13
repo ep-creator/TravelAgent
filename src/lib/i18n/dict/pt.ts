@@ -255,6 +255,7 @@ export const pt = {
     hoursTip: (h: string) => `Horário: ${h}.`,
     budgetLines: { flights: "Voos ida e volta", legs: "Trechos", lodging: "Hospedagem", car: "Carro", food: "Comida", transport: "Transporte local", activities: "Atrações e passeios" },
     saveFailed: "Não consegui salvar a alteração.",
+    connectionLost: "Sem conexão. Confira a internet e tente de novo.",
     conflictFallback: "A viagem mudou fora da conversa. Carreguei a versão mais recente.",
     undone: "Alteração desfeita.",
     undoFailed: "Não consegui desfazer.",

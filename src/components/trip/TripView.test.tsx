@@ -282,12 +282,12 @@ describe("erro comum ao salvar", () => {
   const cases: [string, () => Response | Error, string][] = [
     ["recusa do servidor com mensagem", () => json({ error: "Esse hotel não existe." }, 422), "Esse hotel não existe."],
     ["recusa sem mensagem", () => new Response("<html>", { status: 502 }), tx.saveFailed],
-    ["rede caída", () => new Error("Failed to fetch"), "Failed to fetch"],
+    ["rede caída", () => new TypeError("Failed to fetch"), tx.connectionLost],
     ["erro no meio da resposta", () => ndjson({ type: "progress", message: "1" }, { type: "error", error: "Não deu." }), "Não deu."],
     ["erro genérico da resposta", () => ndjson({ type: "error", message: "Algo deu errado." }), "Algo deu errado."],
     ["erro sem texto", () => ndjson({ type: "error" }), tx.saveFailed],
     ["resposta que acaba sem dizer que gravou", () => ndjson({ type: "progress", message: "1" }), tx.saveFailed],
-    ["conexão que cai no meio da resposta", () => new Response(new ReadableStream({ pull: (c) => c.error(new Error("conexão perdida")) })), "conexão perdida"],
+    ["conexão que cai no meio da resposta", () => new Response(new ReadableStream({ pull: (c) => c.error(new TypeError("network error")) })), tx.connectionLost],
   ];
   it.each(cases)("%s: mantém a viagem, avisa e libera a trava", async (_, res, message) => {
     await open();
@@ -476,7 +476,7 @@ describe("desfazer", () => {
     ["nada a desfazer", () => json({ error: "Não há o que desfazer." }, 400), "Não há o que desfazer."],
     ["recusa sem mensagem", () => new Response("<html>", { status: 502 }), tx.undoFailed],
     ["confirmação sem a viagem", () => json({}), tx.undoFailed],
-    ["rede caída", () => new Error("Failed to fetch"), "Failed to fetch"],
+    ["rede caída", () => new TypeError("Failed to fetch"), tx.connectionLost],
   ])("%s: mantém a viagem, avisa e libera a trava", async (_, res, message) => {
     await ready();
     await clickUndo();
