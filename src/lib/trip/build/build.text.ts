@@ -176,3 +176,6 @@ Curation and logistics rules:
     foodNoAnchors: "No attractions to search for food near.",
   },
 } satisfies Record<Locale, unknown>;
+
+/** Os textos de um idioma. */
+export type BuildText = (typeof BUILD_TEXT)[Locale];

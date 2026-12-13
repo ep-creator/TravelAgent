@@ -88,7 +88,7 @@ Estas três só movem arquivos (com o teste ao lado) e ajustam imports. Ficam 12
   - Risco: baixo.
   - Como conferir: o texto do prompt é idêntico antes e depois, em PT e EN.
   - Depende de: 9.
-- [ ] **11. Separar as buscas de atrações e de comida** · `refactor/build-buscas`
+- [x] **11. Separar as buscas de atrações e de comida** · `refactor/build-buscas`
   - Ganho: começa a quebrar `runDays`, de cerca de 510 linhas.
   - Risco: médio; a cota da SerpApi e os prazos são divididos entre as etapas.
   - Como conferir: com `fetch` simulado, as mesmas buscas, na mesma ordem e com os mesmos limites.
