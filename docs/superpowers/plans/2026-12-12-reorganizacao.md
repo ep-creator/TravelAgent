@@ -26,7 +26,7 @@ Base medida em 12/12/2026, na `dev` (`52402d1`): 1.314 testes passando, 11 arqui
   - Risco: baixo, só configuração. O lint só vê imports diretos, não os indiretos.
   - Como conferir: violar cada regra num arquivo temporário e ver o erro.
   - Depende de: nada.
-- [ ] **2. Tirar do repositório os pacotes antigos** · `chore/remover-arquivos-antigos`
+- [x] **2. Tirar do repositório os pacotes antigos** · `chore/remover-arquivos-antigos`
   - `travelagent-esqueleto.tar.gz`: **não apagar**. Mover para `C:\Antigravity\backups`, fora do repositório. Não está no git, e cerca de 60 dos 156 arquivos dele têm versões que não estão no histórico.
   - `docs/backup-alteracoes-antigravity.tgz`: remover do repositório; continua recuperável pelo histórico do git.
   - Tirar do `.gitignore` a linha do esqueleto.
