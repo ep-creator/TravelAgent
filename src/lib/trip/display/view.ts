@@ -1,6 +1,6 @@
 import type { MapPoint } from "@/lib/map/points";
 import type { PlaceKind } from "@/lib/tools/places";
-import { tripStage, type Trip } from "./schema";
+import { tripStage, type Trip } from "../schema";
 import type { Locale } from "@/lib/i18n/locale";
 
 /** Pinos do dia: só paradas com lugar conhecido, numeradas na ordem em que acontecem. */

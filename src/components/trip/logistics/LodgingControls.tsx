@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import type { Base } from "@/lib/frame/schema";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { ratingFmt } from "@/lib/i18n/format";
-import { chosenOf } from "@/lib/trip/dayview";
+import { chosenOf } from "@/lib/trip/display/dayview";
 import type { TripOp } from "@/lib/trip/engine/ops";
 import { parkingStateOf, type ParkingState } from "@/lib/trip/rules/parking";
 import type { Trip } from "@/lib/trip/schema";

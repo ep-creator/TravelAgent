@@ -3,7 +3,7 @@ import type { Base, TripFrame } from "@/lib/frame/schema";
 import { getClimate } from "@/lib/tools/climate";
 import { generateDays, MAX_DAYS } from "../build";
 import { dayPlan, type PlannedDay } from "../days";
-import { chosenOf } from "../dayview";
+import { chosenOf } from "../display/dayview";
 import { reconcileLodging } from "../lodging";
 import type { Day, ProgressEvent, Trip } from "../schema";
 import type { OpContext } from "./apply";

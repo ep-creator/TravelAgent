@@ -101,7 +101,7 @@ exactly as it does now.
 - **Every write to a saved trip uses `trip.lang`**, not the UI locale: refine, swap, the add-stop place
   search (`/api/trips/[id]/places`), edits and the SerpApi/Nominatim calls behind them. *(My call.)*
   Matching of stored titles (e.g. `BREAKFAST_TITLE` in `swap.ts`) accepts both languages.
-- **Render-time text on a saved trip** that is computed, not stored (`trip/insights.ts`, `trip/dayview.ts`
+- **Render-time text on a saved trip** that is computed, not stored (`trip/display/insights.ts`, `trip/display/dayview.ts`
   meal notes, day warnings, mobility summaries, `formatDuration`, slot labels) follows the **UI** language,
   like the rest of the screen chrome. *(My call.)* Text stored in the trip JSON (titles, notes, tips,
   overview, meal items written at build time) stays in `trip.lang`.
@@ -121,7 +121,7 @@ content locale:
   (`frame/*`); `profile.ts` topic labels and `chat/readiness.ts` missing-field text.
 - Trip build prompt and `PlanSchema` / `CostsSchema` / `EssentialsSchema` `.describe()` texts
   (`trip/build.ts`, `trip/schema.ts`); code-written notes stored in trips (`trip/meals.ts`,
-  `trip/insights.ts`, `trip/dayview.ts`, `trip/days.ts`, `chat/notes.ts` and similar).
+  `trip/display/insights.ts`, `trip/display/dayview.ts`, `trip/days.ts`, `chat/notes.ts` and similar).
 - Refine and swap prompts (`trip/refine.ts`, `trip/swap.ts`).
 
 **Schemas.** The zod shapes stay identical. Only the descriptions vary, built by a factory
@@ -132,7 +132,7 @@ attractions, flights, stays and directions, plus the literal query terms (`"atra
 `"tourist attractions"`, the `TYPE_TERM` values in `stays.ts`); Nominatim `accept-language` in geocode.
 `gl` stays `"br"` in both languages *(my call)*: language is not market, prices already follow the
 explicit `currency` parameter, and changing the market would change prices and results for the same
-Brazilian traveller just because they switched the UI. Google Maps links (`trip/links.ts`) use the UI
+Brazilian traveller just because they switched the UI. Google Maps links (`trip/display/links.ts`) use the UI
 locale. Portuguese parameters and terms stay exactly as they are. The attraction-type regex already
 accepts English and Portuguese types.
 

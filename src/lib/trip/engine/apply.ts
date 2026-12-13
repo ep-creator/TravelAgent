@@ -8,7 +8,7 @@ import { SearchBudget } from "@/lib/sources/serpapi";
 import { planSingleBase } from "@/lib/frame/single-base";
 import { frameBudget } from "@/lib/frame/budget";
 import type { TripFrame } from "@/lib/frame/schema";
-import { chosenOf } from "../dayview";
+import { chosenOf } from "../display/dayview";
 import { nightShifts } from "../rules/night-limits";
 import { applyTripEdit, type TripEdit } from "../edit";
 import { reconcileLodging } from "../lodging";

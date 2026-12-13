@@ -3,7 +3,7 @@ import { mkdir, readdir, readFile, rename, rm, unlink, writeFile } from "node:fs
 import { join } from "node:path";
 import { dataPath } from "../data-dir";
 import { TripSchema, tripStage, tripVersion, type Trip, type TripStage } from "./schema";
-import { tripSubtitle } from "./view";
+import { tripSubtitle } from "./display/view";
 import { localeOrDefault, type Locale } from "@/lib/i18n/locale";
 
 /**

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { analyzeDay } from "./insights";
-import type { Day, Trip } from "./schema";
+import type { Day, Trip } from "../schema";
 
 const tripBase: Trip = {
   id: "abcdefghij",

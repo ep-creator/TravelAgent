@@ -1,5 +1,5 @@
 import { localeOrDefault, type Locale } from "@/lib/i18n/locale";
-import { chosenOf } from "./dayview";
+import { chosenOf } from "./display/dayview";
 import { withWalkTimes } from "./build";
 import { remapMeals } from "./edit";
 import { breakfastItem, CHECKIN_PREFIX, isBreakfastTitle } from "./meals";
