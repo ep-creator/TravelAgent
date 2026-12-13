@@ -14,7 +14,8 @@ import { analyzeDay } from "@/lib/trip/display/insights";
 import { kindLabel } from "@/lib/trip/display/view";
 import type { Day, Item, Slot, Trip } from "@/lib/trip/schema";
 import { PlacePhoto } from "../PlacePhoto";
-import { ItemRow } from "./ItemRow";
+import { DayItems } from "./DayItems";
+import type { ItemPatch } from "./item-edit";
 
 const AddStopForm = dynamic(() => import("./AddStopForm").then((m) => m.AddStopForm), { ssr: false });
 
@@ -59,8 +60,9 @@ export function DayTimeline({
   onPick?: (placeId: string | null) => void;
   onSwap?: (index: number) => void;
   onMove?: (index: number, toIndex: number) => void;
-  onEdit?: (index: number, patch: { title: string; note: string; tip: string | null; slot: Slot; time?: string | null; durationMin: number | null }) => void;
-  onMoveDay?: (index: number, toDay: number, slot: Slot) => void;
+  /** Editar e mover de dia devolvem se gravou: o formulário só fecha com `true`. */
+  onEdit?: (index: number, patch: ItemPatch) => Promise<boolean>;
+  onMoveDay?: (index: number, toDay: number, slot: Slot) => Promise<boolean>;
   onRemove?: (index: number) => void;
   onAddStop?: (stop: { slot: Slot; title: string; note: string; tip?: string; role?: Exclude<Item["role"], "lodging">; place?: Place }) => void;
   onSwapDay?: (toDay: number) => void;
@@ -105,7 +107,6 @@ export function DayTimeline({
   const [showAllPool, setShowAllPool] = useState(false);
   const basePoolName = head.base ?? trip.profile.destination?.name ?? tx.thisDestination;
   const visiblePool = showAllPool ? baseAttractionsPool : baseAttractionsPool.slice(0, 8);
-  let n = 0;
   return (
     <div className="max-w-[720px]">
       <h2 className="font-serif text-[26px] leading-tight sm:text-[34px]">
@@ -351,34 +352,23 @@ export function DayTimeline({
           );
         })()}
 
-      <ol className="@container mt-6 border-t border-line">
-        {day.items.map((it, i) => {
-          const place = it.placeId ? byId.get(it.placeId) : undefined;
-          return (
-            <ItemRow
-              key={`${it.slot}-${i}-${it.placeId ?? it.title}`}
-              day={day}
-              index={i}
-              totalItems={day.items.length}
-              place={place}
-              num={place ? ++n : null}
-              currency={currency}
-              activeId={activeId}
-              zoomTo={zoomTo}
-              days={dayChoices}
-              busy={busy}
-              onHover={onHover}
-              onPick={onPick}
-              onSwap={onSwap}
-              onMove={onMove ? (to) => onMove(i, to) : undefined}
-              onEdit={onEdit ? (patch) => onEdit(i, patch) : undefined}
-              onMoveDay={onMoveDay ? (toDay, slot) => onMoveDay(i, toDay, slot) : undefined}
-              onRemove={onRemove ? () => onRemove(i) : undefined}
-              printMode={printMode}
-            />
-          );
-        })}
-      </ol>
+      <DayItems
+        day={day}
+        byId={byId}
+        currency={currency}
+        activeId={activeId}
+        zoomTo={zoomTo}
+        days={dayChoices}
+        busy={busy}
+        onHover={onHover}
+        onPick={onPick}
+        onSwap={onSwap}
+        onMove={onMove}
+        onEdit={onEdit}
+        onMoveDay={onMoveDay}
+        onRemove={onRemove}
+        printMode={printMode}
+      />
       {!printMode && <p className="mt-4 text-xs text-muted">{placeAttribution}. {tx.checkHours}</p>}
     </div>
   );
