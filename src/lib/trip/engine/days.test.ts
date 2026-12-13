@@ -5,7 +5,7 @@ import { reconcileLodging } from "../lodging";
 import { dayPlan, type PlannedDay } from "../days";
 import type { Day, Item, Trip } from "../schema";
 import { lodgingTrip } from "./__fixtures__/trip";
-import { partitionDays, reconcileDays } from "./days";
+import { reconcileDays } from "./days";
 import { TripOpError } from "./ops";
 
 const generateDaysMock = vi.hoisted(() => vi.fn());
@@ -48,17 +48,6 @@ beforeEach(() => {
 });
 
 const ctx = { model: {} as never };
-
-describe("partitionDays", () => {
-  it("casa na ordem por base e tipo, renumera e devolve o resto", () => {
-    const old = tripOf(frameOf(["a", 3], ["b", 2])).days;
-    const next = dayPlan(frameOf(["a", 2], ["b", 3]));
-    const { kept, toGenerate } = partitionDays(old, next);
-    expect([...kept].map(([n, d]) => [n, d.title])).toEqual([[1, "a-1"], [2, "a-2"], [3, "b-4"], [4, "b-5"], [6, "b-6"]]);
-    expect(kept.get(3)?.n).toBe(3);
-    expect(toGenerate.map((p) => p.n)).toEqual([5]);
-  });
-});
 
 describe("reconcileDays", () => {
   it("base A 3→2 noites: os dois primeiros dias ficam idênticos e só o fim da última base é gerado", async () => {

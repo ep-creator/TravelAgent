@@ -266,7 +266,7 @@ src/
     Hero, Concierge, ProfileCard, Markdown, PlacePhoto, RouteDots, SiteHeader, ThemeToggle
     auth/                         LoginForm, SetupForm, InviteForm, AccountMenu, AdminPanel
     frame/                        FrameCard, UsageFooter
-    map/                          MapStage, MapMode
+    map/                          MapStage
     trip/                         TripBuilder, TripView, Logistics, ItemRow, SwapPanel, RefineDrawer, AddStopForm
   lib/
     agent/                        Prompt, ferramentas, loop, cadeia de fallback e tracking de tokens

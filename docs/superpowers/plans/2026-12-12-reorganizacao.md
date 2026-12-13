@@ -56,7 +56,7 @@ Base medida em 12/12/2026, na `dev` (`52402d1`): 1.314 testes passando, 11 arqui
   - Risco: baixo.
   - Como conferir: capturas do esqueleto e da Logística antes e depois.
   - Depende de: 1.
-- [ ] **6. Apagar código sem uso** · `chore/codigo-morto`
+- [x] **6. Apagar código sem uso** · `chore/codigo-morto`
   - Sem nenhum uso: `MapMode`, `SLOT_LABEL`, `currencyFmt`. Usados só em teste, para avaliar um a um: `FRAME_REQUIRED_HINT`, `NOTHING_TO_BUILD`, `partitionDays`, `sameRoute`, `peekScreenY`. Auxiliares de teste (`resetUsageCache`, `resetServerHealth`, `clearRoadRouteCache`) ficam.
   - Ganho: menos código para ler.
   - Risco: baixo.

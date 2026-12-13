@@ -9,13 +9,6 @@ export { RangeSchema, type Range } from "./range";
 
 export const SLOTS = ["morning", "lunch", "afternoon", "sunset", "evening"] as const;
 export type Slot = (typeof SLOTS)[number];
-export const SLOT_LABEL: Record<Slot, string> = {
-  morning: "Manhã",
-  lunch: "Almoço",
-  afternoon: "Tarde",
-  sunset: "Fim de tarde",
-  evening: "Noite",
-};
 
 export const ClimateSchema = z.object({
   ok: z.literal(true),

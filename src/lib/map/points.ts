@@ -59,12 +59,6 @@ export function partialLine(coords: Coord[], t: number): Coord[] {
   return out;
 }
 
-/** A rota desenhada (`drawn`, [lng, lat]) já é a destes pontos? Então não precisa redesenhar. */
-export function sameRoute(drawn: Coord[], all: MapPoint[]): boolean {
-  const points = onRoute(all);
-  return drawn.length === points.length && drawn.length > 0 && points.every((p, i) => drawn[i][0] === p.longitude && drawn[i][1] === p.latitude);
-}
-
 /**
  * O que fazer com os pinos já no mapa (por id): remover os que saíram e, na ordem dos pontos, um pino por id —
  * criado ou reaproveitado. O reaproveitado tem de ir para as coordenadas novas (ex.: o hotel "stay" muda com a base).
