@@ -126,7 +126,7 @@ Estas três só movem arquivos (com o teste ao lado) e ajustam imports. Ficam 12
   - Risco: médio; cada ação tem estado próprio e versão de celular.
   - Como conferir: renomear, compartilhar, duplicar e apagar numa viagem de teste; capturas.
   - Depende de: 15.
-- [ ] **17. Tirar a lista lateral de dias** · `refactor/tripview-lista-de-dias`
+- [x] **17. Tirar a lista lateral de dias** · `refactor/tripview-lista-de-dias`
   - Ganho: cerca de 100 linhas a menos.
   - Risco: baixo.
   - Como conferir: trocar de dia e abrir a Logística no computador e no celular; capturas.
