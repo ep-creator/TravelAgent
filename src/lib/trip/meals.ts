@@ -1,4 +1,5 @@
 import type { TravelerProfile } from "@/lib/profile";
+import { fold } from "@/lib/text";
 import { haversineM, type Place, type PlaceKind } from "@/lib/tools/places";
 import type { Day, Item } from "./schema";
 import type { Locale } from "@/lib/i18n/locale";
@@ -50,7 +51,6 @@ const MEAL_TEXT = {
 } satisfies Record<Locale, unknown>;
 const LIKE_BOOST = 1.5;
 
-const norm = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 const VEG_RESTRICT_RE = /\b(vegan|vegano|vegana|vegetariano|vegetariana|vegetarian|sem carne)\b/;
 const MEAT_HEAVY_RE = /\b(churrascaria|steakhouse|parrilla|bbq|grill|churrasco|espetinho)\b/;
 
@@ -73,12 +73,12 @@ function rankNear(
       ? inRadius.filter((p) => p.kind === "food")
       : inRadius;
 
-  const isVeg = opts.prefs?.restrictions?.some((r) => VEG_RESTRICT_RE.test(norm(r))) ?? false;
-  const likes = (opts.prefs?.likes ?? []).map(norm).filter(Boolean);
+  const isVeg = opts.prefs?.restrictions?.some((r) => VEG_RESTRICT_RE.test(fold(r))) ?? false;
+  const likes = (opts.prefs?.likes ?? []).map(fold).filter(Boolean);
 
   return candidates
     .map((p) => {
-      const hay = norm(`${p.name} ${p.cuisine ?? ""}`);
+      const hay = fold(`${p.name} ${p.cuisine ?? ""}`);
       const restricted = isVeg && MEAT_HEAVY_RE.test(hay);
       const liked = likes.length > 0 && likes.some((l) => hay.includes(l));
       const base = score(p);
@@ -125,12 +125,12 @@ function mealDescription(
 ): string {
   const T = MEAL_TEXT[locale];
   const walkMin = Math.max(1, Math.round(haversineM(anchor, best) / WALK_M_PER_MIN));
-  const hay = norm(`${best.name} ${best.cuisine ?? ""}`);
+  const hay = fold(`${best.name} ${best.cuisine ?? ""}`);
   const matchedLike = prefs?.likes?.find((l) => {
-    const nl = norm(l);
+    const nl = fold(l);
     return nl.length >= 2 && hay.includes(nl);
   });
-  const isVeg = prefs?.restrictions?.some((r) => VEG_RESTRICT_RE.test(norm(r))) ?? false;
+  const isVeg = prefs?.restrictions?.some((r) => VEG_RESTRICT_RE.test(fold(r))) ?? false;
   const vegMatch = isVeg && !MEAT_HEAVY_RE.test(hay);
   const whyPart = matchedLike
     ? T.like(matchedLike)

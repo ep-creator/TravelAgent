@@ -3,6 +3,7 @@ import type { TripFrame } from "@/lib/frame/schema";
 import type { Locale } from "@/lib/i18n/locale";
 import { numberFmt } from "@/lib/i18n/format";
 import type { ProfileKey, TravelerProfile } from "@/lib/profile";
+import { same } from "@/lib/text";
 import { formatRange } from "@/lib/trip/budget";
 
 const TEXT = {
@@ -50,13 +51,11 @@ const TEXT = {
   },
 } satisfies Record<Locale, unknown>;
 
-const fold = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
-
 /** Partes do lugar sem repetir nomes iguais (ignora maiúsculas e acentos): "Tóquio, Tóquio, Japão" vira "Tóquio, Japão". */
 export function placeParts(d: { name: string; admin1?: string; country?: string }): string[] {
   const out: string[] = [];
   for (const part of [d.name, d.admin1, d.country]) {
-    if (part && !out.some((o) => fold(o) === fold(part))) out.push(part);
+    if (part && !out.some((o) => same(o, part))) out.push(part);
   }
   return out;
 }

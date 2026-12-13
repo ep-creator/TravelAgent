@@ -4,6 +4,7 @@ import { travelTime } from "@/lib/sources/directions";
 import { exampleDates } from "@/lib/sources/flights";
 import { SearchBudget } from "@/lib/sources/serpapi";
 import type { Stay } from "@/lib/sources/stays";
+import { same } from "@/lib/text";
 import { AREA_MAX_KM } from "@/lib/trip/areas";
 import { buildBrief } from "@/lib/trip/brief";
 import { currencyOf, orderRange } from "@/lib/trip/budget";
@@ -11,7 +12,7 @@ import { MAX_DAYS, monthFromProfile } from "@/lib/trip/build";
 import { frameBudget } from "./budget";
 import { addDays, baseIds, buildFlights, checkInDates, dateLabel, daysBetween, FRAME_NOTES, framePeople, parseIsoDate, runPlanner, searchStaysFor, toBase, toLeg } from "./build";
 import type { Locale } from "@/lib/i18n/locale";
-import { carAllowed, FrameError, maxBases, same } from "./rules";
+import { carAllowed, FrameError, maxBases } from "./rules";
 import { parkingNeed } from "@/lib/trip/traveler-rules";
 import type { Leg, TripFrame } from "./schema";
 

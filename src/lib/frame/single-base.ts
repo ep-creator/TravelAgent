@@ -4,6 +4,7 @@ import { destinationKind, type TravelerProfile } from "@/lib/profile";
 import { localeOrDefault } from "@/lib/i18n/locale";
 import { describedIn } from "@/lib/i18n/schema";
 import { SearchBudget } from "@/lib/sources/serpapi";
+import { same } from "@/lib/text";
 import { buildBrief } from "@/lib/trip/brief";
 import { RangeSchema } from "@/lib/trip/schema";
 import { parkingNeed } from "@/lib/trip/traveler-rules";
@@ -12,7 +13,7 @@ import { frameBudget, frameDays } from "./budget";
 import { checkInDates, FRAME_NOTES, freshId, PLANNER_MIN_MS, SEARCH_RESERVE_MS, searchStaysFor, toBase, toLeg } from "./build";
 import { FRAME_DEADLINE_MS } from "./propose";
 import { SINGLE_BASE_TEXT as TEXT } from "./single-base.text";
-import { carAllowed, FrameError, fixFramePlan, maxBases, same, type FramePlan } from "./rules";
+import { carAllowed, FrameError, fixFramePlan, maxBases, type FramePlan } from "./rules";
 import type { Base, Leg, TripFrame } from "./schema";
 
 /** Planejar UMA base (nova ou no lugar de outra) sem mexer nas demais: o que a planejadora devolve. */

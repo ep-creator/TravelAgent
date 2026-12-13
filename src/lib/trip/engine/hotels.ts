@@ -1,6 +1,6 @@
 import { addDays, checkInDates } from "@/lib/frame/build";
 import { ADJUST_SEARCH_LIMIT, baseIndex, FrameChangeError } from "@/lib/frame/adjust";
-import { fold } from "@/lib/frame/rules";
+import { fold } from "@/lib/text";
 import type { Base, TripFrame } from "@/lib/frame/schema";
 import { localeOrDefault, type Locale } from "@/lib/i18n/locale";
 import { SearchBudget } from "@/lib/sources/serpapi";

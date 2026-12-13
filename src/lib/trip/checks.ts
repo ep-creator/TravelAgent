@@ -1,6 +1,7 @@
 import type { Base, TripFrame } from "@/lib/frame/schema";
 import { numberFmt } from "@/lib/i18n/format";
 import type { Locale } from "@/lib/i18n/locale";
+import { same } from "@/lib/text";
 import { haversineM } from "@/lib/tools/places";
 import { isCarFree } from "./car-free";
 import { parkingStateOf, satisfiesParking } from "./parking";
@@ -23,9 +24,6 @@ export type Finding = {
   placeId?: string;
   message: string;
 };
-
-const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
-const same = (a: string, b: string) => fold(a) === fold(b);
 
 export const WEEKDAY_KEYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const;
 export const WEEKDAY = {

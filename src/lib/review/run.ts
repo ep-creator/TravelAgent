@@ -3,6 +3,7 @@ import { generateText, Output, type LanguageModel } from "ai";
 import { z } from "zod";
 import { line, reviewTripSummary } from "@/lib/agent/trip-summary";
 import type { Locale } from "@/lib/i18n/locale";
+import { stripAccents } from "@/lib/text";
 import { PublicTripOpSchema } from "@/lib/trip/engine/ops";
 import { SLOTS, type Trip } from "@/lib/trip/schema";
 import { RuleInputSchema } from "@/lib/trip/traveler-rules";
@@ -194,9 +195,7 @@ const notesBlock = (t: string, max: number) => {
 
 /** Chave do assunto no formato do esquema (minúsculas, hífens, até 40): "Passport Validity" vira "passport-validity". */
 const topicKey = (t: string) =>
-  t
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
+  stripAccents(t)
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")

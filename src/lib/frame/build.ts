@@ -4,6 +4,7 @@ import type { TravelerProfile } from "@/lib/profile";
 import { findFlights, type FlightsResult } from "@/lib/sources/flights";
 import type { SearchBudget } from "@/lib/sources/serpapi";
 import { findStays, type Stay } from "@/lib/sources/stays";
+import { stripAccents } from "@/lib/text";
 import { orderRange, peopleOf } from "@/lib/trip/budget";
 import type { Range } from "@/lib/trip/schema";
 import { FrameError, FramePlanSchema, fixFramePlan, type FixContext, type FixedPlan, type FramePlan } from "./rules";
@@ -115,9 +116,7 @@ export function framePeople(profile: TravelerProfile): FramePeople {
 /** Slug do nome: minúsculas, sem acento, hífens. */
 export function slug(name: string): string {
   return (
-    name
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
+    stripAccents(name)
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-+|-+$/g, "") || "base"

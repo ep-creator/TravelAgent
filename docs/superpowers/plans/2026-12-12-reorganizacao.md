@@ -37,7 +37,7 @@ Base medida em 12/12/2026, na `dev` (`52402d1`): 1.314 testes passando, 11 arqui
 
 ## Chat B: juntar repetições (3 a 6)
 
-- [ ] **3. Uma função só para tirar acentos** · `refactor/limpar-acentos`
+- [x] **3. Uma função só para tirar acentos** · `refactor/limpar-acentos`
   - Juntar 13 das 15 cópias de `normalize("NFD")`. As de `sources/attractions.ts` (`\p{M}`) e `agent/tools.ts` (`\p{Diacritic}`) usam regra diferente e ficam. O lint passa a barrar cópias novas.
   - Ganho: um lugar para corrigir a comparação de nomes.
   - Risco: baixo; nem todas cortam espaços ou trocam hífens, e isso precisa continuar igual.

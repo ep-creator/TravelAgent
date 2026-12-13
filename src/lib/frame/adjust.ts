@@ -2,12 +2,14 @@ import type { LanguageModel } from "ai";
 import { z } from "zod";
 import { destinationKind, LodgingType, type TravelerProfile } from "@/lib/profile";
 import { SearchBudget } from "@/lib/sources/serpapi";
+import { same } from "@/lib/text";
 import { haversineM } from "@/lib/tools/places";
 import type { Stay } from "@/lib/sources/stays";
 import { buildBrief } from "@/lib/trip/brief";
 import { orderRange } from "@/lib/trip/budget";
 import { MAX_DAYS } from "@/lib/trip/build";
 import type { Range } from "@/lib/trip/schema";
+import { ADJ } from "./adjust.text";
 import { frameBudget, frameDays } from "./budget";
 import {
   buildFlights,
@@ -28,7 +30,7 @@ import {
 } from "./build";
 import { parkingNeed } from "@/lib/trip/traveler-rules";
 import { FRAME_DEADLINE_MS, framePrompt } from "./propose";
-import { FrameError, fixFramePlan, same, type FixContext, type FixedPlan, type FramePlan } from "./rules";
+import { FrameError, fixFramePlan, type FixContext, type FixedPlan, type FramePlan } from "./rules";
 import type { Base, Leg, TripFrame } from "./schema";
 import { frameSummary } from "./summary";
 import { localeOrDefault, type Locale } from "@/lib/i18n/locale";
@@ -96,8 +98,6 @@ const RENAME_MAX_M = 20_000;
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const money = (r: Range) => (r.low === r.high ? `${r.low}` : `${r.low}–${r.high}`);
 const listed = (items: string[], none: string) => (items.length ? items.map((s, i) => `${i} ${s}`).join(", ") : none);
-
-import { ADJ } from "./adjust.text";
 
 /** Os textos no idioma do esqueleto (ausente = português). */
 export const adj = (frame: TripFrame) => ADJ[localeOrDefault(frame.lang)];

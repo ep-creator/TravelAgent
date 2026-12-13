@@ -18,8 +18,8 @@ const OVERSIZED = {
   "src/lib/agent/tools.ts": 730,
   "src/lib/auth/db.ts": 480,
   "src/lib/frame/adjust.ts": 643,
-  "src/lib/profile.ts": 452,
-  "src/lib/review/run.ts": 483,
+  "src/lib/profile.ts": 451,
+  "src/lib/review/run.ts": 482,
   "src/lib/trip/build.ts": 907,
 };
 
@@ -30,6 +30,25 @@ const SERVER_ONLY = [
   `^(node:.*|${builtinModules.filter((m) => !m.startsWith("_")).join("|")})$`,
   "(^|/)lib/(sources/.+|data-dir|(trip|chat)/store|auth/(db|password|session))$",
 ].join("|");
+
+/** Um bloco mais abaixo troca a lista inteira desta regra, não soma: por isso cada um monta a sua. */
+const restrictedSyntax = (...selectors) => ({ "no-restricted-syntax": ["error", ...selectors] });
+
+const NO_STORE_SAVE = {
+  selector: "CallExpression[callee.property.name='save']",
+  message: "Viagem salva só muda por `runOps`; revisão e compartilhamento, por `updateTripMeta` (src/lib/trip/engine/service.ts).",
+};
+
+const NO_ACCENT_COPY = {
+  selector: "CallExpression[callee.property.name='normalize']",
+  message: "Para tirar acentos ou comparar nomes, use `stripAccents`, `fold` ou `same` (src/lib/text.ts).",
+};
+
+/** O motor, o próprio armazenamento e a criação do rascunho. */
+const MAY_SAVE = ["src/lib/trip/engine/service.ts", "src/lib/trip/store.ts", "src/lib/trip/draft.ts"];
+
+/** A função única e os dois lugares que tiram mais sinais do que ela. */
+const MAY_NORMALIZE = ["src/lib/text.ts", "src/lib/sources/attractions.ts", "src/lib/agent/tools.ts"];
 
 const eslintConfig = defineConfig([
   ...nextVitals,
@@ -70,20 +89,9 @@ const eslintConfig = defineConfig([
       ],
     },
   },
-  {
-    files: ["src/**/*.{ts,tsx}"],
-    // o motor, o próprio armazenamento e a criação do rascunho
-    ignores: [...TESTS, "src/lib/trip/engine/service.ts", "src/lib/trip/store.ts", "src/lib/trip/draft.ts"],
-    rules: {
-      "no-restricted-syntax": [
-        "error",
-        {
-          selector: "CallExpression[callee.property.name='save']",
-          message: "Viagem salva só muda por `runOps`; revisão e compartilhamento, por `updateTripMeta` (src/lib/trip/engine/service.ts).",
-        },
-      ],
-    },
-  },
+  { files: ["src/**/*.{ts,tsx}"], ignores: TESTS, rules: restrictedSyntax(NO_STORE_SAVE, NO_ACCENT_COPY) },
+  { files: MAY_SAVE, rules: restrictedSyntax(NO_ACCENT_COPY) },
+  { files: MAY_NORMALIZE, rules: restrictedSyntax(NO_STORE_SAVE) },
 ]);
 
 export default eslintConfig;
