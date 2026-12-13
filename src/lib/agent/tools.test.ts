@@ -948,3 +948,24 @@ describe("operações pagas pela conversa: limite da rota /ops, uma demorada por
     }
   });
 });
+
+describe("ordem das ferramentas", () => {
+  it("o modelo recebe as ferramentas sempre na mesma ordem", async () => {
+    const tools = buildTools(await tripCtx(emptyProfile()), (async () => new Response("{}")) as unknown as typeof fetch);
+    expect(Object.keys(tools)).toEqual([
+      "geocode",
+      "getClimate",
+      "searchPlaces",
+      "updateTravelerProfile",
+      "proposeFrame",
+      "adjustFrame",
+      "approveFrame",
+      "suggestDestinations",
+      "suggestReplies",
+      "searchHotels",
+      "applyTripOps",
+      "undoLastChange",
+      "resolveFinding",
+    ]);
+  });
+});
