@@ -11,7 +11,7 @@ export class HostNode {
   parentNode: HostNode | null = null;
   childNodes: HostNode[] = [];
   attributes = new Map<string, string>();
-  style: Record<string, string> = {};
+  style = { setProperty() {}, removeProperty() {} };
   namespaceURI = "http://www.w3.org/1999/xhtml";
   nodeValue = "";
   constructor(
@@ -28,6 +28,10 @@ export class HostNode {
   get lastChild(): HostNode | null {
     return this.childNodes.at(-1) ?? null;
   }
+  /** As opções de um `<select>` (o React marca nelas a escolhida). */
+  get options() {
+    return this.findAll((n) => n.nodeName === "OPTION");
+  }
   get textContent(): string {
     return this.nodeType === 3 ? this.nodeValue : this.childNodes.map((c) => c.textContent).join("");
   }
@@ -37,6 +41,10 @@ export class HostNode {
   }
   createElement(tag: string) {
     return new HostNode(1, tag.toUpperCase(), this);
+  }
+  /** Ícones (`<svg>`). */
+  createElementNS(_ns: string, tag: string) {
+    return this.createElement(tag);
   }
   createTextNode(text: string) {
     const node = new HostNode(3, "#text", this);

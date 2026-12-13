@@ -1,10 +1,9 @@
 "use client";
 
-import { useState } from "react";
 import type { Place } from "@/lib/tools/places";
 import { formatItemPrice } from "@/lib/trip/budget";
 import { formatDuration, legGuidance, mealNote } from "@/lib/trip/display/dayview";
-import { SLOTS, type Day, type Slot } from "@/lib/trip/schema";
+import type { Day } from "@/lib/trip/schema";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { numberFmt, ratingFmt as ratingFmtOf } from "@/lib/i18n/format";
 import { kindLabel } from "@/lib/trip/display/view";
@@ -25,14 +24,12 @@ export function ItemRow({
   currency,
   activeId,
   zoomTo,
-  days,
   busy = false,
   onHover,
   onPick,
   onSwap,
   onMove,
   onEdit,
-  onMoveDay,
   onRemove,
   printMode = false,
 }: {
@@ -45,14 +42,13 @@ export function ItemRow({
   currency: string;
   activeId?: string;
   zoomTo?: string;
-  days?: { n: number; title: string }[];
   busy?: boolean;
   onHover?: (id?: string) => void;
   onPick?: (placeId: string | null) => void;
   onSwap?: (index: number) => void;
   onMove?: (toIndex: number) => void;
-  onEdit?: (patch: { title: string; note: string; tip: string | null; slot: Slot; time?: string | null; durationMin: number | null }) => void;
-  onMoveDay?: (toDay: number, slot: Slot) => void;
+  /** Abre o formulário desta atividade. */
+  onEdit?: () => void;
   onRemove?: () => void;
   printMode?: boolean;
 }) {
@@ -62,29 +58,9 @@ export function ItemRow({
   const tx = t.item;
   const numFmt = numberFmt(locale);
   const ratingFmt = ratingFmtOf(locale);
-  const [editing, setEditing] = useState(false);
-  const [title, setTitle] = useState(it.title);
-  const [note, setNote] = useState(it.note);
-  const [tip, setTip] = useState(it.tip ?? "");
-  const [slot, setSlot] = useState<Slot>(it.slot);
-  const [time, setTime] = useState(it.time ?? "");
-  const [targetDay, setTargetDay] = useState<number>(day.n);
-  const [durationMin, setDurationMin] = useState(it.durationMin ? String(it.durationMin) : "");
-
-  const startEdit = () => {
-    setTitle(it.title);
-    setNote(it.note);
-    setTip(it.tip ?? "");
-    setSlot(it.slot);
-    setTime(it.time ?? "");
-    setTargetDay(day.n);
-    setDurationMin(it.durationMin ? String(it.durationMin) : "");
-    setEditing(true);
-  };
-
   const active = place && place.id === activeId;
   const zoomed = !!place && place.id === zoomTo;
-  const pickable = !!place && !!onPick && !printMode && !editing;
+  const pickable = !!place && !!onPick && !printMode;
   const anchor = it.role === "anchor";
   const meal = it.role === "meal";
   const lodging = it.role === "lodging";
@@ -92,154 +68,11 @@ export function ItemRow({
   const swapAction = lodging ? undefined : onSwap;
   const editAction = lodging ? undefined : onEdit;
   const moveAction = lodging ? undefined : onMove;
-  const moveDayAction = lodging ? undefined : onMoveDay;
   const nearNote = mealNote(day, i, locale);
   const total = totalItems ?? day.items.length;
   // um vizinho também não troca de lugar com o check-in: sem seta para o lado dele
   const canMoveUp = !!moveAction && i > 0 && day.items[i - 1]?.role !== "lodging";
   const canMoveDown = !!moveAction && i < total - 1 && day.items[i + 1]?.role !== "lodging";
-
-  if (editing) {
-    return (
-      <li className="border-b border-line bg-surface/70 px-4 py-4">
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            const cleanTitle = title.trim();
-            if (!cleanTitle || busy) return;
-            if (targetDay !== day.n && moveDayAction) {
-              moveDayAction(targetDay, slot);
-              setEditing(false);
-              return;
-            }
-            const parsedDur = durationMin.trim() ? Number(durationMin.trim()) : null;
-            const validDur = parsedDur !== null && Number.isFinite(parsedDur) && parsedDur >= 5 && parsedDur <= 720 ? Math.round(parsedDur) : null;
-            const cleanTime = /^\d{2}:\d{2}$/.test(time.trim()) ? time.trim() : null;
-            onEdit?.({
-              title: cleanTitle,
-              note: note.trim(),
-              tip: tip.trim() || null,
-              slot,
-              time: cleanTime,
-              durationMin: validDur,
-            });
-            setEditing(false);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") setEditing(false);
-          }}
-          className="flex flex-col gap-3"
-        >
-          <div className="grid gap-2.5 sm:grid-cols-[1fr_auto_auto]">
-            <div>
-              <label htmlFor={`edit-title-${day.n}-${i}`} className="sr-only">
-                {tx.titleLabel}
-              </label>
-              <input
-                id={`edit-title-${day.n}-${i}`}
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                required
-                maxLength={120}
-                placeholder={tx.titlePlaceholder}
-                className="w-full rounded-xl border border-line-strong bg-bg px-3 py-2 text-base text-ink outline-none placeholder:text-muted focus:border-ink focus:ring-2 focus:ring-accent/30 sm:text-[15px]"
-              />
-            </div>
-            <select
-              aria-label={tx.slot}
-              value={slot}
-              onChange={(e) => setSlot(e.target.value as Slot)}
-              className="min-h-10 rounded-xl border border-line-strong bg-bg px-3 text-base text-ink focus-visible:border-ink focus-visible:ring-2 focus-visible:ring-accent/30 sm:text-sm"
-            >
-              {SLOTS.map((s) => (
-                <option key={s} value={s} className="bg-surface text-ink">
-                  {t.slots[s]}
-                </option>
-              ))}
-            </select>
-            {days && days.length > 1 && moveDayAction && (
-              <select
-                aria-label={tx.moveToDay}
-                value={targetDay}
-                onChange={(e) => setTargetDay(Number(e.target.value))}
-                className="min-h-10 rounded-xl border border-line-strong bg-bg px-3 text-base text-ink focus-visible:border-ink focus-visible:ring-2 focus-visible:ring-accent/30 sm:text-sm"
-              >
-                {days.map((d) => (
-                  <option key={d.n} value={d.n} className="bg-surface text-ink">
-                    {t.trip.dayN(d.n)}
-                  </option>
-                ))}
-              </select>
-            )}
-          </div>
-
-          <div className="grid gap-2.5 sm:grid-cols-[1fr_110px_110px]">
-            <div>
-              <label htmlFor={`edit-note-${day.n}-${i}`} className="sr-only">
-                {tx.description}
-              </label>
-              <textarea
-                id={`edit-note-${day.n}-${i}`}
-                rows={2}
-                maxLength={500}
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
-                placeholder={tx.notePlaceholder}
-                className="w-full resize-none rounded-xl border border-line-strong bg-bg px-3 py-2 text-base text-ink outline-none placeholder:text-muted focus:border-ink focus:ring-2 focus:ring-accent/30 sm:text-sm"
-              />
-            </div>
-            <div>
-              <label htmlFor={`edit-time-${day.n}-${i}`} className="sr-only">
-                {tx.time}
-              </label>
-              <input
-                id={`edit-time-${day.n}-${i}`}
-                type="time"
-                value={time}
-                onChange={(e) => setTime(e.target.value)}
-                className="w-full rounded-xl border border-line-strong bg-bg px-3 py-2 text-base tabular-nums text-ink outline-none focus:border-ink focus:ring-2 focus:ring-accent/30 sm:text-sm"
-              />
-            </div>
-            <div>
-              <label htmlFor={`edit-dur-${day.n}-${i}`} className="sr-only">
-                {tx.duration}
-              </label>
-              <input
-                id={`edit-dur-${day.n}-${i}`}
-                type="number"
-                min={5}
-                max={720}
-                step={5}
-                value={durationMin}
-                onChange={(e) => setDurationMin(e.target.value)}
-                placeholder="Min…"
-                className="w-full rounded-xl border border-line-strong bg-bg px-3 py-2 text-base tabular-nums text-ink outline-none placeholder:text-muted focus:border-ink focus:ring-2 focus:ring-accent/30 sm:text-sm"
-              />
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-2.5">
-            <input
-              aria-label={tx.tip}
-              maxLength={300}
-              value={tip}
-              onChange={(e) => setTip(e.target.value)}
-              placeholder={tx.tipPlaceholder}
-              className="min-w-0 flex-1 rounded-xl border border-line-strong bg-bg px-3 py-2 text-base text-ink outline-none placeholder:text-muted focus:border-ink focus:ring-2 focus:ring-accent/30 sm:text-sm"
-            />
-            <div className="flex items-center gap-2">
-              <button type="button" onClick={() => setEditing(false)} className="btn-press min-h-9 rounded-full border border-line-strong px-3.5 text-xs hover:bg-soft">
-                {tx.cancel}
-              </button>
-              <button type="submit" disabled={busy || !title.trim()} className="btn-press min-h-9 rounded-full bg-ink px-4 text-xs font-semibold text-bg disabled:opacity-50">
-                {tx.save}
-              </button>
-            </div>
-          </div>
-        </form>
-      </li>
-    );
-  }
 
   return (
     <li
@@ -384,7 +217,7 @@ export function ItemRow({
           )}
           <div className="flex items-center gap-1">
             {editAction && (
-              <button type="button" disabled={busy} onClick={startEdit} className="btn-press min-h-9 rounded-full px-3 text-xs text-muted hover:bg-soft hover:text-ink disabled:opacity-50">
+              <button type="button" disabled={busy} onClick={editAction} className="btn-press min-h-9 rounded-full px-3 text-xs text-muted hover:bg-soft hover:text-ink disabled:opacity-50">
                 {tx.edit}
               </button>
             )}

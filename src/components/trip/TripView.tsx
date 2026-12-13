@@ -300,8 +300,8 @@ function ReadyTripView({ initialTrip, readOnly = false, chat = true }: TripViewP
                     }),
                     onSwap: (index) => setSwapAt({ day: day.n, index }),
                     onMove: (index, toIndex) => void patchTrip({ kind: "moveItem", day: day.n, index, toIndex }, tx.reordered),
-                    onEdit: (index, patch) => void patchTrip({ kind: "updateItem", day: day.n, index, patch }, tx.itemSaved),
-                    onMoveDay: (index, toDay, slot) => void patchTrip({ kind: "moveToDay", fromDay: day.n, index, toDay, slot }, tx.movedTo(toDay)),
+                    onEdit: (index, patch) => patchTrip({ kind: "updateItem", day: day.n, index, patch }, tx.itemSaved),
+                    onMoveDay: (index, toDay, slot) => patchTrip({ kind: "moveToDay", fromDay: day.n, index, toDay, slot }, tx.movedTo(toDay)),
                     onRemove: (index) => void patchTrip({ kind: "removeItem", day: day.n, index }, tx.itemRemoved),
                     onAddStop: async (stop) => {
                       clearTimeout(hoverTimerRef.current);
