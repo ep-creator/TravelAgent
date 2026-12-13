@@ -144,7 +144,7 @@ Estas três só movem arquivos (com o teste ao lado) e ajustam imports. Ficam 12
 
 ## Chat H: dicas do dia (19)
 
-- [ ] **19. Escrever as dicas do dia em tabela `{ pt, en }`** · `refactor/dicas-do-dia-textos`
+- [x] **19. Escrever as dicas do dia em tabela `{ pt, en }`** · `refactor/dicas-do-dia-textos`
   - Em `insights.ts`, o inglês é extraído da frase em português por regex.
   - Ganho: mudar o português deixa de poder quebrar o inglês.
   - Risco: baixo. Nomes de lugar com " e " podem sair diferentes em inglês; mostrar os casos ao dono antes do merge.

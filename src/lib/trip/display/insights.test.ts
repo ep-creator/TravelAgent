@@ -274,4 +274,14 @@ describe("textos das dicas, por inteiro, nos dois idiomas", () => {
     expect(analyzeDay(trip, day, "pt")).toEqual([pt]);
     expect(analyzeDay(trip, day, "en")).toEqual([en]);
   });
+
+  it.each([
+    { from: "Praça do Comércio", to: "Museu de Arte, Arquitetura e Tecnologia" },
+    { from: "Museu de Arte, Arquitetura e Tecnologia", to: "Praça do Comércio" },
+    { from: "Parque e Palácio da Pena", to: "Igreja e Torre dos Clérigos" },
+  ])('long-hop em inglês não quebra nomes com " e ": $from → $to', ({ from, to }) => {
+    const [hop] = analyzeDay(tripBase, dayOf([stop(from), stop(to, { walkMinFromPrev: 44 }), dinner]), "en");
+    expect(hop.detail).toBe(`Between ${from} and ${to} it's ~44 min on foot; worth regrouping by neighborhood.`);
+    expect(hop.refinePrompt).toContain(`the long hop between ${from} and ${to}, keeping`);
+  });
 });
