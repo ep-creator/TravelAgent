@@ -26,7 +26,7 @@ Next.js 16, React 19, AI SDK com Gemini e SQLite (contas); viagens em arquivos J
 |---|---|
 | `npx vitest run src/lib/trip` (a pasta em que mexeu) | Durante o trabalho |
 | `npm test` e `npm run typecheck` | Antes de dizer que terminou qualquer mudança de código |
-| `npx eslint src` | Antes do commit; 0 erros. `npm run lint` também varre `.claude/worktrees` e acusa erros que não são seus |
+| `npm run lint` | Antes do commit; 0 erros. Também cobra tamanho de arquivo, imports de componente e `store.save` |
 | `npm run build` | Se mexeu em página, rota, componente, configuração ou dependência |
 
 Os testes não precisam de chave. Mudança só em documentação não precisa de nenhum deles.
