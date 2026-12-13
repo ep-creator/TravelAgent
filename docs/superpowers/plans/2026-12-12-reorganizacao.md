@@ -83,7 +83,7 @@ Estas três só movem arquivos (com o teste ao lado) e ajustam imports. Ficam 12
 
 ## Chat D: dividir `build.ts`, 907 linhas (10 a 12)
 
-- [ ] **10. Tirar o prompt do roteiro** · `refactor/build-prompt`
+- [x] **10. Tirar o prompt do roteiro** · `refactor/build-prompt`
   - Ganho: prompt legível sozinho.
   - Risco: baixo.
   - Como conferir: o texto do prompt é idêntico antes e depois, em PT e EN.
