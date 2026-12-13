@@ -120,7 +120,7 @@ Estas três só movem arquivos (com o teste ao lado) e ajustam imports. Ficam 12
   - Risco: baixo; já são funções separadas.
   - Como conferir: capturas do dia, da visão geral e da impressão.
   - Depende de: 5 e 9.
-- [ ] **16. Tirar o cabeçalho** · `refactor/tripview-cabecalho`
+- [x] **16. Tirar o cabeçalho** · `refactor/tripview-cabecalho`
   - Menu, compartilhar e título, cada um na sua peça.
   - Ganho: cerca de 300 linhas a menos.
   - Risco: médio; cada ação tem estado próprio e versão de celular.
