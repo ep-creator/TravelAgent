@@ -1,7 +1,7 @@
 import type { LanguageModel } from "ai";
 import { z } from "zod";
 import { frameInputs, mergeProfile } from "@/lib/profile";
-import { fold } from "@/lib/frame/rules";
+import { fold } from "@/lib/text";
 import { localeOrDefault, type Locale } from "@/lib/i18n/locale";
 import { ADJUST_SEARCH_LIMIT, adjustFrame, approveFrame, baseIndex, FrameChangeError, type FrameChange } from "@/lib/frame/adjust";
 import { SearchBudget } from "@/lib/sources/serpapi";

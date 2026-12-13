@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Locale } from "@/lib/i18n/locale";
+import { stripAccents } from "@/lib/text";
 
 /**
  * Geocodificação via Open-Meteo (dados GeoNames). Sem chave de API.
@@ -107,10 +108,7 @@ async function searchNominatim(query: string, countryCode: string | undefined, f
 }
 
 const normKey = (p: Place) =>
-  `${p.name}|${p.countryCode ?? p.country ?? ""}`
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase();
+  stripAccents(`${p.name}|${p.countryCode ?? p.country ?? ""}`).toLowerCase();
 
 /** País, região ou cidade, pelo código GeoNames (feature_code). */
 export function kindFromFeatureCode(code?: string): DestinationKind {

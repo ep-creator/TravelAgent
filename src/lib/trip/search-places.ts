@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { findAttractions, findFood } from "@/lib/sources/attractions";
 import { SearchBudget } from "@/lib/sources/serpapi";
+import { fold } from "@/lib/text";
 import { haversineM, type LatLng, type Place } from "@/lib/tools/places";
 import { isMealKind } from "./meals";
 import type { Trip } from "./schema";
@@ -17,13 +18,6 @@ export type PlaceSearchKind = z.infer<typeof PlaceSearchQuerySchema>["kind"];
 const DEFAULT_DEADLINE_MS = 8_000;
 const MAX_RESULTS = 8;
 const MAX_SEARCH_DIST_M = 45_000;
-
-const norm = (s: string) =>
-  s
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .trim();
 
 function resolveOrigin(trip: Trip, dayN?: number): { origin: LatLng; baseId?: string; baseName: string; usedIds: Set<string> } | null {
   const day = dayN !== undefined ? trip.days.find((d) => d.n === dayN) : trip.days[0];
@@ -58,7 +52,7 @@ function matchesKind(p: Place, kind: PlaceSearchKind): boolean {
 }
 
 function matchScore(p: Place, tokens: string[]): number {
-  const hay = norm(`${p.name} ${p.cuisine ?? ""}`);
+  const hay = fold(`${p.name} ${p.cuisine ?? ""}`);
   if (!tokens.length) return 0;
   let hits = 0;
   for (const t of tokens) if (hay.includes(t)) hits++;
@@ -86,7 +80,7 @@ export async function searchTripPlaces(opts: {
   if (!resolved) return [];
 
   const { origin, baseId, baseName, usedIds } = resolved;
-  const tokens = norm(opts.query).split(/\s+/).filter((t) => t.length >= 2);
+  const tokens = fold(opts.query).split(/\s+/).filter((t) => t.length >= 2);
   const byId = new Map<string, Place>();
 
   // 1. Lugares já conhecidos na base que combinem com a busca e não estejam no dia

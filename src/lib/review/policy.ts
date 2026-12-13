@@ -1,3 +1,4 @@
+import { stripAccents } from "@/lib/text";
 import type { Trip } from "@/lib/trip/schema";
 import type { ReviewFinding } from "./schema";
 
@@ -36,7 +37,7 @@ function shortHash(s: string): string {
 }
 
 function normalize(s: string): string {
-  return s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+  return stripAccents(s).toLowerCase().replace(/\s+/g, " ").trim();
 }
 
 /**

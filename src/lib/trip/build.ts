@@ -5,6 +5,7 @@ import { missingForItinerary, type TravelerProfile } from "@/lib/profile";
 import { findAttractions, findFood } from "@/lib/sources/attractions";
 import { enrichTripImages } from "@/lib/sources/images";
 import { SearchBudget } from "@/lib/sources/serpapi";
+import { stripAccents } from "@/lib/text";
 import { getClimate } from "@/lib/tools/climate";
 import { geocode } from "@/lib/tools/geocode";
 import { haversineM, type LatLng, type Place } from "@/lib/tools/places";
@@ -25,10 +26,9 @@ export class TripInputError extends Error {}
 
 const WALK_M_PER_MIN = 80;
 export const MAX_DAYS = 14;
-
 const MONTHS = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 const MONTHS_EN = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
-const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+const norm = (s: string) => stripAccents(s.toLowerCase());
 
 export function monthFromProfile(profile: TravelerProfile): number | null {
   const iso = profile.when?.startDate?.match(/^\d{4}-(\d{2})/);

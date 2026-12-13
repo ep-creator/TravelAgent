@@ -2,11 +2,12 @@ import { z } from "zod";
 import type { TripFrame } from "@/lib/frame/schema";
 import type { Locale } from "@/lib/i18n/locale";
 import type { TravelerProfile } from "@/lib/profile";
+import { same } from "@/lib/text";
 
 /**
  * Regras do viajante: o que ele exige explicitamente (ex.: "só hotel com garagem").
  * Ficam no perfil da viagem; algumas nascem sozinhas de outras respostas (regras automáticas).
- * Este módulo só importa tipos de profile.ts/frame, para profile.ts poder importar os schemas sem ciclo.
+ * Este módulo só importa tipos de profile.ts/frame (e text.ts, que não importa nada), para profile.ts poder importar os schemas sem ciclo.
  */
 
 export const RULE_KINDS = ["lodgingParking", "breakfast", "minNightsPerBase", "noLuggageStops", "maxTransferHours", "free"] as const;
@@ -35,10 +36,6 @@ export const TravelerRuleSchema = RuleFieldsSchema.extend({
 });
 export type TravelerRule = z.infer<typeof TravelerRuleSchema>;
 export type EffectiveRule = TravelerRule & { auto?: true };
-
-/** Mesma comparação de `same` em frame/rules (sem acento, caixa nem espaço); local para não criar ciclo de import. */
-const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
-const same = (a: string, b: string) => fold(a) === fold(b);
 
 const TEXT = {
   pt: {

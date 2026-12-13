@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Locale } from "@/lib/i18n/locale";
+import { same } from "@/lib/text";
 import { addFacts as appendFacts, FactTextSchema, MAX_FACTS, TravelerFactSchema } from "@/lib/trip/traveler-facts";
 import { newRuleId, RuleInputSchema, TravelerRuleSchema } from "@/lib/trip/traveler-rules";
 
@@ -54,12 +55,10 @@ export const DestinationSchema = z.object({
 });
 export type Destination = z.infer<typeof DestinationSchema>;
 
-const fold = (s?: string) => (s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
-
 /** Tipo do destino; sem `kind` (perfis antigos), nome igual ao país conta como país. */
 export function destinationKind(d: Destination): DestinationKind {
   if (d.kind) return d.kind;
-  return d.country && fold(d.name) === fold(d.country) ? "country" : "city";
+  return d.country && same(d.name, d.country) ? "country" : "city";
 }
 
 export const ProfileFields = {

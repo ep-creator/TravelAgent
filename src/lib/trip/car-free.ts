@@ -1,5 +1,6 @@
+import { fold } from "@/lib/text";
+
 /** Lugares onde carro não entra (ou não adianta): a checagem avisa quando a viagem põe carro numa base assim. */
-const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
 
 const CAR_FREE = [
   "Zermatt",

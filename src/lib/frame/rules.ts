@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { Destination, DestinationKind, TravelerProfile } from "@/lib/profile";
 import { IATA_LIST } from "@/lib/sources/flights";
+import { same } from "@/lib/text";
 import { haversineM } from "@/lib/tools/places";
 import { AREA_MAX_KM } from "@/lib/trip/areas";
 import { RangeSchema } from "@/lib/trip/schema";
@@ -101,10 +102,6 @@ const MAX_ANCHORS = 4;
 const MAX_BASES = 6;
 const MAX_AREAS = 3;
 const SMALL_CHILD_AGE = 6;
-
-/** Nome comparável: sem acento, sem maiúsculas, sem espaço nas pontas. */
-export const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
-export const same = (a: string, b: string) => fold(a) === fold(b);
 
 /** Noites mínimas por base: criança pequena 3, ritmo tranquilo 2. */
 export function minNights(pacing: TravelerProfile["pacing"], youngestChild?: number): number {
