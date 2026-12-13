@@ -1,4 +1,4 @@
-import type { Range } from "../trip/schema";
+import { times, type Range } from "../trip/range";
 import { serpSearch, type SearchBudget, type Source } from "./serpapi";
 import type { Locale } from "@/lib/i18n/locale";
 
@@ -75,7 +75,6 @@ const list = (v: unknown): Raw[] => (Array.isArray(v) ? (v as Raw[]) : []);
 
 const LARGE_GROUP_MIN = 4;
 
-const scaleRange = (r: Range, k: number): Range => ({ low: r.low * k, high: r.high * k });
 
 export async function findFlights(q: FlightQuery, ctx: Ctx): Promise<FlightsResult> {
   const en = ctx.locale === "en";
@@ -110,7 +109,7 @@ export async function findFlights(q: FlightQuery, ctx: Ctx): Promise<FlightsResu
   const bestRaw = best.find((r) => typeof r.price === "number") ?? all[0];
   const cheapestRaw = all.reduce((m, r) => ((r.price as number) < (m.price as number) ? r : m));
   const scale = splitGroup ? totalPeople : 1;
-  const scaleOpt = (opt: FlightOption): FlightOption => (scale > 1 ? { ...opt, price: scaleRange(opt.price, scale) } : opt);
+  const scaleOpt = (opt: FlightOption): FlightOption => (scale > 1 ? { ...opt, price: times(opt.price, scale) } : opt);
   const options = [scaleOpt(toOption("best", bestRaw)!)];
   if (cheapestRaw !== bestRaw) options.unshift(scaleOpt(toOption("cheapest", cheapestRaw)!));
 
@@ -120,7 +119,7 @@ export async function findFlights(q: FlightQuery, ctx: Ctx): Promise<FlightsResu
   return {
     options,
     ...(range && typeof range[0] === "number" && typeof range[1] === "number"
-      ? { typicalRange: scaleRange({ low: range[0], high: range[1] }, scale) }
+      ? { typicalRange: times({ low: range[0], high: range[1] }, scale) }
       : {}),
     ...(level === "low" || level === "typical" || level === "high" ? { level } : {}),
     searchUrl: publicUrl(q),

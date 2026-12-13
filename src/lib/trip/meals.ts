@@ -1,6 +1,6 @@
 import type { TravelerProfile } from "@/lib/profile";
 import { fold } from "@/lib/text";
-import { haversineM, type Place, type PlaceKind } from "@/lib/tools/places";
+import { haversineM, qualityScore, walkMinutes, type Place, type PlaceKind } from "@/lib/tools/places";
 import type { Day, Item } from "./schema";
 import type { Locale } from "@/lib/i18n/locale";
 
@@ -54,8 +54,8 @@ const LIKE_BOOST = 1.5;
 const VEG_RESTRICT_RE = /\b(vegan|vegano|vegana|vegetariano|vegetariana|vegetarian|sem carne)\b/;
 const MEAT_HEAVY_RE = /\b(churrascaria|steakhouse|parrilla|bbq|grill|churrasco|espetinho)\b/;
 
-/** Nota × log10(avaliações + 1); null sem nota ou sem avaliações (OSM). */
-const score = (p: Place) => (p.rating !== undefined && p.reviews !== undefined ? p.rating * Math.log10(p.reviews + 1) : null);
+/** A nota de qualidade; null sem nota ou sem avaliações (OSM). */
+const score = (p: Place) => (p.rating !== undefined && p.reviews !== undefined ? qualityScore(p) : null);
 
 /**
  * Comida a até 800 m, ainda não usada, da mais bem ranqueada para a pior; sem ranking, pela distância.
@@ -113,8 +113,6 @@ const meal = (slot: Item["slot"], title: string, note: string, placeId: string |
 /** O café da manhã no hotel (sem lugar), no idioma dado: o mesmo item que `assignMeals` põe no começo do dia. */
 export const breakfastItem = (locale: Locale): Item => meal("morning", BREAKFAST_TITLES[locale], MEAL_TEXT[locale].breakfastNote, null);
 
-const WALK_M_PER_MIN = 80;
-
 function mealDescription(
   label: string,
   anchorTitle: string,
@@ -124,7 +122,7 @@ function mealDescription(
   locale: Locale = "pt",
 ): string {
   const T = MEAL_TEXT[locale];
-  const walkMin = Math.max(1, Math.round(haversineM(anchor, best) / WALK_M_PER_MIN));
+  const walkMin = walkMinutes(anchor, best);
   const hay = fold(`${best.name} ${best.cuisine ?? ""}`);
   const matchedLike = prefs?.likes?.find((l) => {
     const nl = fold(l);

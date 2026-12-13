@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { Lodging } from "../profile";
-import { haversineM, searchOverpass, type SearchOptions } from "../tools/places";
+import { haversineM, qualityScore, searchOverpass, type SearchOptions } from "../tools/places";
 import type { Range } from "../trip/schema";
 import { parkingOf, satisfiesParking, type ParkingState } from "../trip/parking";
 import { SearchBudget, serpSearch, type SerpResult, type Source } from "./serpapi";
@@ -154,7 +154,6 @@ function markNearbyParking<T extends Pick<Stay, "latitude" | "longitude" | "park
 }
 
 const inRange = (r: Range | undefined, t: Range) => !!r && r.low >= t.low * (1 - TOLERANCE) && r.high <= t.high * (1 + TOLERANCE);
-const score = (s: Stay) => (s.rating ?? 0) * Math.log10((s.reviews ?? 0) + 1);
 
 function parseGoogle(data: unknown, rooms = 1): Stay[] {
   const parsed = Response.safeParse(data);
@@ -264,7 +263,7 @@ function pickBest(stays: Stay[], q: StayQuery, locale: Locale): Stay[] {
     const meeting = pool.filter((s) => satisfiesParking(s, need));
     if (meeting.length) pool = meeting;
   }
-  const rank = (s: Stay) => score(s) + (q.breakfast === "nice" && s.breakfast ? BREAKFAST_NICE_BONUS : 0);
+  const rank = (s: Stay) => qualityScore(s) + (q.breakfast === "nice" && s.breakfast ? BREAKFAST_NICE_BONUS : 0);
   // ninguém cumpre a regra: "não confirmado" vem antes de "confirmadamente não tem"
   const lacks = (s: Stay) => Number(!!q.parking && s.parking === "none");
   return [...pool]

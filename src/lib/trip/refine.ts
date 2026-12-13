@@ -2,7 +2,7 @@ import { generateText, Output, type LanguageModel } from "ai";
 import { z } from "zod";
 import { findAttractions, findFood } from "@/lib/sources/attractions";
 import { SearchBudget } from "@/lib/sources/serpapi";
-import { haversineM, type LatLng, type Place, type PlaceKind } from "@/lib/tools/places";
+import { haversineM, qualityScore, type LatLng, type Place, type PlaceKind } from "@/lib/tools/places";
 import { buildBrief } from "./brief";
 import { withWalkTimes } from "./build";
 import { currencyOf, orderRange } from "./budget";
@@ -187,9 +187,6 @@ function foodIntent(instruction: string): { query?: string; kinds?: PlaceKind[] 
   };
 }
 
-const placeScore = (p: Place) =>
-  p.rating !== undefined ? p.rating * Math.log10((p.reviews ?? 0) + 1) : 0;
-
 function candidateLine(p: Place, origin: LatLng, T: (typeof REFINE_TEXT)[Locale]): string {
   const distM = Math.round(haversineM(origin, p));
   const dist = distM < 1000 ? `${Math.max(50, Math.round(distM / 50) * 50)} m` : `${(distM / 1000).toFixed(1)} km`;
@@ -265,7 +262,7 @@ export async function refineTrip(opts: {
         if (p.baseId) return p.baseId === b.id;
         return !p.area || p.area === b.name;
       })
-      .sort((a, c) => placeScore(c) - placeScore(a) || (c.reviews ?? 0) - (a.reviews ?? 0) || haversineM(b.origin, a) - haversineM(b.origin, c))
+      .sort((a, c) => qualityScore(c) - qualityScore(a) || (c.reviews ?? 0) - (a.reviews ?? 0) || haversineM(b.origin, a) - haversineM(b.origin, c))
       .slice(0, MAX_CANDIDATES_PER_BASE);
     return [
       T.baseHeader(b.name, b.id, b.stayLabel),

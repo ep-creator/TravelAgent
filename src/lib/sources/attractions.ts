@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { haversineM, searchPlaces, type Place, type PlaceKind, type SearchOptions } from "../tools/places";
+import { haversineM, qualityScore, searchPlaces, type Place, type PlaceKind, type SearchOptions } from "../tools/places";
 import { SearchBudget, serpSearch, type Source } from "./serpapi";
 import type { Locale } from "@/lib/i18n/locale";
 import { localizeError } from "@/lib/i18n/api";
@@ -229,7 +229,6 @@ function dedupe(places: Place[]): Place[] {
   return kept;
 }
 
-const qualityScore = (p: Place) => (p.rating ?? 0) * Math.log10((p.reviews ?? 0) + 1);
 const foodScore = qualityScore;
 
 function scopeQuery(text: string, base: string): string {

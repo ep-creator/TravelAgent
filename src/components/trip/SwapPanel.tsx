@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { Place } from "@/lib/tools/places";
+import { qualityScore, type Place } from "@/lib/tools/places";
 import { isMealKind } from "@/lib/trip/meals";
 import type { Trip } from "@/lib/trip/schema";
 import { useLocale, useT } from "@/lib/i18n/client";
@@ -61,11 +61,7 @@ export function SwapPanel({
           !isMealKind(p.kind) &&
           (!dayBase || !p.baseId || p.baseId === dayBase),
       )
-      .sort(
-        (a, b) =>
-          (b.rating ?? 0) * Math.log10((b.reviews ?? 0) + 1) -
-          (a.rating ?? 0) * Math.log10((a.reviews ?? 0) + 1),
-      )
+      .sort((a, b) => qualityScore(b) - qualityScore(a))
       .slice(0, 8);
   }, [trip.places, usedIds, item, dayBase]);
   const [request, setRequest] = useState("");

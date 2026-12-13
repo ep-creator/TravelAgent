@@ -1,5 +1,6 @@
 import type { UIMessage } from "ai";
 import { isLogMessage } from "./log";
+import { FINAL_STATES } from "./turn";
 import { isReviewMessage } from "@/lib/review/chat";
 import { MAX_USER_TEXT_CHARS, MAX_USER_TEXTS } from "@/lib/trip/body";
 
@@ -8,8 +9,6 @@ import { MAX_USER_TEXT_CHARS, MAX_USER_TEXTS } from "@/lib/trip/body";
  * em vez de deixar a chamada pendurada.
  */
 export const CHAT_PLACES_DEADLINE_MS = 15_000;
-
-const FINAL_STATES = new Set(["output-available", "output-error"]);
 
 /**
  * Tira do histórico as chamadas de ferramenta que ficaram sem resultado (resposta cortada no meio).

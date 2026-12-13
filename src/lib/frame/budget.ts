@@ -1,7 +1,7 @@
 import type { TravelerProfile } from "@/lib/profile";
 import type { Source } from "@/lib/sources/serpapi";
 import { orderRange } from "@/lib/trip/budget";
-import type { Range } from "@/lib/trip/schema";
+import { plus, times, type Range } from "@/lib/trip/range";
 import type { TripFrame } from "./schema";
 
 export type FrameBudgetLine = {
@@ -22,14 +22,6 @@ export type FrameBudget = {
 const BREAKFAST_FOOD_FACTOR = 0.85;
 
 const ZERO: Range = { low: 0, high: 0 };
-const times = (r: Range, k: number): Range => ({
-  low: r.low * k,
-  high: r.high * k,
-});
-const plus = (a: Range, b: Range): Range => ({
-  low: a.low + b.low,
-  high: a.high + b.high,
-});
 const sum = (rs: Range[]): Range => rs.reduce(plus, ZERO);
 /** Origem comum a todas; misturadas, vale a mais fraca (estimate). */
 const commonSource = (ss: Source[]): Source =>
