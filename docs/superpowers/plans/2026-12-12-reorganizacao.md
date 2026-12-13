@@ -93,7 +93,7 @@ Estas três só movem arquivos (com o teste ao lado) e ajustam imports. Ficam 12
   - Risco: médio; a cota da SerpApi e os prazos são divididos entre as etapas.
   - Como conferir: com `fetch` simulado, as mesmas buscas, na mesma ordem e com os mesmos limites.
   - Depende de: 10.
-- [ ] **12. Separar o plano do modelo e a conferência dos dias** · `refactor/build-dias`
+- [x] **12. Separar o plano do modelo e a conferência dos dias** · `refactor/build-dias`
   - Ganho: `build.ts` abaixo de 400 linhas.
   - Risco: médio; a ordem das passadas decide quais lugares entram em cada dia.
   - Como conferir: com modelo e `fetch` simulados, a mesma viagem gerada antes e depois.

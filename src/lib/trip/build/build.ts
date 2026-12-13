@@ -1,4 +1,4 @@
-import { generateText, Output, type LanguageModel } from "ai";
+import type { LanguageModel } from "ai";
 import { MONTH_NAMES, MONTH_NAMES_EN } from "@/lib/chat/notes";
 import { missingText } from "@/lib/chat/readiness";
 import type { Base, TripFrame } from "@/lib/frame/schema";
@@ -6,24 +6,24 @@ import { missingForItinerary, type TravelerProfile } from "@/lib/profile";
 import { enrichTripImages } from "@/lib/sources/images";
 import { SearchBudget } from "@/lib/sources/serpapi";
 import { getClimate } from "@/lib/tools/climate";
-import { geocode } from "@/lib/tools/geocode";
-import { haversineM, walkMinutes, type Place } from "@/lib/tools/places";
+import { walkMinutes, type Place } from "@/lib/tools/places";
 import { orderRange } from "../budget";
 import { FRAME_REQUIRED } from "../body";
+import { askPlan } from "./ask-plan";
 import { searchAttractions, type SearchContext } from "./attraction-search";
 import { buildBrief } from "./brief";
+import { checkDays } from "./check-days";
 import { dayPlan, MAX_DAYS, type PlannedDay } from "../days";
 import { reconcileLodging } from "../lodging";
 import { searchFood } from "./food-search";
-import { assignMeals, isMealKind } from "./meals";
-import { norm, sameCityBaseIn } from "./place-match";
-import { dayCalendar, planPrompt } from "./plan-prompt";
-import { PlanSchema, type Day, type Item, type Plan, type ProgressEvent, type Trip } from "../schema";
+import { groundStops } from "./ground-stops";
+import { assignMeals } from "./meals";
+import { FREE_OR_MEAL_TITLE_RE, norm, sameCityBaseIn } from "./place-match";
+import type { Day, Plan, ProgressEvent, Trip } from "../schema";
 import { newTripId } from "../store";
 import { BUILD_TEXT } from "./build.text";
 import { localizeError } from "@/lib/i18n/api";
 import { localeOrDefault } from "@/lib/i18n/locale";
-import { describedIn } from "@/lib/i18n/schema";
 
 export class TripInputError extends Error {}
 
@@ -52,16 +52,8 @@ export function withWalkTimes(day: Day, byId: Map<string, Place>): Day {
   };
 }
 
-
 /** Teto de buscas na SerpApi para o roteiro inteiro (atrações + comida). */
 export const TRIP_SEARCHES = 24;
-/** Máximo de dias gerados por chamada ao modelo para manter o mesmo nível de detalhe nos dias finais. */
-const CHUNK_DAYS = 6;
-const FREE_OR_MEAL_TITLE_RE = /\b(livre|descanso|almo[cç]o|jantar|caf[eé] da manh[aã]|free|rest|lunch|dinner|breakfast)\b/i;
-const MAX_AUTO_GROUND_ITEMS = 8;
-const AUTO_GROUND_DIST_M = 120_000;
-const AUTO_GROUND_TIMEOUT_MS = 4_000;
-const ChunkPlanSchema = PlanSchema.pick({ days: true });
 /** Tempo para cada etapa de busca no OpenStreetMap (a rota tem 120 s para tudo, incluindo o clima e o modelo). */
 const PLACES_BUDGET_MS = 30_000;
 /** Buscas reservadas para a comida, por base. */
@@ -171,290 +163,18 @@ async function runDays(opts: GenerateDaysOptions, whole?: WholeTrip): Promise<Ge
   const climate = whole ? await whole.climate() : (opts.climate ?? null);
   signal?.throwIfAborted();
 
-  // 3. plano (modelo): em blocos de até CHUNK_DAYS dias para manter a mesma riqueza até o fim; refeições ficam com o código
+  // 3. plano (modelo): em blocos de poucos dias para manter a mesma riqueza até o fim; refeições ficam com o código
   onProgress({ step: "plan", status: "running" });
-  const climateLine = climate
-    ? w.climateLine(climate.avgHighC, climate.avgLowC, Math.round(climate.rainyDayShare * 100), climate.years.join("–"))
-    : w.climateUnknown;
-  const chunks: PlannedDay[][] = [];
-  for (let start = 0; start < planned.length; start += CHUNK_DAYS) {
-    chunks.push(planned.slice(start, start + CHUNK_DAYS));
-  }
-  const chunkUsedIds = new Set<string>(usedBefore);
-  const chunkUsedTitles: string[] = [...usedTitlesBefore];
-  const aliasesByModelDay = new WeakMap<Plan["days"][number], Map<string, Place>>();
-  let planOverview: Plan["overview"] | null = null;
-  let planCosts: Plan["costs"] | undefined;
-  const planDaysOut: Plan["days"] = [];
-  for (const [ci, chunk] of chunks.entries()) {
-    const chunkBaseIds = new Set(chunk.map((d) => d.base));
-    const chunkBases = bases.filter((b) => chunkBaseIds.has(b.id));
-    const chunkAttractions = new Map<string, Place[]>();
-    for (const b of chunkBases) {
-      const allForBase = byBase.get(b.id) ?? [];
-      const unused = allForBase.filter((p) => !chunkUsedIds.has(p.id));
-      chunkAttractions.set(b.id, unused.length ? unused : allForBase);
-    }
-    const built = planPrompt({
-      brief,
-      climateLine,
-      frame,
-      days: chunk,
-      bases: chunkBases,
-      attractions: chunkAttractions,
-      profile,
-      alreadyUsedTitles: chunkUsedTitles,
-      locale,
-    });
-    const ask = {
-      model,
-      prompt: built.prompt,
-      maxRetries: 1,
-      providerOptions: { google: { thinkingConfig: { thinkingLevel: "medium" } } },
-      abortSignal: signal,
-    };
-    let modelDays: Plan["days"];
-    // a visão geral (e os custos) só no 1º bloco do buildTrip; os outros blocos, e o generateDays, pedem só os dias
-    if (whole && ci === 0) {
-      const { output } = await generateText({ ...ask, output: Output.object({ schema: describedIn(PlanSchema, locale) }) });
-      planOverview = output.overview;
-      planCosts = output.costs;
-      modelDays = output.days;
-    } else {
-      const { output } = await generateText({ ...ask, output: Output.object({ schema: describedIn(ChunkPlanSchema, locale) }) });
-      modelDays = output.days;
-    }
-    planDaysOut.push(...modelDays);
-    for (const d of modelDays) {
-      aliasesByModelDay.set(d, built.aliasToPlace);
-      for (const it of d.items) {
-        const resolved = it.placeId ? (built.aliasToPlace.get(it.placeId.trim().toUpperCase())?.id ?? it.placeId) : null;
-        if (resolved) chunkUsedIds.add(resolved);
-        if (it.title && !FREE_OR_MEAL_TITLE_RE.test(it.title)) chunkUsedTitles.push(it.title);
-      }
-    }
-  }
+  const asked = await askPlan({ model, brief, climate, frame, planned, bases, byBase, profile, usedBefore, usedTitlesBefore, wholeTrip: !!whole, locale, signal });
   signal?.throwIfAborted();
   onProgress({ step: "plan", status: "done" });
 
-  // conferência dos itens do modelo: resolve aliases (P1..Pn), ids exatos e fallback por título; evita dias normais vazios
-  const warnings: string[] = [];
-  let removed = 0;
-  const used = new Set<string>(usedBefore);
-  const usedModelDays = new Set<number>();
-  const resolveModelPlace = (
-    pdBase: string,
-    rawId: string | null,
-    title: string,
-    chunkAliases?: Map<string, Place>,
-  ): Place | undefined => {
-    const candidates: (Place | undefined)[] = [];
-    if (rawId) {
-      const cleanId = rawId.trim();
-      candidates.push(chunkAliases?.get(cleanId.toUpperCase()), byId.get(cleanId), byId.get(`google:${cleanId}`));
-    }
-    const basePool = byBase.get(pdBase) ?? [];
-    const nt = norm(title).trim();
-    if (nt.length >= 4 && !FREE_OR_MEAL_TITLE_RE.test(title)) {
-      candidates.push(
-        basePool.find((p) => !used.has(p.id) && norm(p.name) === nt),
-        basePool.find((p) => !used.has(p.id) && (norm(p.name).includes(nt) || (norm(p.name).length >= 5 && nt.includes(norm(p.name))))),
-      );
-    }
-    return candidates.find((p): p is Place => !!p && sameCityBase(p.baseId, pdBase) && !isMealKind(p.kind) && !used.has(p.id));
-  };
+  // conferência dos itens do modelo; evita dias normais vazios
+  const checkedPlan = checkDays({ planned, lastN, startDate: frame.dates.start, asked, baseById, byBase, byId, sameCityBase, usedBefore, w });
+  let days = checkedPlan.days;
 
-  /** Dia do modelo pelo `n`; pela posição só se aquele índice ainda não foi usado. */
-  const modelDay = (n: number, i: number) => {
-    let k = planDaysOut.findIndex((d, j) => d.n === n && !usedModelDays.has(j));
-    if (k < 0 && i < planDaysOut.length && !usedModelDays.has(i)) k = i;
-    if (k < 0) return undefined;
-    usedModelDays.add(k);
-    return planDaysOut[k];
-  };
-  // Passada 1: resolve tudo o que o modelo já escolheu, garantindo que dias anteriores não roubem paradas dos seguintes
-  const resolvedDays = planned.map((pd, i) => {
-    const md = modelDay(pd.n, i);
-    const mdAliases = md ? aliasesByModelDay.get(md) : undefined;
-    const items: Item[] = [];
-    for (const it of md?.items ?? []) {
-      const p = resolveModelPlace(pd.base, it.placeId, it.title, mdAliases);
-      if (it.placeId && !p) {
-        removed++;
-        continue;
-      }
-      if (!p) {
-        items.push({
-          slot: it.slot,
-          ...(it.time ? { time: it.time } : {}),
-          placeId: null,
-          title: it.title,
-          note: it.note,
-          walkMinFromPrev: null,
-          price: it.price ? orderRange(it.price) : null,
-          role: it.role,
-          ...(it.durationMin !== null && it.durationMin >= 0 && { durationMin: it.durationMin }),
-          ...(it.tip && { tip: it.tip }),
-        });
-        continue;
-      }
-      used.add(p.id);
-      items.push({
-        slot: it.slot,
-        ...(it.time ? { time: it.time } : {}),
-        placeId: p.id,
-        title: p.name,
-        note: it.note,
-        walkMinFromPrev: null,
-        price: it.price ? orderRange(it.price) : null,
-        role: it.role,
-        ...(it.durationMin !== null && it.durationMin >= 0 && { durationMin: it.durationMin }),
-        ...(it.tip && { tip: it.tip }),
-      });
-    }
-    let type: Day["type"] = "travel";
-    let dayItems = items;
-    const isEndpointTravel = pd.type === "travel" && (pd.n === 1 || pd.n === lastN);
-    if (isEndpointTravel) {
-      // chegada ou partida: no máximo 1 atividade com lugar, leve
-      let kept = false;
-      dayItems = items.flatMap((x) => {
-        if (!x.placeId) return [x];
-        if (kept) {
-          removed++;
-          return [];
-        }
-        kept = true;
-        return [{ ...x, role: "secondary" as const }];
-      });
-    } else if (pd.type !== "travel") {
-      // bate-volta só quando a base tem bate-voltas no esqueleto
-      const hasDayTrips = (baseById.get(pd.base)?.dayTrips.length ?? 0) > 0;
-      type = md && (md.type === "free" || (md.type === "daytrip" && hasDayTrips)) ? md.type : "normal";
-    }
-    return { pd, md, type, dayItems };
-  });
-
-  // Passada 2: garante >= 2 visitas/atrações em todo dia intermediário (excluindo chegada e partida) quando há acervo na base
-  let days: Day[] = resolvedDays.map(({ pd, md, type: initType, dayItems: initItems }) => {
-    let type = initType;
-    let dayItems = initItems;
-    const isInteriorDay = pd.n > 1 && pd.n < lastN;
-    let placed = dayItems.filter((x) => x.placeId);
-    if (isInteriorDay && placed.length < 2) {
-      const needed = 2 - placed.length;
-      const cal = dayCalendar(frame.dates.start, pd.n, w);
-      const isOpen = (p: Place) => !cal || !p.closedDays?.includes(cal.weekdayKey);
-      const anchorPlace = placed[0]?.placeId ? byId.get(placed[0].placeId) : undefined;
-      const candidates = (byBase.get(pd.base) ?? [])
-        .filter((p) => !used.has(p.id) && !isMealKind(p.kind))
-        .sort((a, b) => {
-          const openDiff = Number(isOpen(b)) - Number(isOpen(a));
-          if (openDiff !== 0) return openDiff;
-          if (anchorPlace) return haversineM(anchorPlace, a) - haversineM(anchorPlace, b);
-          return 0;
-        });
-      const picks = candidates.slice(0, needed);
-      if (picks.length) {
-        if (type === "free") type = "normal";
-        const usedSlots = new Set(dayItems.map((x) => x.slot));
-        const candidateSlots = (["morning", "afternoon", "sunset"] as const).filter((s) => !usedSlots.has(s));
-        const fillTimes: Record<"morning" | "afternoon" | "sunset", string> = { morning: "09:30", afternoon: "14:30", sunset: "17:00" };
-        const addedItems: Item[] = picks.map((p, idx) => {
-          used.add(p.id);
-          const slot = candidateSlots[idx] ?? "afternoon";
-          return {
-            slot,
-            time: fillTimes[slot],
-            placeId: p.id,
-            title: p.name,
-            note: p.description ?? w.pickedNote(p.name, baseById.get(pd.base)?.name ?? pd.base),
-            walkMinFromPrev: null,
-            price: null,
-            role: placed.length + idx === 0 ? ("anchor" as const) : ("secondary" as const),
-            durationMin: 90,
-            ...(p.openingHours ? { tip: w.hoursTip(p.openingHours) } : {}),
-          };
-        });
-        const cleanExisting = dayItems.filter((x) => x.placeId || !FREE_OR_MEAL_TITLE_RE.test(x.title));
-        const SLOT_ORDER = ["morning", "lunch", "afternoon", "sunset", "evening"] as const;
-        dayItems = [...cleanExisting, ...addedItems].sort((a, b) => SLOT_ORDER.indexOf(a.slot) - SLOT_ORDER.indexOf(b.slot));
-        placed = dayItems.filter((x) => x.placeId);
-      }
-    }
-    if (type === "normal") {
-      const substantive = dayItems.filter((x) => x.placeId || !FREE_OR_MEAL_TITLE_RE.test(x.title));
-      if (!substantive.length) {
-        type = "free";
-        warnings.push(w.dayLeftFree(pd.n));
-      } else if (placed.length && !placed.some((x) => x.role === "anchor")) {
-        placed[0].role = "anchor";
-      }
-    } else if (isInteriorDay && placed.length && !placed.some((x) => x.role === "anchor")) {
-      placed[0].role = "anchor";
-    }
-    return { n: pd.n, type, base: pd.base, title: md?.title ?? w.dayTitle(pd.n), summary: md?.summary ?? "", items: dayItems };
-  });
-  if (removed) warnings.unshift(w.removed(removed));
-
-  // 3b. auto-grounding (apenas em uso real): tenta geocodificar até 8 paradas nomeadas sem placeId antes de buscar comida
-  if (opts.fetchImpl === undefined) {
-    const candidates: Array<{ dayIdx: number; itemIdx: number; base: Base; title: string }> = [];
-    const seenGeo = new Set<string>();
-    for (const [dayIdx, d] of days.entries()) {
-      if (d.type === "free") continue;
-      const b = d.base ? baseById.get(d.base) : undefined;
-      if (!b) continue;
-      for (const [itemIdx, it] of d.items.entries()) {
-        if (it.placeId || FREE_OR_MEAL_TITLE_RE.test(it.title) || it.title.trim().length < 3) continue;
-        const key = `${b.id}|${norm(it.title)}`;
-        if (seenGeo.has(key)) continue;
-        seenGeo.add(key);
-        candidates.push({ dayIdx, itemIdx, base: b, title: it.title });
-        if (candidates.length >= MAX_AUTO_GROUND_ITEMS) break;
-      }
-      if (candidates.length >= MAX_AUTO_GROUND_ITEMS) break;
-    }
-    if (candidates.length) {
-      const resolved = await Promise.allSettled(
-        candidates.map(async (c) => {
-          const timeout = new Promise<null>((r) => setTimeout(() => r(null), AUTO_GROUND_TIMEOUT_MS));
-          const lookup = geocode({ query: c.title }, fetchImpl, locale).then((res) => {
-            if (!res.ok) return null;
-            return res.candidates
-              .map((cand) => ({ cand, d: haversineM(c.base, cand) }))
-              .filter((x) => x.d <= AUTO_GROUND_DIST_M)
-              .sort((a, b) => a.d - b.d)[0] ?? null;
-          });
-          return Promise.race([lookup, timeout]);
-        }),
-      );
-      signal?.throwIfAborted();
-      for (const [i, res] of resolved.entries()) {
-        if (res.status !== "fulfilled" || !res.value) continue;
-        const { cand, d } = res.value;
-        const { dayIdx, itemIdx, base: b } = candidates[i];
-        const placeId = `geo:${cand.id}`;
-        if (!byId.has(placeId)) {
-          byId.set(placeId, {
-            id: placeId,
-            name: candidates[i].title,
-            kind: "sight",
-            latitude: cand.latitude,
-            longitude: cand.longitude,
-            distanceM: Math.round(d),
-            area: b.name,
-            baseId: b.id,
-            source: "osm",
-          });
-        }
-        days[dayIdx].items[itemIdx] = { ...days[dayIdx].items[itemIdx], placeId };
-        if (days[dayIdx].type === "normal" && !days[dayIdx].items.some((x) => x.placeId && x.role === "anchor")) {
-          days[dayIdx].items[itemIdx] = { ...days[dayIdx].items[itemIdx], role: "anchor" };
-        }
-      }
-    }
-  }
+  // 3b. auto-grounding (apenas em uso real), antes de buscar comida
+  if (opts.fetchImpl === undefined) await groundStops({ days, byId, baseById, fetchImpl, locale, signal });
 
   // 4. comida perto das âncoras (até 3 grupos por base) em lotes paralelos de 4 e refeições encaixadas pelo código
   onProgress({ step: "places", status: "running" });
@@ -522,13 +242,13 @@ async function runDays(opts: GenerateDaysOptions, whole?: WholeTrip): Promise<Ge
     finalPlaces = enriched.places;
     coverImage = enriched.coverImage;
   }
-  onProgress({ step: "check", status: "done", ...(warnings.length && { detail: warnings.join(" ") }) });
+  onProgress({ step: "check", status: "done", ...(checkedPlan.warnings.length && { detail: checkedPlan.warnings.join(" ") }) });
 
   return {
     days: checked,
     places: finalPlaces,
-    overview: planOverview ?? { why: "", neighborhoods: [], checklist: [] },
-    ...(planCosts && { costs: planCosts }),
+    overview: asked.overview ?? { why: "", neighborhoods: [], checklist: [] },
+    ...(asked.costs && { costs: asked.costs }),
     ...(coverImage ? { coverImage } : {}),
   };
 }
