@@ -20,7 +20,6 @@ const OVERSIZED = {
   "src/lib/frame/adjust.ts": 643,
   "src/lib/profile.ts": 451,
   "src/lib/review/run.ts": 482,
-  "src/lib/trip/build/build.ts": 623,
 };
 
 const TESTS = ["**/*.test.{ts,tsx}", "**/__fixtures__/**"];
