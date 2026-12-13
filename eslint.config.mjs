@@ -14,13 +14,13 @@ const OVERSIZED = {
   "src/components/map/MapStage.tsx": 651,
   "src/components/trip/ItemRow.tsx": 435,
   "src/components/trip/Logistics.tsx": 448,
-  "src/components/trip/TripView.tsx": 1646,
+  "src/components/trip/TripView.tsx": 1642,
   "src/lib/agent/tools.ts": 730,
   "src/lib/auth/db.ts": 480,
   "src/lib/frame/adjust.ts": 643,
   "src/lib/profile.ts": 451,
   "src/lib/review/run.ts": 482,
-  "src/lib/trip/build.ts": 907,
+  "src/lib/trip/build.ts": 901,
 };
 
 const TESTS = ["**/*.test.{ts,tsx}", "**/__fixtures__/**"];

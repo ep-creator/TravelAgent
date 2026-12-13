@@ -1,4 +1,5 @@
 import { generateText, Output, type LanguageModel } from "ai";
+import { MONTH_NAMES, MONTH_NAMES_EN } from "@/lib/chat/notes";
 import { missingText } from "@/lib/chat/readiness";
 import type { Base, TripFrame } from "@/lib/frame/schema";
 import { missingForItinerary, type TravelerProfile } from "@/lib/profile";
@@ -8,10 +9,11 @@ import { SearchBudget } from "@/lib/sources/serpapi";
 import { stripAccents } from "@/lib/text";
 import { getClimate } from "@/lib/tools/climate";
 import { geocode } from "@/lib/tools/geocode";
-import { haversineM, type LatLng, type Place } from "@/lib/tools/places";
+import { haversineM, walkMinutes, type LatLng, type Place } from "@/lib/tools/places";
 import { currencyOf, orderRange } from "./budget";
 import { FRAME_REQUIRED } from "./body";
 import { buildBrief } from "./brief";
+import { WEEKDAY_KEYS } from "./checks";
 import { dayPlan, type PlannedDay } from "./days";
 import { reconcileLodging } from "./lodging";
 import { assignMeals, isMealKind, MEAL_RADIUS_M } from "./meals";
@@ -24,25 +26,19 @@ import { describedIn } from "@/lib/i18n/schema";
 
 export class TripInputError extends Error {}
 
-const WALK_M_PER_MIN = 80;
 export const MAX_DAYS = 14;
-const MONTHS = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
-const MONTHS_EN = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+
 const norm = (s: string) => stripAccents(s.toLowerCase());
 
 export function monthFromProfile(profile: TravelerProfile): number | null {
   const iso = profile.when?.startDate?.match(/^\d{4}-(\d{2})/);
   if (iso) return Number(iso[1]);
   const m = profile.when?.month ? norm(profile.when.month) : "";
-  const i = MONTHS.findIndex((name) => m.includes(norm(name)));
+  const i = MONTH_NAMES.findIndex((name) => m.includes(norm(name)));
   if (i >= 0) return i + 1;
   // perfis em inglês: nome inteiro do mês, como palavra ("May", "late November")
-  const en = MONTHS_EN.findIndex((name) => new RegExp(`\\b${name}\\b`).test(m));
+  const en = MONTH_NAMES_EN.findIndex((name) => new RegExp(`\\b${name.toLowerCase()}\\b`).test(m));
   return en >= 0 ? en + 1 : null;
-}
-
-export function walkMinutes(a: Place, b: Place) {
-  return Math.max(1, Math.round(haversineM(a, b) / WALK_M_PER_MIN));
 }
 
 /** Recalcula os minutos a pé entre paradas consecutivas que têm lugar. */
@@ -125,8 +121,6 @@ function formatDist(distM: number, dir: string, refLabel: string): string {
   const d = distM < 1000 ? `${Math.max(50, Math.round(distM / 50) * 50)} m` : `${(distM / 1000).toFixed(1)} km`;
   return `${d}${dir ? ` ${dir}` : ""} ${refLabel}`;
 }
-
-const WEEKDAY_KEYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"] as const;
 
 function dayCalendar(startIso: string, n: number, w: W): { dateLabel: string; weekdayKey: string; weekdayPt: string } | null {
   const m = startIso.match(/^(\d{4})-(\d{2})-(\d{2})/);

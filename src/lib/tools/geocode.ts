@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { Locale } from "@/lib/i18n/locale";
 import { stripAccents } from "@/lib/text";
+import { USER_AGENT } from "./user-agent";
 
 /**
  * Geocodificação via Open-Meteo (dados GeoNames). Sem chave de API.
@@ -42,7 +43,6 @@ export type DestinationKind = "city" | "region" | "country";
 const COUNTRY_CODES = new Set(["PCL", "PCLI", "PCLD", "PCLF", "PCLS", "PCLIX"]);
 const REGION_CODES = new Set(["ADM1", "ADM2", "ADMD", "RGN", "ISL", "ISLS", "MTS", "MT", "AREA", "VAL", "PEN", "CST", "PRK", "LKS", "CONT", "ZN"]);
 const NOMINATIM_ENDPOINT = "https://nominatim.openstreetmap.org/search";
-const USER_AGENT = "TravelAgent/0.2 (projeto pessoal; +https://github.com)";
 const SMALL_PLACE_MAX_POP = 50_000;
 
 const NominatimResult = z.object({

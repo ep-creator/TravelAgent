@@ -28,7 +28,8 @@ function labelsOf(changes: unknown): string[] {
   return changes.flatMap((c) => (c && typeof (c as { label?: unknown }).label === "string" ? [(c as { label: string }).label] : []));
 }
 
-const FINAL_STATES = new Set(["output-available", "output-error"]);
+/** A ferramenta terminou (com resultado ou erro); qualquer outro estado foi cortado no meio. */
+export const FINAL_STATES = new Set(["output-available", "output-error"]);
 
 /**
  * `aborted`: a resposta foi cortada (Parar, conexão caída). Uma ferramenta de escrita que já tinha começado e ficou

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { SOURCES } from "../sources/source";
+import { USER_AGENT } from "./user-agent";
 
 /**
  * Lugares reais perto de um ponto, via Overpass API (dados do OpenStreetMap, sem chave).
@@ -31,7 +32,6 @@ function healthyFirst(urls: string[], t: number): string[] {
   };
   return [...urls.filter((u) => !resfriado(u)), ...urls.filter(resfriado)];
 }
-const USER_AGENT = "TravelAgent/0.2 (projeto pessoal; +https://github.com)";
 
 /** Servidores Overpass, na ordem de tentativa (lista separada por vírgula em OVERPASS_URLS). */
 export function overpassEndpoints(env?: string): string[] {
@@ -107,6 +107,16 @@ export function haversineM(a: LatLng, b: LatLng): number {
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.latitude)) * Math.cos(rad(b.latitude)) * Math.sin(dLng / 2) ** 2;
   return Math.round(2 * R * Math.asin(Math.sqrt(h)));
 }
+
+const WALK_M_PER_MIN = 80;
+
+/** Minutos a pé em linha reta, arredondados; no mínimo 1. */
+export function walkMinutes(a: LatLng, b: LatLng): number {
+  return Math.max(1, Math.round(haversineM(a, b) / WALK_M_PER_MIN));
+}
+
+/** Nota × log10(avaliações + 1): boa nota com muita avaliação na frente. Sem nota ou sem avaliações, 0. */
+export const qualityScore = (p: { rating?: number; reviews?: number }): number => (p.rating ?? 0) * Math.log10((p.reviews ?? 0) + 1);
 
 /** Consulta por filtros Overpass já prontos (cada um vira `nwr<filtro>["name"](around…)`). */
 function overpassQueryFor(input: { latitude: number; longitude: number; radiusM: number; filters: string[]; limit: number }) {

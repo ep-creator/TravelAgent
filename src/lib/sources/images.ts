@@ -1,6 +1,6 @@
 import type { Place } from "../tools/places";
+import { USER_AGENT } from "../tools/user-agent";
 
-const USER_AGENT = "TravelAgent/0.2 (projeto pessoal; +https://github.com)";
 const WIKI_TIMEOUT_MS = 3000;
 const ENRICH_TIMEOUT_MS = 4000;
 const MAX_ANCHOR_LOOKUPS = 5;

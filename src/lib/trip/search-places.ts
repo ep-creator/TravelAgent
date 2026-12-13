@@ -2,7 +2,7 @@ import { z } from "zod";
 import { findAttractions, findFood } from "@/lib/sources/attractions";
 import { SearchBudget } from "@/lib/sources/serpapi";
 import { fold } from "@/lib/text";
-import { haversineM, type LatLng, type Place } from "@/lib/tools/places";
+import { haversineM, qualityScore, type LatLng, type Place } from "@/lib/tools/places";
 import { isMealKind } from "./meals";
 import type { Trip } from "./schema";
 import { localeOrDefault } from "@/lib/i18n/locale";
@@ -59,7 +59,6 @@ function matchScore(p: Place, tokens: string[]): number {
   return hits;
 }
 
-const qualityScore = (p: Place) => (p.rating ?? 0) * Math.log10((p.reviews ?? 0) + 1);
 
 /**
  * Busca lugares reais (catálogo da viagem + Google Maps / OpenStreetMap) perto da base do dia

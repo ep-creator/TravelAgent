@@ -11,7 +11,7 @@ import { useMapMode } from "@/lib/map/view";
 import { monthName } from "@/lib/chat/notes";
 import type { TurnEffect } from "@/lib/chat/turn";
 import { placeParts } from "@/lib/profile-rows";
-import type { Place } from "@/lib/tools/places";
+import { qualityScore, type Place } from "@/lib/tools/places";
 import { currencyOf, estimateBudget, formatRange, peopleOf } from "@/lib/trip/budget";
 import { checkTrip } from "@/lib/trip/checks";
 import { countByBase, countByDay, firstFindingAt } from "@/lib/review/chat";
@@ -1154,11 +1154,7 @@ function DayTimeline({
     () =>
       trip.places
         .filter((p) => !usedAnywhere.has(p.id) && !isMealKind(p.kind) && (!day.base || !p.baseId || p.baseId === day.base))
-        .sort(
-          (a, b) =>
-            (b.rating ?? 0) * Math.log10((b.reviews ?? 0) + 1) -
-            (a.rating ?? 0) * Math.log10((a.reviews ?? 0) + 1),
-        ),
+        .sort((a, b) => qualityScore(b) - qualityScore(a)),
     [trip.places, usedAnywhere, day.base],
   );
   const [poolOpen, setPoolOpen] = useState(day.type !== "travel" && placedCount === 0);

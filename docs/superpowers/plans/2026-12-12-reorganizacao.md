@@ -43,7 +43,7 @@ Base medida em 12/12/2026, na `dev` (`52402d1`): 1.314 testes passando, 11 arqui
   - Risco: baixo; nem todas cortam espaços ou trocam hífens, e isso precisa continuar igual.
   - Como conferir: comparar o resultado antigo e o novo, lugar por lugar, com nomes acentuados, espaços nas pontas e texto vazio.
   - Depende de: 1.
-- [ ] **4. Juntar valores e contas repetidos em `src/lib`** · `refactor/repeticoes-lib`
+- [x] **4. Juntar valores e contas repetidos em `src/lib`** · `refactor/repeticoes-lib`
   - Meses, dias da semana, ritmo a pé, nota de qualidade, contas de faixa (`times`, `plus`), `FINAL_STATES` e `USER_AGENT`.
   - Não juntar o que só parece igual: `scaleRange` de `stays.ts` arredonda; `MAX_DISMISSED`, `OSM_RADIUS_M`, `monthOf` e `formatDist` são coisas diferentes com o mesmo nome.
   - Ganho: um lugar para cada valor.

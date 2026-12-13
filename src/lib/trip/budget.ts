@@ -4,7 +4,8 @@ import type { TravelerProfile } from "@/lib/profile";
 import type { Source } from "@/lib/sources/serpapi";
 import type { PlaceKind } from "@/lib/tools/places";
 import { isMealKind } from "./meals";
-import type { Range, Trip } from "./schema";
+import { plus, times, type Range } from "./range";
+import type { Trip } from "./schema";
 
 /** Pessoas assumidas quando o perfil diz o tipo do grupo mas não o tamanho. */
 export const PEOPLE_BY_TYPE: Record<NonNullable<TravelerProfile["party"]>["type"], number> = { solo: 1, couple: 2, family: 3, friends: 3 };
@@ -47,9 +48,6 @@ export function orderRange(r: Range): Range {
 
 /** Refeição (restaurante, café, mercado): o preço já está na linha diária de comida. */
 const isMealKindId = (kind: PlaceKind | undefined) => !!kind && isMealKind(kind);
-
-const times = (r: Range, k: number): Range => ({ low: r.low * k, high: r.high * k });
-const plus = (a: Range, b: Range): Range => ({ low: a.low + b.low, high: a.high + b.high });
 
 /**
  * Orçamento estimado somado pelo código (não confia em total do modelo):
