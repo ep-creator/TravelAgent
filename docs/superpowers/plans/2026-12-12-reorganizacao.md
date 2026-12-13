@@ -134,7 +134,7 @@ Estas três só movem arquivos (com o teste ao lado) e ajustam imports. Ficam 12
 
 ## Chat G: escritas da viagem (18)
 
-- [ ] **18. Levar salvar, desfazer e conflito de versão para um hook** · `refactor/tripview-escritas`
+- [x] **18. Levar salvar, desfazer e conflito de versão para um hook** · `refactor/tripview-escritas`
   - **Antes de mover:** escrever testes para salvar, desfazer e conflito de versão, e vê-los passar com o código atual. Só então mover, sem alterar os testes. Vão num commit anterior ao da mudança.
   - Não há biblioteca de teste de componente instalada. Se os testes precisarem de uma, perguntar antes: é dependência nova.
   - Ganho: a lógica mais delicada da tela fica isolada e testada; `TripView.tsx` perto de 400 linhas.
