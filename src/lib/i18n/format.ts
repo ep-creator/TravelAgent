@@ -18,10 +18,6 @@ export const numberFmt = (l: Locale, opts?: Intl.NumberFormatOptions) =>
 /** Notas (4,5 / 4.5): sempre uma casa decimal. */
 export const ratingFmt = (l: Locale) => numberFmt(l, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
-/** Moeda no formato do idioma. */
-export const currencyFmt = (l: Locale, currency: string, opts?: Intl.NumberFormatOptions) =>
-  numberFmt(l, { style: "currency", currency, ...opts });
-
 /** Datas no formato do idioma. */
 export const dateFmt = (l: Locale, opts?: Intl.DateTimeFormatOptions) =>
   cached(`d|${l}|${JSON.stringify(opts ?? {})}`, () => new Intl.DateTimeFormat(intlTag(l), opts));

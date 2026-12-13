@@ -25,7 +25,10 @@ const ORIGIN = "\u0000origem";
 const prevBase = (days: { base?: string }[], i: number) => (i === 0 ? ORIGIN : (days[i - 1]?.base ?? ""));
 
 /**
- * Casamento dos dias antigos com o plano novo; `from` guarda, para cada `n` novo mantido, o índice do dia antigo.
+ * Casa os dias que a viagem já tem com o novo plano de dias: para cada dia novo, na ordem, pega o primeiro dia antigo
+ * ainda livre da mesma base e do mesmo tipo de deslocamento (`travel` ou não). Quem casa fica (com o `n` novo);
+ * o resto precisa ser gerado. Assim, menos noites cortam os últimos dias normais da base e mais noites acrescentam no fim dela.
+ * Pura: não muta as entradas. `from` guarda, para cada `n` novo mantido, o índice do dia antigo.
  * Um dia de deslocamento só casa se chega da mesma base (ou da origem, no dia 1): o texto dele descreve aquele trecho,
  * e um trecho que mudou (base vizinha removida, adicionada ou trocada) pede o dia gerado de novo.
  */
@@ -52,18 +55,6 @@ function matchDays(oldDays: Day[], next: PlannedDay[]) {
     from.set(pd.n, i);
   }
   return { kept, from, toGenerate };
-}
-
-/**
- * Casa os dias que a viagem já tem com o novo plano de dias: para cada dia novo, na ordem, pega o primeiro dia antigo
- * ainda livre da mesma base e do mesmo tipo de deslocamento (`travel` ou não). Quem casa fica (com o `n` novo);
- * o resto precisa ser gerado. Assim, menos noites cortam os últimos dias normais da base e mais noites acrescentam no fim dela.
- * Dia de deslocamento que agora chega de outra base (ou deixou de ser o 1º da viagem, ou passou a ser) é gerado de novo.
- * Pura: não muta as entradas.
- */
-export function partitionDays(oldDays: Day[], next: PlannedDay[]): { kept: Map<number, Day>; toGenerate: PlannedDay[] } {
-  const { kept, toGenerate } = matchDays(oldDays, next);
-  return { kept, toGenerate };
 }
 
 /** Mês (1 a 12) da data AAAA-MM-DD; inválida: undefined. */

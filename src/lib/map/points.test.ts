@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boundsOf, partialLine, planPins, routeToGeoJSON, sameRoute, type MapPoint } from "./points";
+import { boundsOf, partialLine, planPins, routeToGeoJSON, type MapPoint } from "./points";
 
 const pts: MapPoint[] = [
   { id: "a", name: "A", latitude: -8.06, longitude: -34.87, label: "1" },
@@ -64,21 +64,6 @@ describe("partialLine", () => {
       [10, 5],
     ]);
     expect(partialLine(line, 1)).toEqual(line);
-  });
-});
-
-describe("sameRoute", () => {
-  const a = { id: "a", name: "a", latitude: 1, longitude: 2 };
-  const b = { id: "b", name: "b", latitude: 3, longitude: 4 };
-  it("mesma sequência de coordenadas: não precisa redesenhar", () => {
-    expect(sameRoute([[2, 1], [4, 3]], [a, b])).toBe(true);
-  });
-  it("ordem ou pontos diferentes: redesenha", () => {
-    expect(sameRoute([[4, 3], [2, 1]], [a, b])).toBe(false);
-    expect(sameRoute([], [a, b])).toBe(false);
-  });
-  it("um ponto fora do traçado não muda a rota desenhada", () => {
-    expect(sameRoute([[2, 1], [4, 3]], [a, b, { id: "p", name: "p", latitude: 9, longitude: 9, offRoute: true }])).toBe(true);
   });
 });
 
