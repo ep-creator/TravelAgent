@@ -155,13 +155,13 @@ Estas três só movem arquivos (com o teste ao lado) e ajustam imports. Ficam 12
 
 Só quando outra mudança passar pelo arquivo. Até lá, o teto do lint impede que cresçam.
 
-| # | Arquivo | Linhas |
-|---|---|---|
-| 20 | `src/lib/frame/adjust.ts` | 643 |
-| 21 | `src/lib/review/run.ts` | 483 |
-| 22 | `src/lib/auth/db.ts` | 480 |
-| 23 | `src/lib/profile.ts` | 452 |
-| 24 | `src/components/frame/FrameCard.tsx` | 476 |
-| 25 | `src/components/trip/Logistics.tsx` | 448 |
-| 26 | `src/components/trip/ItemRow.tsx` | 435 |
-| 27 | `src/components/map/MapStage.tsx` | 651 |
+| # | Arquivo | Linhas | Feita |
+|---|---|---|---|
+| 20 | `src/lib/frame/adjust.ts` | 643 | [ ] |
+| 21 | `src/lib/review/run.ts` | 483 | [ ] |
+| 22 | `src/lib/auth/db.ts` | 480 | [ ] |
+| 23 | `src/lib/profile.ts` | 452 | [ ] |
+| 24 | `src/components/frame/FrameCard.tsx` | 476 | [x] seções em `src/components/frame/card/` |
+| 25 | `src/components/trip/Logistics.tsx` | 448 | [ ] |
+| 26 | `src/components/trip/ItemRow.tsx` | 435 | [x] resolvida por `fix/texto-perdido-ao-salvar`: 268 linhas |
+| 27 | `src/components/map/MapStage.tsx` | 651 | [ ] |
