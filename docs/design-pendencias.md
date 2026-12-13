@@ -8,7 +8,7 @@ Retrato do commit `0a87b07`, de 12/12/2026. Os números de linha envelhecem; o n
 
 | Id | Prio. | O que o código faz hoje | Onde | Alvo |
 |---|---|---|---|---|
-| P1 | A | Oito botões principais usam `bg-accent`; os outros usam `bg-ink`. No esqueleto, os dois aparecem juntos. | `AdminPanel:162`, `InviteForm:125`, `SetupForm:124`, `Concierge:293`, `FrameCard:422`, `AddStopForm:173`, `TripView:706` e `1222` | Tinta em todos |
+| P1 | A | Oito botões principais usam `bg-accent`; os outros usam `bg-ink`. No esqueleto, os dois aparecem juntos. | `AdminPanel:162`, `InviteForm:125`, `SetupForm:124`, `Concierge:293`, `CardActions:14`, `AddStopForm:173`, `TripView:706` e `1222` | Tinta em todos |
 | P2 | A | Excluir usa `--warn`. `--route` e `--danger` não existem; a cor da rota está fixa em `src/lib/map/style.ts:225`. | `Hero`, `TripView`, `AdminPanel`, `SwapPanel`, `ItemRow` | Criar os dois tokens |
 | P3 | A | `--warn` claro é #b55c1b (contraste 4,1). `--muted` escuro é #8294a8 (4,3 sobre `soft`). | `src/app/globals.css` | #a04f14 e #8e9fb3 |
 | P4 | B | O indicador de achado usa `accent` na lista de dias e `warn` no cartão. | `TripView:913` e `1203` | `warn` nos dois |
@@ -24,7 +24,7 @@ Retrato do commit `0a87b07`, de 12/12/2026. Os números de linha envelhecem; o n
 | P14 | A | 128 `<button>` em 21 arquivos, sem componente compartilhado. | `src/components` | Um componente com as quatro variantes |
 | P15 | B | Cinco ações com o mesmo peso no topo da viagem, com excluir entre elas. | `TripView` | Duas ações e um menu |
 | P16 | C | "Enviar" vazio fica ativo na conversa nova e desativado na gaveta. | `Concierge:336` | Desativado nos dois |
-| P17 | C | O item selecionado usa tinta cheia. | `FrameCard:256`, `AddStopForm:117` e `124` | `soft` com contorno |
+| P17 | C | O item selecionado usa tinta cheia. | `LodgingSection:45`, `AddStopForm:117` e `124` | `soft` com contorno |
 | P18 | C | O exemplo do campo da home é cortado em 390 px. | `Hero` | Texto mais curto |
 | P19 | B | Datas em formato técnico: "2026-12-29 → 2027-01-15". | `src/lib/profile-rows.ts:74` | Data por extenso |
 | P20 | C | O pino cobre o nome da cidade, e o destino aparece duas vezes. | `MapStage` | Um nome, visível |
