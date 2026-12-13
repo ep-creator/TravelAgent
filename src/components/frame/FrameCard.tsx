@@ -2,17 +2,17 @@
 
 import { useId, useState } from "react";
 import { frameBudget, frameDays } from "@/lib/frame/budget";
-import { flightFacts, flightLink, frameMessagesFor, sourceMark } from "@/lib/frame/client";
+import { flightFacts, flightLink, frameMessagesFor } from "@/lib/frame/client";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { numberFmt, ratingFmt } from "@/lib/i18n/format";
 import type { Locale } from "@/lib/i18n/locale";
 import { areaPeek, keepsPeek, stayPeek, type FramePeek } from "@/lib/frame/map";
 import type { Base, TripFrame } from "@/lib/frame/schema";
 import type { TravelerProfile } from "@/lib/profile";
-import type { Source } from "@/lib/sources/serpapi";
 import { formatRange } from "@/lib/trip/budget";
 import type { Range } from "@/lib/trip/schema";
 import { PlacePhoto } from "../PlacePhoto";
+import { Price } from "../trip/logistics/Price";
 
 type Props = {
   frame: TripFrame;
@@ -36,18 +36,6 @@ function day(iso: string, locale: Locale): string {
   const [y, mo, d] = iso.split("-");
   if (!(y && mo && d)) return iso;
   return locale === "en" ? `${mo}/${d}` : `${d}/${mo}`;
-}
-
-/** Um valor com a marca da origem logo depois, discreta. */
-function Price({ range, currency, source, fetchedAt, suffix }: { range: Range; currency: string; source: Source; fetchedAt?: string; suffix?: string }) {
-  const locale = useLocale();
-  return (
-    <span>
-      <span className="whitespace-nowrap tabular-nums text-ink">{formatRange(range, currency, locale)}</span>
-      {suffix && <span className="text-muted"> {suffix}</span>}{" "}
-      <span className="whitespace-nowrap text-[11px] uppercase tracking-wide text-muted">{sourceMark(source, fetchedAt, locale)}</span>
-    </span>
-  );
 }
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
