@@ -48,7 +48,7 @@ describe("dictionaries", () => {
 
 describe("aviso das noites (M8)", () => {
   it("diz a base mudada e, entre parênteses, as que pagaram ou receberam a noite (pt e en)", async () => {
-    const { nightShifts, nightShiftsText } = await import("@/lib/trip/night-limits");
+    const { nightShifts, nightShiftsText } = await import("@/lib/trip/rules/night-limits");
     const before = [{ id: "lisboa", name: "Lisboa", nights: 3 }, { id: "porto", name: "Porto", nights: 2 }];
     const after = [{ id: "lisboa", name: "Lisboa", nights: 2 }, { id: "porto", name: "Porto", nights: 3 }];
     const others = nightShiftsText(nightShifts(before, after, "porto"));

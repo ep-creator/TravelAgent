@@ -17,7 +17,7 @@ Next.js 16, React 19, AI SDK com Gemini e SQLite (contas); viagens em arquivos J
 
 - `src/lib/frame` é o **esqueleto** (cidades, trechos, voo, hospedagem), aprovado antes do roteiro. `src/lib/trip` é o **roteiro** dia a dia.
 - `src/lib/trip/engine` é o caminho único para mudar uma viagem, pela tela ou pela conversa.
-- `src/lib/review` é o revisor com IA; `policy.ts` decide o que ele corrige sozinho. `src/lib/trip/checks.ts` são as checagens sem IA.
+- `src/lib/review` é o revisor com IA; `policy.ts` decide o que ele corrige sozinho. `src/lib/trip/rules/checks.ts` são as checagens sem IA.
 - `src/lib/sources` usa a SerpApi, com cota e reserva gratuita. `src/lib/tools` são as fontes sem chave.
 
 ## Comandos
@@ -35,7 +35,7 @@ Ao terminar, diga o que mudou, o que rodou e o resultado, e o que ficou pendente
 ## Regras fixas
 
 1. **Nada inventado.** Lugar, hotel, nota e horário vêm de uma fonte real. Preço estimado é sempre faixa, marcada como estimativa; totais são somados por código, nunca pelo modelo. Sem dado, a tela diz que não tem.
-2. **Regra do viajante é obrigatória**, não preferência. Leia as regras com `effectiveRules` (`src/lib/trip/traveler-rules.ts`), que inclui as automáticas. Se não der para cumprir, o app avisa; nunca quebra em silêncio.
+2. **Regra do viajante é obrigatória**, não preferência. Leia as regras com `effectiveRules` (`src/lib/trip/rules/traveler-rules.ts`), que inclui as automáticas. Se não der para cumprir, o app avisa; nunca quebra em silêncio.
 3. **Todo texto em PT e EN, na mesma mudança.**
    - Interface: `src/lib/i18n/dict/pt.ts` e `en.ts`.
    - Erros de API: `src/lib/i18n/api.ts`.

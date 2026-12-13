@@ -13,7 +13,7 @@ import { frameBudget } from "./budget";
 import { addDays, baseIds, buildFlights, checkInDates, dateLabel, daysBetween, FRAME_NOTES, framePeople, parseIsoDate, runPlanner, searchStaysFor, toBase, toLeg } from "./build";
 import type { Locale } from "@/lib/i18n/locale";
 import { carAllowed, FrameError, maxBases } from "./rules";
-import { parkingNeed } from "@/lib/trip/traveler-rules";
+import { parkingNeed } from "@/lib/trip/rules/traveler-rules";
 import type { Leg, TripFrame } from "./schema";
 
 /** Prazo de `proposeFrame`: 150 s (2,5 min) para a planejadora + 15 s reservados para as buscas, dentro de maxDuration 240 s da conversa (/api/trips/[id]/chat). */

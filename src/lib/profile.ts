@@ -1,8 +1,8 @@
 import { z } from "zod";
 import type { Locale } from "@/lib/i18n/locale";
 import { same } from "@/lib/text";
-import { addFacts as appendFacts, FactTextSchema, MAX_FACTS, TravelerFactSchema } from "@/lib/trip/traveler-facts";
-import { newRuleId, RuleInputSchema, TravelerRuleSchema } from "@/lib/trip/traveler-rules";
+import { addFacts as appendFacts, FactTextSchema, MAX_FACTS, TravelerFactSchema } from "@/lib/trip/rules/traveler-facts";
+import { newRuleId, RuleInputSchema, TravelerRuleSchema } from "@/lib/trip/rules/traveler-rules";
 
 /**
  * Traveler DNA — o que a agente sabe sobre a viagem.

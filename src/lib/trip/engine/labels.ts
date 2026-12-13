@@ -1,5 +1,5 @@
 import type { Locale } from "@/lib/i18n/locale";
-import { nightShiftsText, type NightShift } from "../night-limits";
+import { nightShiftsText, type NightShift } from "../rules/night-limits";
 import type { TripOp } from "./ops";
 
 /**

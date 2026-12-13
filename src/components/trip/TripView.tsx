@@ -13,7 +13,7 @@ import type { TurnEffect } from "@/lib/chat/turn";
 import { placeParts } from "@/lib/profile-rows";
 import { qualityScore, type Place } from "@/lib/tools/places";
 import { currencyOf, estimateBudget, formatRange, peopleOf } from "@/lib/trip/budget";
-import { checkTrip } from "@/lib/trip/checks";
+import { checkTrip } from "@/lib/trip/rules/checks";
 import { countByBase, countByDay, firstFindingAt } from "@/lib/review/chat";
 import { badgeLabel, dayHeader, dayMapPoints, dayMobilitySummary } from "@/lib/trip/dayview";
 import type { TripOp } from "@/lib/trip/engine/ops";

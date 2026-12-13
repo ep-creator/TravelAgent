@@ -36,7 +36,7 @@ describe("describeOps (M-b)", () => {
       const imports = readFileSync(file, "utf8").match(/^import .*$/gm) ?? [];
       for (const line of imports) {
         if (line.startsWith("import type ")) continue;
-        expect(line).toMatch(/from "\.\.\/night-limits";$/);
+        expect(line).toMatch(/from "\.\.\/rules\/night-limits";$/);
       }
     }
   });

@@ -7,7 +7,7 @@ import { SearchBudget } from "@/lib/sources/serpapi";
 import { same } from "@/lib/text";
 import { buildBrief } from "@/lib/trip/brief";
 import { RangeSchema } from "@/lib/trip/schema";
-import { parkingNeed } from "@/lib/trip/traveler-rules";
+import { parkingNeed } from "@/lib/trip/rules/traveler-rules";
 import { adj, ADJUST_SEARCH_LIMIT, FrameChangeError, shiftNights } from "./adjust";
 import { frameBudget, frameDays } from "./budget";
 import { checkInDates, FRAME_NOTES, freshId, PLANNER_MIN_MS, SEARCH_RESERVE_MS, searchStaysFor, toBase, toLeg } from "./build";

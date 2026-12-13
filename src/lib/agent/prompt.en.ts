@@ -3,7 +3,7 @@ import { missingForFrame, nextTopic, topicLabel, topicName } from "@/lib/profile
 import type { TripFrame } from "@/lib/frame/schema";
 import { frameSummary } from "@/lib/frame/summary";
 import type { Trip } from "@/lib/trip/schema";
-import { effectiveRules, ruleLines } from "@/lib/trip/traveler-rules";
+import { effectiveRules, ruleLines } from "@/lib/trip/rules/traveler-rules";
 import { profileForPrompt, readyTripSummary } from "./trip-summary";
 
 /**

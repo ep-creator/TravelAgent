@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { PlaceSchema, type Place } from "@/lib/tools/places";
-import { newRuleId, RuleInputSchema } from "./traveler-rules";
-import { addFacts, FactTextSchema, hasFact, MAX_FACTS } from "./traveler-facts";
+import { newRuleId, RuleInputSchema } from "./rules/traveler-rules";
+import { addFacts, FactTextSchema, hasFact, MAX_FACTS } from "./rules/traveler-facts";
 import { withWalkTimes } from "./build";
 import { SLOTS, type Day, type Item, type Slot, type Trip } from "./schema";
 

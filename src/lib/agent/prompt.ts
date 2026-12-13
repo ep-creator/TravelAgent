@@ -4,7 +4,7 @@ import type { TripFrame } from "@/lib/frame/schema";
 import { frameSummary } from "@/lib/frame/summary";
 import type { Locale } from "@/lib/i18n/locale";
 import { tripStage, type Trip } from "@/lib/trip/schema";
-import { effectiveRules, ruleLines } from "@/lib/trip/traveler-rules";
+import { effectiveRules, ruleLines } from "@/lib/trip/rules/traveler-rules";
 import { readySystemPromptEn, systemPromptEn } from "./prompt.en";
 import { profileForPrompt, readyTripSummary } from "./trip-summary";
 
