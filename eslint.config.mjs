@@ -11,7 +11,6 @@ const maxLines = (max) => ({ "max-lines": ["error", { max }] });
 /** Arquivos que já passavam do limite: o teto é o tamanho de hoje. Só diminui; com até 400 linhas, apague a entrada. */
 const OVERSIZED = {
   "src/components/map/MapStage.tsx": 651,
-  "src/components/trip/Logistics.tsx": 446,
   "src/components/trip/TripView.tsx": 413,
   "src/lib/auth/db.ts": 480,
   "src/lib/frame/adjust.ts": 643,

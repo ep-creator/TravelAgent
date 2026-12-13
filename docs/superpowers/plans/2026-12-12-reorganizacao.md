@@ -162,6 +162,6 @@ Só quando outra mudança passar pelo arquivo. Até lá, o teto do lint impede q
 | 22 | `src/lib/auth/db.ts` | 480 | [ ] |
 | 23 | `src/lib/profile.ts` | 452 | [ ] |
 | 24 | `src/components/frame/FrameCard.tsx` | 476 | [x] seções em `src/components/frame/card/` |
-| 25 | `src/components/trip/Logistics.tsx` | 448 | [ ] |
+| 25 | `src/components/trip/Logistics.tsx` | 448 | [x] blocos em `src/components/trip/logistics/` |
 | 26 | `src/components/trip/ItemRow.tsx` | 435 | [x] resolvida por `fix/texto-perdido-ao-salvar`: 268 linhas |
 | 27 | `src/components/map/MapStage.tsx` | 651 | [ ] |
