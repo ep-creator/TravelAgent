@@ -20,7 +20,7 @@ Base medida em 12/12/2026, na `dev` (`52402d1`): 1.314 testes passando, 11 arqui
 
 ## Chat A: proteger e limpar (1 e 2)
 
-- [ ] **1. O lint cobra sozinho as regras do AGENTS.md** · `chore/lint-regras`
+- [x] **1. O lint cobra sozinho as regras do AGENTS.md** · `chore/lint-regras`
   - Ignorar `.claude/`; limite de 400 linhas, com teto no tamanho atual para os 11 arquivos que já passam; imports proibidos em componente; `store.save` só onde já existe. Corrigir a linha do AGENTS.md sobre `npm run lint`.
   - Ganho: `npm run lint` cai de 650 erros para 0 e barra recaídas.
   - Risco: baixo, só configuração. O lint só vê imports diretos, não os indiretos.
