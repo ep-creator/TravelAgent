@@ -2,11 +2,11 @@ import type { TripFrame } from "@/lib/frame/schema";
 import { frameSummary } from "@/lib/frame/summary";
 import type { Locale } from "@/lib/i18n/locale";
 import { storedFindings } from "@/lib/review/schema";
-import { checkTrip, WEEKDAY, weekdayKeyOf } from "@/lib/trip/checks";
+import { checkTrip, WEEKDAY, weekdayKeyOf } from "@/lib/trip/rules/checks";
 import type { TravelerProfile } from "@/lib/profile";
 import type { Trip } from "@/lib/trip/schema";
-import { factLines } from "@/lib/trip/traveler-facts";
-import { effectiveRules, ruleLines } from "@/lib/trip/traveler-rules";
+import { factLines } from "@/lib/trip/rules/traveler-facts";
+import { effectiveRules, ruleLines } from "@/lib/trip/rules/traveler-rules";
 
 /** Teto de achados da checagem no prompt (os primeiros, na ordem do checkTrip). */
 const MAX_FINDINGS = 12;

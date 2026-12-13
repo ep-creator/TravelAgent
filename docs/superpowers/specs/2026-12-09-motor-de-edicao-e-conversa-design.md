@@ -25,7 +25,7 @@ Diretriz explícita do viajante: **nada de remendo por cima de falha de base** �
 - **O que já é derivado do esqueleto:** cabeçalho do dia, pin `H` e hotel da Logística (`chosenOf` em `src/lib/trip/dayview.ts`). O que fica velho quando o esqueleto muda: texto dos dias que cita o hotel, café da manhã (`BREAKFAST_TITLES` em `meals.ts`), orçamento.
 - **Desfazer** (`restore` em `edit.ts`) só devolve `days` e `places`; esqueleto e regras ficam de fora.
 - **Armazenamento:** um JSON por viagem (`src/lib/trip/store.ts`), validado por `TripSchema` (que exige `days.min(1)`).
-- **Checagens** (`src/lib/trip/checks.ts`) e **regras** (`src/lib/trip/traveler-rules.ts`) já existem no branch (entrega 2a/2b do cérebro).
+- **Checagens** (`src/lib/trip/rules/checks.ts`) e **regras** (`src/lib/trip/rules/traveler-rules.ts`) já existem no branch (entrega 2a/2b do cérebro).
 
 ## 3. Objetivos, não-objetivos, anti-objetivos
 

@@ -1,6 +1,6 @@
 import type { Place } from "@/lib/tools/places";
 import { localeOrDefault, type Locale } from "@/lib/i18n/locale";
-import { checkTrip, type Finding } from "../checks";
+import { checkTrip, type Finding } from "../rules/checks";
 import { TripSchema, tripStage, tripVersion, type Trip } from "../schema";
 import { withTripLock, type TripStore } from "../store";
 import { applyOps, type OpContext } from "./apply";

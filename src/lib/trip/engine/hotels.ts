@@ -8,7 +8,7 @@ import { findStays, type Stay, type StayQuery } from "@/lib/sources/stays";
 import { haversineM } from "@/lib/tools/places";
 import { geocode } from "@/lib/tools/geocode";
 import type { Trip } from "../schema";
-import { parkingNeed } from "../traveler-rules";
+import { parkingNeed } from "../rules/traveler-rules";
 import type { OpContext } from "./apply";
 import { TripOpError } from "./ops";
 

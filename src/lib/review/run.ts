@@ -6,7 +6,7 @@ import type { Locale } from "@/lib/i18n/locale";
 import { stripAccents } from "@/lib/text";
 import { PublicTripOpSchema } from "@/lib/trip/engine/ops";
 import { SLOTS, type Trip } from "@/lib/trip/schema";
-import { RuleInputSchema } from "@/lib/trip/traveler-rules";
+import { RuleInputSchema } from "@/lib/trip/rules/traveler-rules";
 import { CHECKLIST } from "./checklist.text";
 import { enforcePolicy, findingId } from "./policy";
 import { ModelFindingSchema, REVIEW_CATEGORIES, type ReviewFinding } from "./schema";

@@ -28,7 +28,7 @@ import {
   type StaySearch,
   type StayTarget,
 } from "./build";
-import { parkingNeed } from "@/lib/trip/traveler-rules";
+import { parkingNeed } from "@/lib/trip/rules/traveler-rules";
 import { FRAME_DEADLINE_MS, framePrompt } from "./propose";
 import { FrameError, fixFramePlan, type FixContext, type FixedPlan, type FramePlan } from "./rules";
 import type { Base, Leg, TripFrame } from "./schema";

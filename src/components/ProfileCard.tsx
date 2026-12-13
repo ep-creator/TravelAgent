@@ -4,7 +4,7 @@ import { useId } from "react";
 import type { TripFrame } from "@/lib/frame/schema";
 import type { TravelerProfile } from "@/lib/profile";
 import { frameSummary, profileRows } from "@/lib/profile-rows";
-import { effectiveRules, ruleText } from "@/lib/trip/traveler-rules";
+import { effectiveRules, ruleText } from "@/lib/trip/rules/traveler-rules";
 import { useLocale, useT } from "@/lib/i18n/client";
 
 /**

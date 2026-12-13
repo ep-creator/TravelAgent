@@ -6,7 +6,7 @@ import { useLocale, useT } from "@/lib/i18n/client";
 import { ratingFmt } from "@/lib/i18n/format";
 import { chosenOf } from "@/lib/trip/dayview";
 import type { TripOp } from "@/lib/trip/engine/ops";
-import { parkingStateOf, type ParkingState } from "@/lib/trip/parking";
+import { parkingStateOf, type ParkingState } from "@/lib/trip/rules/parking";
 import type { Trip } from "@/lib/trip/schema";
 import { Price } from "./Price";
 

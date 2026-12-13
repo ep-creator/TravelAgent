@@ -71,7 +71,7 @@ Estas três só movem arquivos (com o teste ao lado) e ajustam imports. Ficam 12
 - Risco: baixo a médio. O typecheck pode não pegar caminhos escritos em `vi.mock`, e `engine/labels.test.ts` confere imports pelo texto.
 - Como conferir: o git mostra só renomeações e linhas de import; o número de testes é o mesmo de antes; buscar os caminhos antigos em `src`, `AGENTS.md`, `docs/superpowers/specs` e `eslint.config.mjs`.
 
-- [ ] **7. Pasta `rules/`** · `refactor/trip-pasta-rules`
+- [x] **7. Pasta `rules/`** · `refactor/trip-pasta-rules`
   - `traveler-rules`, `traveler-facts`, `checks`, `car-free`, `parking`, `night-limits`. Atualizar os caminhos no AGENTS.md.
   - Depende de: 3, 4 e 6.
 - [ ] **8. Pasta `display/`** · `refactor/trip-pasta-display`

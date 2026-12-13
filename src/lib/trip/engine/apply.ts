@@ -9,7 +9,7 @@ import { planSingleBase } from "@/lib/frame/single-base";
 import { frameBudget } from "@/lib/frame/budget";
 import type { TripFrame } from "@/lib/frame/schema";
 import { chosenOf } from "../dayview";
-import { nightShifts } from "../night-limits";
+import { nightShifts } from "../rules/night-limits";
 import { applyTripEdit, type TripEdit } from "../edit";
 import { reconcileLodging } from "../lodging";
 import { refineTrip, type RefineRequest } from "../refine";

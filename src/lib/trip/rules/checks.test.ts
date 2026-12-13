@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { emptyProfile, type TravelerProfile } from "@/lib/profile";
 import type { TripFrame } from "@/lib/frame/schema";
-import type { Trip } from "./schema";
+import type { Trip } from "../schema";
 import type { TravelerRule } from "./traveler-rules";
 import { checkTrip } from "./checks";
 import { isCarFree } from "./car-free";

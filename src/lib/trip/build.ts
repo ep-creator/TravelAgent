@@ -13,7 +13,7 @@ import { haversineM, walkMinutes, type LatLng, type Place } from "@/lib/tools/pl
 import { currencyOf, orderRange } from "./budget";
 import { FRAME_REQUIRED } from "./body";
 import { buildBrief } from "./brief";
-import { WEEKDAY_KEYS } from "./checks";
+import { WEEKDAY_KEYS } from "./rules/checks";
 import { dayPlan, type PlannedDay } from "./days";
 import { reconcileLodging } from "./lodging";
 import { assignMeals, isMealKind, MEAL_RADIUS_M } from "./meals";

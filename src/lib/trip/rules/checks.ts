@@ -5,7 +5,7 @@ import { same } from "@/lib/text";
 import { haversineM } from "@/lib/tools/places";
 import { isCarFree } from "./car-free";
 import { parkingStateOf, satisfiesParking } from "./parking";
-import type { Day, Trip } from "./schema";
+import type { Day, Trip } from "../schema";
 import { effectiveRules, parkingNeed, rulesForBase, type EffectiveRule } from "./traveler-rules";
 
 /**

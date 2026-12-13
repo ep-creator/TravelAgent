@@ -2,7 +2,7 @@ import { z } from "zod";
 import type { Lodging } from "../profile";
 import { haversineM, qualityScore, searchOverpass, type SearchOptions } from "../tools/places";
 import type { Range } from "../trip/schema";
-import { parkingOf, satisfiesParking, type ParkingState } from "../trip/parking";
+import { parkingOf, satisfiesParking, type ParkingState } from "../trip/rules/parking";
 import { SearchBudget, serpSearch, type SerpResult, type Source } from "./serpapi";
 import type { Locale } from "@/lib/i18n/locale";
 
