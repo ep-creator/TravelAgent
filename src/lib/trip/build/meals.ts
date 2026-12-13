@@ -1,7 +1,7 @@
 import type { TravelerProfile } from "@/lib/profile";
 import { fold } from "@/lib/text";
 import { haversineM, qualityScore, walkMinutes, type Place, type PlaceKind } from "@/lib/tools/places";
-import type { Day, Item } from "./schema";
+import type { Day, Item } from "../schema";
 import type { Locale } from "@/lib/i18n/locale";
 
 /** Tipos de lugar que são refeição (não contam como atração; a troca de refeição só oferece estes). */

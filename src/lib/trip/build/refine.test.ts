@@ -3,7 +3,7 @@ import { MockLanguageModelV4 } from "ai/test";
 import { exampleFrame } from "@/lib/frame/__fixtures__/frame";
 import type { Place } from "@/lib/tools/places";
 import { RefineError, refineTrip } from "./refine";
-import type { Trip } from "./schema";
+import type { Trip } from "../schema";
 
 const usage = {
   inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 },

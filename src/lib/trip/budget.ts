@@ -3,7 +3,7 @@ import { frameBudget, frameDays } from "@/lib/frame/budget";
 import type { TravelerProfile } from "@/lib/profile";
 import type { Source } from "@/lib/sources/serpapi";
 import type { PlaceKind } from "@/lib/tools/places";
-import { isMealKind } from "./meals";
+import { isMealKind } from "./build/meals";
 import { plus, times, type Range } from "./range";
 import type { Trip } from "./schema";
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { haversineM, type Place } from "@/lib/tools/places";
 import { assignMeals } from "./meals";
-import type { Day, Item } from "./schema";
+import type { Day, Item } from "../schema";
 
 const P = (id: string, kind: Place["kind"], latitude: number, longitude: number, extra: Partial<Place> = {}): Place => ({
   id,

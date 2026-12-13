@@ -5,7 +5,7 @@ import { localeOrDefault } from "@/lib/i18n/locale";
 import { describedIn } from "@/lib/i18n/schema";
 import { SearchBudget } from "@/lib/sources/serpapi";
 import { same } from "@/lib/text";
-import { buildBrief } from "@/lib/trip/brief";
+import { buildBrief } from "@/lib/trip/build/brief";
 import { RangeSchema } from "@/lib/trip/schema";
 import { parkingNeed } from "@/lib/trip/rules/traveler-rules";
 import { adj, ADJUST_SEARCH_LIMIT, FrameChangeError, shiftNights } from "./adjust";

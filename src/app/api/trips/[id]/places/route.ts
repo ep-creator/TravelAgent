@@ -1,7 +1,7 @@
 import { requireApiUser } from "@/lib/auth/session";
 import { clientKey, swapLimiter, tooManyRequests } from "@/lib/ratelimit";
 import { canEditTrip } from "@/lib/trip/access";
-import { PlaceSearchQuerySchema, searchTripPlaces } from "@/lib/trip/search-places";
+import { PlaceSearchQuerySchema, searchTripPlaces } from "@/lib/trip/build/search-places";
 import { defaultTripStore } from "@/lib/trip/store";
 import { msg } from "@/lib/i18n/api";
 import { localeFromRequest } from "@/lib/i18n/request";

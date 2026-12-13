@@ -120,9 +120,9 @@ content locale:
 - Frame planner prompt, adjust/approve messages, frame rules and warnings, frame summary
   (`frame/*`); `profile.ts` topic labels and `chat/readiness.ts` missing-field text.
 - Trip build prompt and `PlanSchema` / `CostsSchema` / `EssentialsSchema` `.describe()` texts
-  (`trip/build.ts`, `trip/schema.ts`); code-written notes stored in trips (`trip/meals.ts`,
+  (`trip/build/build.ts`, `trip/schema.ts`); code-written notes stored in trips (`trip/build/meals.ts`,
   `trip/display/insights.ts`, `trip/display/dayview.ts`, `trip/days.ts`, `chat/notes.ts` and similar).
-- Refine and swap prompts (`trip/refine.ts`, `trip/swap.ts`).
+- Refine and swap prompts (`trip/build/refine.ts`, `trip/build/swap.ts`).
 
 **Schemas.** The zod shapes stay identical. Only the descriptions vary, built by a factory
 (`planSchema(locale)`) or a describe-map, so stored trips validate the same way in both languages.

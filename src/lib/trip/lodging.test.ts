@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { exampleFrame } from "@/lib/frame/__fixtures__/frame";
 import type { TripFrame } from "@/lib/frame/schema";
 import type { Place } from "@/lib/tools/places";
-import { withWalkTimes } from "./build";
+import { withWalkTimes } from "./build/build";
 import { reconcileLodging } from "./lodging";
-import { BREAKFAST_TITLES, isBreakfastTitle } from "./meals";
+import { BREAKFAST_TITLES, isBreakfastTitle } from "./build/meals";
 import type { Day, Item, Trip } from "./schema";
 
 const stay = (name: string, breakfast: boolean) => ({ name, amenities: [], breakfast, source: "google" as const });

@@ -1,8 +1,8 @@
 import { localeOrDefault, type Locale } from "@/lib/i18n/locale";
 import { chosenOf } from "./display/dayview";
-import { withWalkTimes } from "./build";
+import { withWalkTimes } from "./build/build";
 import { remapMeals } from "./edit";
-import { breakfastItem, CHECKIN_PREFIX, isBreakfastTitle } from "./meals";
+import { breakfastItem, CHECKIN_PREFIX, isBreakfastTitle } from "./build/meals";
 import { SLOTS, type Item, type Trip } from "./schema";
 
 /** O que o item de check-in diz, por idioma. */

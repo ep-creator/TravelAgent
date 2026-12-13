@@ -2,7 +2,7 @@ import type { TravelerProfile } from "@/lib/profile";
 import { profileRows } from "@/lib/profile-rows";
 import type { Locale } from "@/lib/i18n/locale";
 import type { TripFrame } from "@/lib/frame/schema";
-import { effectiveRules, ruleText } from "./rules/traveler-rules";
+import { effectiveRules, ruleText } from "../rules/traveler-rules";
 
 /** Teto, em caracteres, da seção com as palavras do viajante. */
 export const BRIEF_USER_LIMIT = 3000;

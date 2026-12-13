@@ -3,7 +3,7 @@ import { z } from "zod";
 import { haversineM, searchPlaces, type LatLng, type Place, type PlaceKind } from "@/lib/tools/places";
 import { withWalkTimes } from "./build";
 import { isBreakfastTitle, isMealKind, MEAL_KINDS, MEAL_RADIUS_M } from "./meals";
-import type { Item, Slot, Trip } from "./schema";
+import type { Item, Slot, Trip } from "../schema";
 import { localeOrDefault, type Locale } from "@/lib/i18n/locale";
 import { describedIn } from "@/lib/i18n/schema";
 import { profileForPrompt } from "@/lib/agent/trip-summary";

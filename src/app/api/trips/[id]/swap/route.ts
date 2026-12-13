@@ -5,7 +5,7 @@ import { clientKey, swapLimiter, tooManyRequests } from "@/lib/ratelimit";
 import { canEditTrip } from "@/lib/trip/access";
 import { defaultTripStore } from "@/lib/trip/store";
 import { rememberPlaces } from "@/lib/trip/engine/service";
-import { suggestSwaps, SwapError } from "@/lib/trip/swap";
+import { suggestSwaps, SwapError } from "@/lib/trip/build/swap";
 import { localizeError, msg } from "@/lib/i18n/api";
 import { localeFromRequest } from "@/lib/i18n/request";
 

@@ -2,7 +2,7 @@ import { z } from "zod";
 import { PlaceSchema, type Place } from "@/lib/tools/places";
 import { newRuleId, RuleInputSchema } from "./rules/traveler-rules";
 import { addFacts, FactTextSchema, hasFact, MAX_FACTS } from "./rules/traveler-facts";
-import { withWalkTimes } from "./build";
+import { withWalkTimes } from "./build/build";
 import { SLOTS, type Day, type Item, type Slot, type Trip } from "./schema";
 
 export class TripEditError extends Error {}
