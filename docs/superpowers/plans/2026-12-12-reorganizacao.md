@@ -101,7 +101,7 @@ Estas três só movem arquivos (com o teste ao lado) e ajustam imports. Ficam 12
 
 ## Chat E: dividir `agent/tools.ts`, 730 linhas (13 e 14)
 
-- [ ] **13. Levar os textos para `tools.text.ts`** · `refactor/tools-textos`
+- [x] **13. Levar os textos para `tools.text.ts`** · `refactor/tools-textos`
   - Ganho: cerca de 120 linhas a menos.
   - Risco: baixo.
   - Como conferir: textos idênticos, em PT e EN.
