@@ -1,7 +1,7 @@
 import type { Base, TripFrame } from "@/lib/frame/schema";
 import type { MapPoint } from "@/lib/map/points";
 import type { Stay } from "@/lib/sources/stays";
-import type { Day, DayType, Trip } from "./schema";
+import type { Day, DayType, Trip } from "../schema";
 import { dayPoints } from "./view";
 import type { Locale } from "@/lib/i18n/locale";
 

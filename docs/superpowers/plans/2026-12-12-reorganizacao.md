@@ -74,7 +74,7 @@ Estas três só movem arquivos (com o teste ao lado) e ajustam imports. Ficam 12
 - [x] **7. Pasta `rules/`** · `refactor/trip-pasta-rules`
   - `traveler-rules`, `traveler-facts`, `checks`, `car-free`, `parking`, `night-limits`. Atualizar os caminhos no AGENTS.md.
   - Depende de: 3, 4 e 6.
-- [ ] **8. Pasta `display/`** · `refactor/trip-pasta-display`
+- [x] **8. Pasta `display/`** · `refactor/trip-pasta-display`
   - `view`, `dayview`, `insights`, `links`, `zoom`.
   - Depende de: 7.
 - [ ] **9. Pasta `build/`** · `refactor/trip-pasta-build`

@@ -6,7 +6,7 @@ import { isMealKind } from "@/lib/trip/meals";
 import type { Trip } from "@/lib/trip/schema";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { numberFmt } from "@/lib/i18n/format";
-import { kindLabel } from "@/lib/trip/view";
+import { kindLabel } from "@/lib/trip/display/view";
 import { getDict } from "@/lib/i18n/dict";
 import { localeOrDefault } from "@/lib/i18n/locale";
 import { PlacePhoto } from "../PlacePhoto";

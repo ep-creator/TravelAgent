@@ -3,11 +3,11 @@
 import { useState } from "react";
 import type { Place } from "@/lib/tools/places";
 import { formatItemPrice } from "@/lib/trip/budget";
-import { formatDuration, legGuidance, mealNote } from "@/lib/trip/dayview";
+import { formatDuration, legGuidance, mealNote } from "@/lib/trip/display/dayview";
 import { SLOTS, type Day, type Slot } from "@/lib/trip/schema";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { numberFmt, ratingFmt as ratingFmtOf } from "@/lib/i18n/format";
-import { kindLabel } from "@/lib/trip/view";
+import { kindLabel } from "@/lib/trip/display/view";
 import { PlacePhoto } from "../PlacePhoto";
 
 

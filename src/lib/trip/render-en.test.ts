@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { dayMobilitySummary, formatDuration, legGuidance, mealNote, badgeLabel } from "./dayview";
-import { kindLabel, tripSubtitle } from "./view";
-import { analyzeDay } from "./insights";
+import { dayMobilitySummary, formatDuration, legGuidance, mealNote, badgeLabel } from "./display/dayview";
+import { kindLabel, tripSubtitle } from "./display/view";
+import { analyzeDay } from "./display/insights";
 import type { Day, Trip } from "./schema";
 
 const PT_CHARS = /[ãõçáéíóúâêôà]/i;

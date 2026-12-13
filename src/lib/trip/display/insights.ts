@@ -1,5 +1,5 @@
 import type { Place } from "@/lib/tools/places";
-import type { Day, Trip } from "./schema";
+import type { Day, Trip } from "../schema";
 import type { Locale } from "@/lib/i18n/locale";
 
 export type DayInsight = {

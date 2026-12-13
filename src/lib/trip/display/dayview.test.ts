@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { exampleFrame } from "@/lib/frame/__fixtures__/frame";
 import type { TripFrame } from "@/lib/frame/schema";
 import { dayHeader, dayMapPoints, dayMobilitySummary, formatDuration, legGuidance, mealNote } from "./dayview";
-import type { Day, Trip } from "./schema";
+import type { Day, Trip } from "../schema";
 import { dayPoints } from "./view";
 
 /** Frame com uma segunda base, Quioto, cujo hotel escolhido é o "Hotel X" (com coordenadas). */

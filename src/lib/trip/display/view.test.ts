@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { dayPoints, tripSubtitle } from "./view";
-import type { Trip } from "./schema";
+import type { Trip } from "../schema";
 
 const trip: Trip = {
   id: "abcdefghij",
