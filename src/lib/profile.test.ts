@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { destinationKind, droppedFacts, emptyProfile, mergeProfile, missingForFrame, missingForItinerary, nextTopic, ProfilePatchSchema, TOPIC_ORDER, TOPIC_LABEL, TravelerProfileSchema } from "./profile";
+import {
+  destinationKind, droppedFacts, droppedRules, emptyProfile, frameInputs, lodgingLabel, MAX_RULES, mergeProfile, missingForFrame, missingForItinerary, nextTopic,
+  partyLabel, ProfilePatchSchema, TOPIC_LABEL, TOPIC_ORDER, topicLabel, topicName, TravelerProfileSchema, whenLabel, type ProfilePatch,
+} from "./profile";
 
 const recife = { name: "Recife", country: "Brasil", latitude: -8.05, longitude: -34.88 };
 
@@ -302,5 +305,116 @@ describe("fatos do viajante no perfil", () => {
 
   it("perfil antigo, sem fatos, continua carregando", () => {
     expect(TravelerProfileSchema.parse({ inferred: [], rules: [] }).facts).toBeUndefined();
+  });
+});
+
+describe("mergeProfile: o que cada mudança mantém", () => {
+  const merge = (prev: object, patch: ProfilePatch) => mergeProfile({ ...emptyProfile(), ...prev }, patch);
+
+  it("não mexe no perfil recebido e ignora campo indefinido", () => {
+    const prev = TravelerProfileSchema.parse({ when: { month: "maio", days: 5 }, interests: ["museus"], inferred: ["when"], rules: [], rulesOff: ["auto-breakfast"] });
+    const before = structuredClone(prev);
+    const next = mergeProfile(prev, { when: { month: undefined, days: 6 }, pacing: undefined, interests: ["praia"], inferredKeys: ["interests"], removeRules: ["auto-x"], remove: ["origin"] });
+    expect(prev).toEqual(before);
+    expect(next.when).toEqual({ month: "maio", days: 6 });
+    expect(next).not.toHaveProperty("pacing");
+  });
+
+  it("listas: sem espaço sobrando nem item vazio; deduzido não repete; remover tira também o deduzido", () => {
+    const a = merge({}, { interests: [" museus ", "", "museus"], inferredKeys: ["interests"] });
+    expect(a.interests).toEqual(["museus"]);
+    const b = mergeProfile(a, { interests: ["praia"], inferredKeys: ["interests"] });
+    expect(b.inferred).toEqual(["interests"]);
+    expect(mergeProfile(b, { remove: ["interests"] })).toEqual({ inferred: [] });
+    expect(emptyProfile()).toEqual({ inferred: [] });
+  });
+
+  it("idades das crianças são trocadas por inteiro (gêmeos não viram um só)", () => {
+    const a = merge({}, { party: { type: "family", childrenAges: [5, 5] } });
+    expect(mergeProfile(a, { party: { type: "family", childrenAges: [6, 6] } }).party?.childrenAges).toEqual([6, 6]);
+  });
+
+  it("destino: só o mesmo ponto (menos de 0,01 grau) herda o tipo, e o tipo novo vence", () => {
+    const at = (latitude: number, longitude: number, kind?: "city") =>
+      merge({ destination: { name: "Alpes", latitude: 46, longitude: 8, kind: "region" } }, { destination: { name: "Alpes", latitude, longitude, kind } }).destination?.kind;
+    expect([at(46.005, 8.005), at(46.05, 8), at(46, 8.05), at(46, 8, "city")]).toEqual(["region", undefined, undefined, "city"]);
+  });
+
+  it("hospedagem: o café sozinho completa o tipo já registrado", () => {
+    const patch = ProfilePatchSchema.parse({ lodging: { breakfast: "nice" } });
+    expect(merge({ lodging: { type: "hostel" } }, patch).lodging).toEqual({ type: "hostel", breakfast: "nice" });
+    expect(ProfilePatchSchema.parse({ lodging: "social" }).lodging).toEqual({ type: "hostel" });
+  });
+
+  it("regras: o teto é 30, remover abre espaço, e droppedRules conta o que não coube", () => {
+    const rule = { text: "x", kind: "free" as const };
+    const prev = TravelerProfileSchema.parse({ rules: Array.from({ length: 29 }, (_, i) => ({ ...rule, id: `r${i + 1}`, source: "ui" })) });
+    const addRules = [rule, rule, rule];
+    expect(mergeProfile(prev, { addRules }).rules).toHaveLength(MAX_RULES);
+    expect(droppedRules(prev, { addRules })).toBe(2);
+    expect(droppedRules(prev, { addRules, removeRules: ["r1", "auto-breakfast"] })).toBe(1);
+    expect(droppedRules(prev, {})).toBe(0);
+    const swapped = mergeProfile(prev, { addRules, removeRules: ["r1"] });
+    expect(swapped.rules?.filter((r) => r.source === "chat").map((r) => r.id)).toEqual(["r1", "r30"]);
+    expect(swapped).not.toHaveProperty("rulesOff");
+  });
+});
+
+describe("rótulos do que falta", () => {
+  const p = (o: object) => TravelerProfileSchema.parse(o);
+
+  it("época: só o mês, só os dias, ou os dois; a ida vale como época e as duas datas valem como dias", () => {
+    const of = (when?: object) => (["pt", "en"] as const).map((l) => whenLabel(p({ when }), l));
+    expect(of({ days: 5 })).toEqual(["o mês (ou as datas)", "the month (or the dates)"]);
+    expect(of({ month: "maio" })).toEqual(["quantos dias", "how many days"]);
+    expect(of({ startDate: "2026-11-10" })).toEqual(["quantos dias", "how many days"]);
+    for (const w of [undefined, { startDate: "2026-11-10", endDate: "2026-11-20" }]) expect(of(w)).toEqual(["a época e quantos dias", "when and for how many days"]);
+  });
+
+  it("hospedagem e quem vai: dizem só a parte que falta", () => {
+    expect(lodgingLabel(p({ lodging: { type: "hotel" } }))).toBe("se fazem questão de café da manhã");
+    expect(lodgingLabel({ inferred: [], lodging: { breakfast: "no" } as never }, "en")).toBe("the type of lodging");
+    expect(lodgingLabel(emptyProfile(), "en")).toBe("the type of lodging and whether breakfast matters");
+    const kids = p({ party: { type: "family", size: 4, children: 1, childrenAges: [4, 6] } });
+    expect([partyLabel(kids), partyLabel(kids, "en"), partyLabel(emptyProfile())]).toEqual(["a idade das crianças", "the children's ages", "quem vai viajar"]);
+  });
+
+  it("topicLabel usa o que falta nesses três; topicName é sempre o nome fixo, nos dois idiomas", () => {
+    const partial = p({ when: { days: 5 }, lodging: { type: "hotel" }, party: { type: "family", children: 1 } });
+    const keys = ["when", "lodging", "party", "budget"] as const;
+    expect(keys.map((k) => topicLabel(k, partial))).toEqual(["o mês (ou as datas)", "se fazem questão de café da manhã", "a idade das crianças", "o orçamento"]);
+    expect(keys.map((k) => topicName(k))).toEqual(keys.map((k) => TOPIC_LABEL[k]));
+    expect(keys.map((k) => topicName(k, "en"))).toEqual(["when and for how many days", "the type of lodging and whether breakfast matters", "who is traveling", "the budget"]);
+  });
+
+  it("obrigatórios respondidos: ainda pergunta comida e o que evitar", () => {
+    const full = p({
+      destination: recife, when: { days: 5, month: "maio" }, party: { type: "couple", size: 2 }, pacing: "slow", origin: "Natal",
+      budget: { level: "moderate" }, interests: ["museus"], lodging: { type: "hotel", breakfast: "nice" }, driving: "no",
+    });
+    expect(nextTopic(full)).toBe("food");
+    expect(nextTopic({ ...full, food: {} })).toBe("avoid");
+  });
+});
+
+describe("frameInputs: o que deixa o esqueleto velho", () => {
+  const base = TravelerProfileSchema.parse({
+    destination: recife, origin: "Natal", party: { type: "family", size: 4, children: 2, childrenAges: [5, 7] }, when: { days: 5, month: "maio" }, pacing: "slow",
+  });
+  const changes = (patch: ProfilePatch) => frameInputs(mergeProfile(base, patch)) !== frameInputs(base);
+
+  it("destino, saída, pessoas, dias e época contam; ritmo e gostos não", () => {
+    expect(changes({ destination: { ...recife, latitude: -8.5 } })).toBe(true);
+    expect(changes({ destination: { ...recife, longitude: -34 } })).toBe(true);
+    expect(changes({ origin: "Olinda" })).toBe(true);
+    expect(changes({ party: { type: "family", children: 1 } })).toBe(true);
+    expect(changes({ party: { type: "family", childrenAges: [5, 8] } })).toBe(true);
+    expect(changes({ when: { month: "junho" } })).toBe(true);
+    expect(changes({ pacing: "intense", interests: ["praia"], destination: { ...recife, kind: "city" } })).toBe(false);
+  });
+
+  it("com data de ida, o mês deixa de contar", () => {
+    const dated = mergeProfile(base, { when: { startDate: "2026-05-01" } });
+    expect(frameInputs(mergeProfile(dated, { when: { month: "junho" } }))).toBe(frameInputs(dated));
   });
 });
