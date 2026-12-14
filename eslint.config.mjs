@@ -11,7 +11,6 @@ const maxLines = (max) => ({ "max-lines": ["error", { max }] });
 /** Arquivos que já passavam do limite: o teto é o tamanho de hoje. Só diminui; com até 400 linhas, apague a entrada. */
 const OVERSIZED = {
   "src/components/trip/TripView.tsx": 413,
-  "src/lib/auth/db.ts": 480,
 };
 
 const TESTS = ["**/*.test.{ts,tsx}", "**/__fixtures__/**"];
@@ -19,7 +18,7 @@ const TESTS = ["**/*.test.{ts,tsx}", "**/__fixtures__/**"];
 /** O que só roda no servidor: módulos do Node e os nossos que os usam. Vale para import direto; o indireto o lint não vê. */
 const SERVER_ONLY = [
   `^(node:.*|${builtinModules.filter((m) => !m.startsWith("_")).join("|")})$`,
-  "(^|/)lib/(sources/.+|data-dir|(trip|chat)/store|auth/(db|password|session))$",
+  "(^|/)lib/(sources/.+|data-dir|(trip|chat)/store|auth/(db(-\\w+)?|password|session))$",
 ].join("|");
 
 /** Um bloco mais abaixo troca a lista inteira desta regra, não soma: por isso cada um monta a sua. */
