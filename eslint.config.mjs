@@ -13,7 +13,6 @@ const OVERSIZED = {
   "src/components/trip/TripView.tsx": 413,
   "src/lib/auth/db.ts": 480,
   "src/lib/profile.ts": 451,
-  "src/lib/review/run.ts": 482,
 };
 
 const TESTS = ["**/*.test.{ts,tsx}", "**/__fixtures__/**"];

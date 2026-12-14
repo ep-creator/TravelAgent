@@ -5,7 +5,9 @@ import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { lodgingTrip } from "@/lib/trip/engine/__fixtures__/trip";
 import { PublicTripOpSchema } from "@/lib/trip/engine/ops";
 import { FORBIDDEN_OPS, findingId } from "./policy";
-import { MAX_SOURCES, REVIEW_OP_EXAMPLES, reviewSources, runReview } from "./run";
+import { MAX_SOURCES, reviewSources } from "./cite";
+import { REVIEW_OP_EXAMPLES } from "./run.text";
+import { runReview } from "./run";
 
 const usage = {
   inputTokens: { total: 10, noCache: 10, cacheRead: 0, cacheWrite: 0 },
