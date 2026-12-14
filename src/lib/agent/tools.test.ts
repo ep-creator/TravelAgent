@@ -7,7 +7,8 @@ import { cleanupTripCtxs, draftTrip, storedTrip, tripCtx } from "./__fixtures__/
 import { lodgingTrip } from "@/lib/trip/engine/__fixtures__/trip";
 import { runOps } from "@/lib/trip/engine/service";
 import { OPS_DEADLINE_MS, STRUCTURAL_DEADLINE_MS } from "@/lib/trip/engine/ops";
-import { emptyProfile, mergeProfile, ProfilePatchSchema, type ProfilePatch, type TravelerProfile } from "@/lib/profile";
+import { emptyProfile, ProfilePatchSchema, type ProfilePatch, type TravelerProfile } from "@/lib/profile";
+import { mergeProfile } from "@/lib/profile/merge";
 import { missingText } from "@/lib/chat/readiness";
 import { exampleFrame } from "@/lib/frame/__fixtures__/frame";
 import { plannerMock } from "@/lib/frame/__fixtures__/plan";

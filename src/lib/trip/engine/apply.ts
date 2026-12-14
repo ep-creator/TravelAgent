@@ -1,6 +1,7 @@
 import type { LanguageModel } from "ai";
 import { z } from "zod";
-import { frameInputs, mergeProfile } from "@/lib/profile";
+import { frameInputs } from "@/lib/profile";
+import { mergeProfile } from "@/lib/profile/merge";
 import { fold } from "@/lib/text";
 import { localeOrDefault, type Locale } from "@/lib/i18n/locale";
 import { ADJUST_SEARCH_LIMIT, adjustFrame, approveFrame } from "@/lib/frame/adjust";

@@ -12,17 +12,9 @@ import { FrameError } from "@/lib/frame/rules";
 import { TripFrameSchema, type TripFrame } from "@/lib/frame/schema";
 import { frameSummary } from "@/lib/frame/summary";
 import { describedIn } from "@/lib/i18n/schema";
-import {
-  droppedFacts,
-  droppedRules,
-  MAX_RULES,
-  mergeProfile,
-  missingForFrame,
-  missingForItinerary,
-  ProfilePatchSchema,
-  type ProfilePatch,
-  type TravelerProfile,
-} from "@/lib/profile";
+import { MAX_RULES, ProfilePatchSchema, type ProfilePatch, type TravelerProfile } from "@/lib/profile";
+import { droppedFacts, droppedRules, mergeProfile } from "@/lib/profile/merge";
+import { missingForFrame, missingForItinerary } from "@/lib/profile/missing";
 import { SearchBudget } from "@/lib/sources/serpapi";
 import type { OpChange, TripOp } from "@/lib/trip/engine/ops";
 import type { Finding } from "@/lib/trip/rules/checks";

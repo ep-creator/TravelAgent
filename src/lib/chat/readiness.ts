@@ -1,5 +1,7 @@
 import type { Locale } from "@/lib/i18n/locale";
-import { childrenAgesMissing, lodgingLabel, missingForItinerary, whenLabel, type ProfileKey, type TravelerProfile } from "@/lib/profile";
+import type { ProfileKey, TravelerProfile } from "@/lib/profile";
+import { childrenAgesMissing, missingForItinerary } from "@/lib/profile/missing";
+import { lodgingLabel, whenLabel } from "@/lib/profile/topic-labels";
 
 const TEXT = {
   pt: {
