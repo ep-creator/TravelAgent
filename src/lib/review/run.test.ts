@@ -533,3 +533,167 @@ describe("runReview", () => {
     });
   });
 });
+
+describe("limites e limpeza do que vem da pesquisa e do modelo", () => {
+  type Src = { url: string; title?: string };
+  const research = (text: string, sources: Src[] = []) =>
+    new MockLanguageModelV4({
+      doGenerate: {
+        content: [{ type: "text", text }, ...sources.map((s, i) => ({ type: "source" as const, sourceType: "url" as const, id: `s${i}`, ...s }))],
+        finishReason: finish, usage, warnings: [],
+      },
+    });
+  const review = (o: { model?: MockLanguageModelV4; search?: MockLanguageModelV4 } & Partial<Parameters<typeof runReview>[0]> = {}) => {
+    const { model = structModel([]), search = searchModel(), ...rest } = o;
+    return runReview({ trip: lodgingTrip(), model, searchModel: search, locale: "pt", dismissed: [], ...rest });
+  };
+  const message = (m: MockLanguageModelV4, role: "system" | "user") => {
+    const c = m.doGenerateCalls[0].prompt.find((p) => p.role === role)!.content;
+    return typeof c === "string" ? c : c.map((p) => ("text" in p ? p.text : "")).join("");
+  };
+  const ask = (n: number) => Array.from({ length: n }, () => ({ kind: "setCar", base: "lisboa", use: false }));
+  const REDIRECT = "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AbC123";
+
+  it("os dois pedidos levam o checklist e a data de hoje, e o sinal de parada", async () => {
+    const search = searchModel();
+    const model = structModel([]);
+    const { signal } = new AbortController();
+    await review({ model, search, now: new Date("2026-10-07T12:00:00Z"), signal });
+    for (const m of [search, model]) {
+      expect(message(m, "system")).toContain(CHECKLIST.pt);
+      expect(message(m, "system")).toMatch(/Hoje é 2026-10-07\.$/);
+      expect(m.doGenerateCalls[0].abortSignal).toBeDefined();
+    }
+  });
+
+  it("notas: linha até 600, total até 6000, e para na primeira que não cabe", async () => {
+    const model = structModel([]);
+    await review({ model, search: research([...Array.from({ length: 12 }, () => "x".repeat(700)), "curta"].join("\n")) });
+    const lines = message(model, "user").split("\n").filter((l) => /^- (x|curta)/.test(l));
+    expect(lines).toHaveLength(9);
+    expect(lines[0]).toBe(`- ${"x".repeat(599)}…`);
+  });
+
+  it("sem fontes ou sem notas, o pedido diz isso", async () => {
+    const model = structModel([]);
+    await review({ model, search: research("Nota sem URL.") });
+    expect(message(model, "user")).toMatch(/Nota sem URL\.\n"""\nFontes da pesquisa: nenhuma \(deixe source de fora\)\.$/);
+    const blank = structModel([]);
+    await review({ model: blank, search: research("  \n ", [{ url: "https://example.com/a", title: "A" }]) });
+    expect(message(blank, "user")).toContain("A pesquisa na web não está disponível agora");
+  });
+
+  it("fontes: sem repetida nem longa, título cortado em 200 ou o site, até 50", async () => {
+    const model = structModel([]);
+    await review({
+      model,
+      search: research("Nota.", [
+        { url: "https://example.com/a", title: "t".repeat(300) },
+        { url: "https://example.com/a", title: "outra vez" },
+        { url: "https://semtitulo.example/x", title: " " },
+        { url: `https://example.com/${"l".repeat(500)}`, title: "longa" },
+        ...Array.from({ length: 60 }, (_, i) => ({ url: `https://example.com/p${i}`, title: `P${i}` })),
+      ]),
+    });
+    const listed = message(model, "user").split("Fontes da pesquisa (url — título):\n")[1].split('\n"""')[0].split("\n");
+    expect(listed).toHaveLength(MAX_SOURCES);
+    expect(listed.slice(0, 3)).toEqual([`- https://example.com/a — ${"t".repeat(199)}…`, "- https://semtitulo.example/x — semtitulo.example", "- https://example.com/p0 — P0"]);
+  });
+
+  it("reviewSources: todas as URLs do mesmo site (com ou sem www, e subdomínio), sem pontuação final nem repetida, até 50", () => {
+    const notes = "Ver https://www.belem.example/a., https://belem.example/b! https://horarios.belem.example/c e https://belem.example/b";
+    const r = reviewSources([{ url: REDIRECT, title: "www.Belem.example" }, { url: "https://direta.example/z", title: "Direta" }, { url: "https://direta.example/z", title: "Direta" }], notes);
+    expect(r.listed.map((s) => s.url)).toEqual(["https://www.belem.example/a", "https://belem.example/b", "https://horarios.belem.example/c", "https://direta.example/z"]);
+    expect([...r.allowed]).toContain(REDIRECT);
+    const long = `https://belem.example/${"l".repeat(500)}`;
+    expect(reviewSources([], `${long} ${REDIRECT} https://belem.example/b`).allowed).toEqual(new Set(["https://belem.example/b"]));
+    const many = Array.from({ length: 70 }, (_, i) => `https://belem.example/${i}`).join(" ");
+    expect(reviewSources([{ url: REDIRECT, title: "belem.example" }], many).listed).toHaveLength(MAX_SOURCES);
+  });
+
+  it("só vai à rede quando há link temporário; destino longo demais não vira fonte", async () => {
+    const net = vi.fn(async () => new Response(null, { status: 302, headers: { location: `https://sbb.example/${"l".repeat(600)}` } }));
+    const fetch = net as unknown as typeof globalThis.fetch;
+    await review({ fetch });
+    expect(net).not.toHaveBeenCalled();
+    const model = structModel([]);
+    await review({ fetch, model, search: research("Nota.", [{ url: REDIRECT, title: "sbb.example" }]) });
+    expect(net).toHaveBeenCalledTimes(1);
+    expect(message(model, "user")).toContain("Fontes da pesquisa: nenhuma");
+  });
+
+  it("parada logo depois da pesquisa, ou durante os links, não chega ao segundo pedido", async () => {
+    for (const when of ["pesquisa", "links"]) {
+      const stop = new AbortController();
+      const model = structModel([]);
+      const search = new MockLanguageModelV4({
+        doGenerate: async () => {
+          if (when === "pesquisa") stop.abort();
+          return { content: [{ type: "text", text: "Nota." }, { type: "source", sourceType: "url", id: "s", url: REDIRECT, title: "x.example" }], finishReason: finish, usage, warnings: [] };
+        },
+      });
+      const net = vi.fn(async () => {
+        stop.abort();
+        return new Response(null, { status: 404 });
+      });
+      await expect(review({ model, search, signal: stop.signal, fetch: net as unknown as typeof fetch })).rejects.toThrow();
+      expect(model.doGenerateCalls).toHaveLength(0);
+      expect(net).toHaveBeenCalledTimes(when === "pesquisa" ? 0 : 1);
+    }
+  });
+
+  it("dispensados: 40 no pedido, mas o código descarta todos", async () => {
+    const f = finding({ category: "money", topic: "cambio", day: undefined });
+    const ids = [...Array.from({ length: 45 }, (_, i) => `money:::t-n${i}`), findingId(f as Parameters<typeof findingId>[0])];
+    const model = structModel([f]);
+    expect(await review({ model, dismissed: ids })).toEqual([]);
+    expect(message(model, "user").match(/^- money:::t-n\d+$/gm)).toHaveLength(40);
+  });
+
+  it("olha só os 30 primeiros itens da resposta", async () => {
+    const bad = Array.from({ length: 29 }, () => "lixo");
+    const out = await review({ model: structModel([...bad, finding({ day: 3 }), finding({ day: 4 })]) });
+    expect(out.map((f) => f.day)).toEqual([3]);
+  });
+
+  it("assunto: corta em 40 sem hífen no fim; sem letras, sai; o id do modelo não vale", async () => {
+    const topic = async (t: string) => (await review({ model: structModel([finding({ topic: t, id: "do-modelo" })]) }))[0];
+    expect((await topic("a".repeat(50))).topic).toBe("a".repeat(40));
+    expect((await topic(`${"a".repeat(39)} bcd`)).topic).toBe("a".repeat(39));
+    const none = await topic("!!!");
+    expect(none).not.toHaveProperty("topic");
+    expect(none.id).toBe(findingId(none));
+  });
+
+  it("fonte do achado sem título usa o da pesquisa", async () => {
+    for (const title of [" ", undefined]) {
+      const search = research("Nota.", [{ url: "https://example.com/a", title: "Título da pesquisa" }]);
+      const [f] = await review({ search, model: structModel([finding({ source: { url: "https://example.com/a", title } })]) });
+      expect(f.source).toEqual({ url: "https://example.com/a", title: "Título da pesquisa" });
+    }
+  });
+
+  it("correção: 5 operações no máximo; opções: até 3, com rótulo de até 120", async () => {
+    const fix = async (n: number) => (await review({ model: structModel([finding({ action: "ask", fix: ask(n) })]) }))[0].fix?.length;
+    expect([await fix(5), await fix(6)]).toEqual([5, undefined]);
+    const options = [{ label: "  ", ops: ask(1) }, ...["a", "b".repeat(200), "c", "d"].map((label) => ({ label, ops: ask(1) }))];
+    const [f] = await review({ model: structModel([finding({ action: "ask", options })]) });
+    expect(f.options?.map((o) => o.label)).toEqual(["a", `${"b".repeat(119)}…`, "c"]);
+  });
+
+  it("nulo em papel, dica e duração sai; a operação fica", async () => {
+    const fix = [
+      { kind: "addItem", day: 2, slot: "morning", title: "Retirar os ingressos", role: null, durationMin: null },
+      { kind: "swapStop", day: 2, index: 0, placeId: "g1", tip: null, durationMin: null },
+    ];
+    const [f] = await review({ model: structModel([finding({ action: "ask", fix })]) });
+    expect(f.fix?.map((op) => op.kind)).toEqual(["addItem", "swapStop"]);
+    expect(JSON.stringify(f.fix)).not.toContain("null");
+  });
+
+  it("a política confere a viagem: mudar o item para um dia em outra cidade vira pergunta", async () => {
+    const move = (toDay: number) => review({ model: structModel([finding({ action: "auto", fix: [{ kind: "moveToDay", fromDay: 2, index: 0, toDay }] })]) });
+    expect((await move(3))[0].action).toBe("auto");
+    expect((await move(4))[0].action).toBe("ask");
+  });
+});
