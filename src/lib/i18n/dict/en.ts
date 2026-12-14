@@ -491,6 +491,8 @@ export const en: Dict = {
     notePlaceholder: "Why go, or a note…",
     time: "Suggested time",
     duration: "Duration in minutes",
+    timeInvalid: "This time is incomplete. Fill in every part, such as 09:30, or leave the field empty.",
+    durationInvalid: (min: number, max: number) => `Duration goes from ${min} to ${max} minutes. Enter a number in that range, such as 90, or leave the field empty.`,
     tip: "Practical tip",
     tipPlaceholder: "Practical tip (best time, tickets, views)…",
     cancel: "Cancel",

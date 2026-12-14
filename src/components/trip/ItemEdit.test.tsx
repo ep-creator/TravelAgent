@@ -63,7 +63,8 @@ const button = (root: HostNode, label: string) => tag(root, "BUTTON").find((b) =
 const click = (root: HostNode, label: string) => start(() => (propsOf(button(root, label)!).onClick as () => void)());
 const forms = () => tag(screen(), "FORM");
 const form = () => forms()[0];
-const field = (id: string, f = form()) => propsOf(f.findAll((n) => n.attributes.get("id")?.startsWith(`edit-${id}`) ?? false)[0]);
+const input = (id: string, f = form()) => f.findAll((n) => n.attributes.get("id")?.startsWith(`edit-${id}`) ?? false)[0];
+const field = (id: string, f = form()) => propsOf(input(id, f));
 const labelled = (label: string, f = form()) => propsOf(f.findAll((n) => n.attributes.get("aria-label") === label)[0]);
 const change = (props: Record<string, unknown>, value: string) => start(() => (props.onChange as (e: unknown) => void)({ target: { value } }));
 const submit = (f = form()) => (propsOf(f).onSubmit as (e: unknown) => void)({ preventDefault() {} });
@@ -205,6 +206,86 @@ describe("salvar uma atividade", () => {
     await save();
     await reply(OPS, saved(trip(8, [CASTELO])));
     expect(forms()).toHaveLength(0);
+  });
+});
+
+describe("horário ou duração que não servem", () => {
+  const problem = (id: string) => {
+    const described = field(id)["aria-describedby"];
+    return described ? form().findAll((n) => n.attributes.get("id") === described)[0]?.textContent : undefined;
+  };
+  const focused = () => host.container.ownerDocument!.focused?.attributes.get("id");
+
+  it.each(["pt", "en"] as const)("%s: duração curta não é enviada; o campo diz o problema e recebe o foco", async (locale) => {
+    const tx = getDict(locale).item;
+    await typed(locale);
+    await change(field("dur"), "3");
+    await save();
+    expect(sent()).toEqual([]);
+    expect(problem("dur")).toBe(tx.durationInvalid(5, 720));
+    expect(field("dur")["aria-invalid"]).toBe(true);
+    expect(field("dur").value).toBe("3");
+    expect(focused()).toBe(input("dur").attributes.get("id"));
+    keepsText();
+  });
+
+  it("letras na duração continuam à vista e são avisadas: o campo é de texto, porque o de número as descarta calado", async () => {
+    await typed();
+    expect(field("dur")).toMatchObject({ type: "text", inputMode: "decimal" });
+    await change(field("dur"), "abc");
+    await save();
+    expect(sent()).toEqual([]);
+    expect(field("dur").value).toBe("abc");
+    expect(problem("dur")).toBe(pt.item.durationInvalid(5, 720));
+  });
+
+  it("horário incompleto, que o navegador entrega vazio, também é avisado", async () => {
+    await typed();
+    input("time").validity.badInput = true;
+    await save();
+    expect(sent()).toEqual([]);
+    expect(problem("time")).toBe(pt.item.timeInvalid);
+    expect(focused()).toBe(input("time").attributes.get("id"));
+  });
+
+  it("os dois errados: os dois avisos, e o foco no primeiro", async () => {
+    await typed();
+    input("time").validity.badInput = true;
+    await change(field("dur"), "721");
+    await save();
+    expect(problem("time")).toBe(pt.item.timeInvalid);
+    expect(problem("dur")).toBe(pt.item.durationInvalid(5, 720));
+    expect(focused()).toBe(input("time").attributes.get("id"));
+  });
+
+  it("mexer no campo tira o aviso, e o valor certo é salvo", async () => {
+    await typed();
+    await change(field("dur"), "3");
+    await save();
+    await change(field("dur"), "30");
+    expect(problem("dur")).toBeUndefined();
+    expect(field("dur")["aria-invalid"]).toBeFalsy();
+    await save();
+    expect(sent()[0].ops).toMatchObject([{ patch: { durationMin: 30 } }]);
+    await reply(OPS, saved(trip(8)));
+  });
+
+  it("campo vazio continua valendo e limpa o valor", async () => {
+    await typed();
+    await change(field("dur"), "");
+    await save();
+    expect(sent()[0].ops).toMatchObject([{ patch: { durationMin: null, time: null } }]);
+    await reply(OPS, saved(trip(8)));
+  });
+
+  it("mudando só o dia, o valor que não serve também segura o envio", async () => {
+    await open();
+    await click(row("Mirante"), pt.item.edit);
+    await change(field("dur"), "3");
+    await change(labelled(pt.item.moveToDay), "3");
+    await save();
+    expect(sent()).toEqual([]);
+    expect(problem("dur")).toBe(pt.item.durationInvalid(5, 720));
   });
 });
 

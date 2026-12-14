@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Item } from "@/lib/trip/schema";
-import { clashes, draftOf, locateItem, patchOf } from "./item-edit";
+import { clashes, draftOf, invalidFields, locateItem, patchOf } from "./item-edit";
 
 const item = (title: string, over: Partial<Item> = {}): Item => ({ slot: "morning", placeId: null, title, note: "", walkMinFromPrev: null, ...over });
 const place = (id: string, over: Partial<Item> = {}) => item(id, { placeId: id, ...over });
@@ -42,10 +42,34 @@ describe("patchOf", () => {
   it("limpa os espaços e manda null no que ficou vazio", () => {
     expect(patchOf({ ...draft, title: " Mirante ", note: " a ", tip: " " })).toEqual({ title: "Mirante", note: "a", tip: null, slot: "morning", time: null, durationMin: null });
   });
-  it.each([["4", null], ["5", 5], ["90.4", 90], ["720", 720], ["721", null], ["x", null]])("duração %s vira %s", (duration, min) => {
+  it.each([["5", 5], ["90.4", 90], ["90,4", 90], ["720", 720], ["", null]])("duração %j vira %s", (duration, min) => {
     expect(patchOf({ ...draft, duration }).durationMin).toBe(min);
   });
-  it.each([["09:30", "09:30"], ["9:30", null]])("horário %s vira %s", (time, out) => {
+  it.each([["09:30", "09:30"], ["", null]])("horário %j vira %s", (time, out) => {
     expect(patchOf({ ...draft, time }).time).toBe(out);
+  });
+  it("um valor antigo fora da faixa não é apagado: fica de fora e o gravado continua", () => {
+    const patch = patchOf({ ...draft, time: "99:99", duration: "800" });
+    expect(patch).not.toHaveProperty("time");
+    expect(patch).not.toHaveProperty("durationMin");
+  });
+});
+
+describe("invalidFields", () => {
+  it.each(["3", "4.9", "721", "abc", "-10", "1e2", "0x10", "1h30"])("duração %s não serve", (duration) => {
+    expect(invalidFields({ duration })).toEqual(["duration"]);
+  });
+  it.each(["9:30", "24:00", "12:60", "abc"])("horário %s não serve", (time) => {
+    expect(invalidFields({ time })).toEqual(["time"]);
+  });
+  it.each(["", " ", "5", "720", " 90 ", "90,5"])("duração %j serve", (duration) => {
+    expect(invalidFields({ duration })).toEqual([]);
+  });
+  it.each(["", "00:00", "23:59"])("horário %j serve", (time) => {
+    expect(invalidFields({ time })).toEqual([]);
+  });
+  it("os dois, na ordem da tela; o que a pessoa não tocou não conta", () => {
+    expect(invalidFields({ duration: "3", time: "9:30" })).toEqual(["time", "duration"]);
+    expect(invalidFields({ title: "Mirante" })).toEqual([]);
   });
 });

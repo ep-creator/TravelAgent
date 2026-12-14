@@ -489,6 +489,8 @@ export const pt = {
     notePlaceholder: "Por que ir ou observação…",
     time: "Horário sugerido",
     duration: "Duração em minutos",
+    timeInvalid: "Horário incompleto. Preencha hora e minuto, como 09:30, ou deixe o campo vazio.",
+    durationInvalid: (min: number, max: number) => `A duração vai de ${min} a ${max} minutos. Escreva um número nessa faixa, como 90, ou deixe o campo vazio.`,
     tip: "Dica prática",
     tipPlaceholder: "Dica prática (melhor horário, ingresso, vista)…",
     cancel: "Cancelar",
