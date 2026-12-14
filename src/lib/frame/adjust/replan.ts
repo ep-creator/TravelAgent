@@ -1,14 +1,15 @@
-import type { Stay } from "@/lib/sources/stays";
 import { same } from "@/lib/text";
 import { orderRange } from "@/lib/trip/budget";
 import { buildBrief } from "@/lib/trip/build/brief";
 import { parkingNeed } from "@/lib/trip/rules/traveler-rules";
+import { isCheaperNote } from "../adjust.text";
 import { frameDays } from "../budget";
 import { checkInDates, freshId, runPlanner, searchStaysFor, toBase, type StayTarget } from "../build";
 import { framePrompt } from "../propose";
 import { FrameError } from "../rules";
 import type { Base, TripFrame } from "../schema";
 import { frameSummary } from "../summary";
+import { cheaperLodging } from "./cheaper";
 import { addNote, adj, FrameChangeError, type Ctx } from "./context";
 import { matchBases } from "./match-bases";
 import { shiftNights } from "./nights";
@@ -108,22 +109,25 @@ ${L.replan(frameSummary(frame, profile), request)}`;
       }
       return base;
     }
-    if (!cheaper) return base;
-    // bairro mais barato: se a planejadora pôs na frente um bairro que já existe, ele vira o escolhido
-    const area = base.areas.findIndex((a) => same(a.name, p.areas[0]?.name ?? ""));
-    if (area >= 0 && area !== base.chosenArea && base.areas[area].stays.length) {
-      base.chosenArea = area;
-      base.chosenStay = 0;
-    }
-    // estadia mais barata do bairro escolhido
-    const cheapest = cheapestStay(base.areas[base.chosenArea]?.stays ?? []);
-    if (cheapest !== null) base.chosenStay = cheapest;
     return base;
   });
   const found = await searchStaysFor(
     fresh.map((f) => f.target),
     staySearch(frame, c),
   );
+  if (cheaper) {
+    // depois das cidades novas, que precisam de hotel: a busca de um bairro mais barato é opcional e fica com o que sobrar
+    const kept = planBases.flatMap((p, k) => {
+      const base = bases[k];
+      const first = p.areas[0];
+      // sem bairro na resposta, a conferência põe a própria cidade no lugar, sem motivo: não é sugestão
+      const wanted = same(first.name, p.name) && !first.why ? undefined : first;
+      return base ? [{ k, base, checkIn: checkIns[k], wanted }] : [];
+    });
+    const lodging = await cheaperLodging(frame, c, kept);
+    kept.forEach(({ k }, i) => (bases[k] = lodging.bases[i]));
+    notesOut.push(...lodging.notes);
+  }
   const perBase: TripFrame["car"]["perBase"] = {};
   const finalBases = bases.map((b, k) => {
     const p = planBases[k];
@@ -157,20 +161,8 @@ ${L.replan(frameSummary(frame, profile), request)}`;
     const cheapestFlight = options.reduce((m, o, k) => (orderRange(o.price).low < orderRange(options[m].price).low ? k : m), options[frame.flights.chosen] ? frame.flights.chosen : 0);
     if (options.length) next = { ...next, flights: { ...frame.flights, chosen: cheapestFlight } };
   }
-  let notes = searchNotes(frame, frame.notes, found);
+  // os avisos do pedido anterior de baratear não valem mais
+  let notes = searchNotes(frame, cheaper ? frame.notes.filter((n) => !isCheaperNote(n)) : frame.notes, found);
   for (const w of [...warnings, ...notesOut]) notes = addNote(notes, w);
   return { ...next, notes };
-}
-
-/** Índice da estadia com a menor diária (null se nenhuma tem preço). */
-function cheapestStay(stays: Stay[]): number | null {
-  let best: number | null = null;
-  let low = Infinity;
-  for (const [k, s] of stays.entries()) {
-    if (s.nightly && orderRange(s.nightly).low < low) {
-      low = orderRange(s.nightly).low;
-      best = k;
-    }
-  }
-  return best;
 }

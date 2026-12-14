@@ -1,5 +1,10 @@
 import type { Locale } from "@/lib/i18n/locale";
 
+/** Começo dos avisos de "deixar mais barato": diz a que pedido respondem e deixa trocá-los no pedido seguinte. */
+const CHEAPER = { pt: "Deixar mais barato:", en: "Making it cheaper:" } satisfies Record<Locale, string>;
+
+export const isCheaperNote = (n: string) => Object.values(CHEAPER).some((p) => n.startsWith(p));
+
 /** O que o ajuste diz (à agente, à planejadora e nas notas), no idioma do esqueleto. */
 export const ADJ = {
   pt: {
@@ -8,7 +13,14 @@ export const ADJ = {
     none: "nenhum",
     noneOption: "nenhuma",
     noStaysYet: "nenhuma ainda; escolha o bairro para eu buscar",
-    cheaper: "Deixe a viagem mais barata: proponha cortes concretos: menos noites em bases caras, bairros mais baratos, voo com escala.",
+    cheaper: "Deixe a viagem mais barata: proponha cortes concretos: menos noites em bases caras, bairros mais baratos, voo com escala. Se trocar de bairro numa cidade, ponha o bairro mais barato em primeiro na lista dela.",
+    cheaperNote: {
+      notSearched: (area: string, city: string) => `${CHEAPER.pt} não deu para buscar hospedagem em ${area} (${city}) agora; não troquei o bairro.`,
+      noStays: (area: string, city: string) => `${CHEAPER.pt} não consegui achar hospedagem em ${area} (${city}); não troquei o bairro.`,
+      noPrice: (area: string, city: string) => `${CHEAPER.pt} não achei preço confirmado em ${area} (${city}); não troquei o bairro.`,
+      notCheaper: (area: string, city: string) => `${CHEAPER.pt} a hospedagem em ${area} (${city}) não saiu mais barata que a de agora; não troquei o bairro.`,
+      rule: (area: string, city: string, rule: string) => `${CHEAPER.pt} em ${area} (${city}), o que é mais barato não tem confirmação de que cumpre a sua regra “${rule}”; não escolhi.`,
+    },
     noDriving: "A pessoa disse que ninguém vai dirigir; confirme antes de pôr carro.",
     noBase: (ref: string, bases: string) => `Não achei a base '${ref}'. Bases: ${bases}.`,
     noArea: (name: string, base: string, areas: string) => `Não achei o bairro ${name} em ${base}. Bairros: ${areas}.`,
@@ -41,7 +53,14 @@ Devolva o esqueleto COMPLETO com o pedido aplicado. Mantenha as bases, os bairro
     none: "none",
     noneOption: "none",
     noStaysYet: "none yet; choose the neighborhood so I can search",
-    cheaper: "Make the trip cheaper: propose concrete cuts: fewer nights at expensive bases, cheaper neighborhoods, a flight with a layover.",
+    cheaper: "Make the trip cheaper: propose concrete cuts: fewer nights at expensive bases, cheaper neighborhoods, a flight with a layover. If you switch neighborhoods in a city, put the cheapest one first in its list.",
+    cheaperNote: {
+      notSearched: (area: string, city: string) => `${CHEAPER.en} I couldn't search for lodging in ${area} (${city}) right now; I didn't switch neighborhoods.`,
+      noStays: (area: string, city: string) => `${CHEAPER.en} I couldn't find lodging in ${area} (${city}); I didn't switch neighborhoods.`,
+      noPrice: (area: string, city: string) => `${CHEAPER.en} I found no confirmed price in ${area} (${city}); I didn't switch neighborhoods.`,
+      notCheaper: (area: string, city: string) => `${CHEAPER.en} lodging in ${area} (${city}) didn't come out cheaper than the current one; I didn't switch neighborhoods.`,
+      rule: (area: string, city: string, rule: string) => `${CHEAPER.en} in ${area} (${city}), what is cheaper isn't confirmed to meet your rule “${rule}”; I didn't choose it.`,
+    },
     noDriving: "The person said nobody will drive; confirm before adding a car.",
     noBase: (ref: string, bases: string) => `Couldn't find the base '${ref}'. Bases: ${bases}.`,
     noArea: (name: string, base: string, areas: string) => `Couldn't find the neighborhood ${name} in ${base}. Neighborhoods: ${areas}.`,
