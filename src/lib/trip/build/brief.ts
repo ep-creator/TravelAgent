@@ -1,5 +1,5 @@
 import type { TravelerProfile } from "@/lib/profile";
-import { profileRows } from "@/lib/profile-rows";
+import { briefRows } from "@/lib/profile-rows";
 import type { Locale } from "@/lib/i18n/locale";
 import type { TripFrame } from "@/lib/frame/schema";
 import { effectiveRules, ruleText } from "../rules/traveler-rules";
@@ -14,7 +14,7 @@ const PER_MESSAGE = 300;
  */
 export function buildBrief(profile: TravelerProfile, userTexts: string[], locale: Locale = "pt", frame?: TripFrame): string {
   const sections: string[] = [];
-  for (const r of profileRows(profile, locale)) {
+  for (const r of briefRows(profile, locale)) {
     if (!r.value) continue;
     const body = r.key === "notes" ? (profile.notes ?? []).map((n) => `- ${n}`).join("\n") : r.value;
     sections.push(`## ${r.label}\n${body}`);

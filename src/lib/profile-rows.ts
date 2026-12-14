@@ -1,7 +1,7 @@
 import { frameBudget } from "@/lib/frame/budget";
 import type { TripFrame } from "@/lib/frame/schema";
 import type { Locale } from "@/lib/i18n/locale";
-import { numberFmt } from "@/lib/i18n/format";
+import { formatDateRange, numberFmt } from "@/lib/i18n/format";
 import type { ProfileKey, TravelerProfile } from "@/lib/profile";
 import { same } from "@/lib/text";
 import { formatRange } from "@/lib/trip/budget";
@@ -66,11 +66,30 @@ export function placeLabel(d: { name: string; admin1?: string; country?: string 
 
 export type Row = { key: ProfileKey; label: string; value?: string };
 
+/** Como escrever datas e dinheiro: a tela fala como gente; a IA recebe o dado exato. */
+type Writing = { dates: (start: string, end: string) => string; money: (amount: number, currency: string) => string };
+
+/** As linhas do caderno, para a tela: "29 dez a 15 jan", "R$ 9.000". */
 export function profileRows(p: TravelerProfile, locale: Locale = "pt"): Row[] {
+  return rowsWith(p, locale, {
+    dates: (start, end) => formatDateRange(start, end, locale),
+    money: (amount, currency) => formatRange({ low: amount, high: amount }, currency, locale),
+  });
+}
+
+/** As mesmas linhas para o dossiê da IA: datas com o ano ("2026-12-29 → 2027-01-15") e o código da moeda ("BRL 9.000"). */
+export function briefRows(p: TravelerProfile, locale: Locale = "pt"): Row[] {
+  return rowsWith(p, locale, {
+    dates: (start, end) => `${start} → ${end}`,
+    money: (amount, currency) => `${currency} ${numberFmt(locale).format(amount)}`,
+  });
+}
+
+function rowsWith(p: TravelerProfile, locale: Locale, write: Writing): Row[] {
   const T = TEXT[locale];
   const L = T.labels;
   const when = [p.when?.month, p.when?.days ? T.days(p.when.days) : undefined,
-    p.when?.startDate && p.when?.endDate ? `${p.when.startDate} → ${p.when.endDate}` : undefined]
+    p.when?.startDate && p.when?.endDate ? write.dates(p.when.startDate, p.when.endDate) : undefined]
     .filter(Boolean)
     .join(" · ");
   const food = [p.food?.priority ? T.priority[p.food.priority] : undefined, ...(p.food?.likes ?? []),
@@ -86,7 +105,7 @@ export function profileRows(p: TravelerProfile, locale: Locale = "pt"): Row[] {
     : undefined;
   const budget = p.budget
     ? [p.budget.level ? T.budget[p.budget.level] : undefined,
-        p.budget.amount ? `${p.budget.currency ?? "BRL"} ${numberFmt(locale).format(p.budget.amount)}` : undefined]
+        p.budget.amount ? write.money(p.budget.amount, p.budget.currency ?? "BRL") : undefined]
         .filter(Boolean)
         .join(" · ")
     : undefined;
