@@ -1,6 +1,6 @@
 /**
  * O mínimo para o React de verdade (react-dom) montar uma tela no Node, sem navegador: nós que só guardam filhos,
- * atributos e texto. Não é um navegador: não há layout, foco, seletor nem evento. O que se testa é o estado e os
+ * atributos e texto. Não é um navegador: não há layout, seletor nem evento; do foco, só se guarda quem o recebeu. O que se testa é o estado e os
  * efeitos do React; clique, foco e aparência se conferem no navegador.
  * Método do DOM que falte aqui derruba o teste com erro, nunca o deixa passar calado.
  */
@@ -14,6 +14,10 @@ export class HostNode {
   style = { setProperty() {}, removeProperty() {} };
   namespaceURI = "http://www.w3.org/1999/xhtml";
   nodeValue = "";
+  /** O que o navegador acha do que foi digitado num campo: o teste diz (`badInput` = incompleto, o valor chega vazio). */
+  validity = { badInput: false };
+  /** No documento: o último elemento que recebeu o foco. */
+  focused: HostNode | null = null;
   constructor(
     readonly nodeType: 1 | 3 | 9,
     readonly nodeName: string,
@@ -74,6 +78,9 @@ export class HostNode {
   }
   removeAttribute(name: string) {
     this.attributes.delete(name);
+  }
+  focus() {
+    this.ownerDocument!.focused = this;
   }
   // o React só registra os eventos dele na raiz; aqui ninguém os dispara
   addEventListener() {}

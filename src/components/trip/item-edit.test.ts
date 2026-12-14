@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { lodgingTrip } from "@/lib/trip/engine/__fixtures__/trip";
+import { applyTripEdit } from "@/lib/trip/edit";
 import type { Item } from "@/lib/trip/schema";
-import { clashes, draftOf, locateItem, patchOf } from "./item-edit";
+import { clashes, draftOf, invalidFields, locateItem, moveOps, patchOf, textChanged } from "./item-edit";
 
 const item = (title: string, over: Partial<Item> = {}): Item => ({ slot: "morning", placeId: null, title, note: "", walkMinFromPrev: null, ...over });
 const place = (id: string, over: Partial<Item> = {}) => item(id, { placeId: id, ...over });
@@ -42,10 +44,61 @@ describe("patchOf", () => {
   it("limpa os espaços e manda null no que ficou vazio", () => {
     expect(patchOf({ ...draft, title: " Mirante ", note: " a ", tip: " " })).toEqual({ title: "Mirante", note: "a", tip: null, slot: "morning", time: null, durationMin: null });
   });
-  it.each([["4", null], ["5", 5], ["90.4", 90], ["720", 720], ["721", null], ["x", null]])("duração %s vira %s", (duration, min) => {
+  it.each([["5", 5], ["90.4", 90], ["90,4", 90], ["720", 720], ["", null]])("duração %j vira %s", (duration, min) => {
     expect(patchOf({ ...draft, duration }).durationMin).toBe(min);
   });
-  it.each([["09:30", "09:30"], ["9:30", null]])("horário %s vira %s", (time, out) => {
+  it.each([["09:30", "09:30"], ["", null]])("horário %j vira %s", (time, out) => {
     expect(patchOf({ ...draft, time }).time).toBe(out);
+  });
+  it("um valor antigo fora da faixa não é apagado: fica de fora e o gravado continua", () => {
+    const patch = patchOf({ ...draft, time: "99:99", duration: "800" });
+    expect(patch).not.toHaveProperty("time");
+    expect(patch).not.toHaveProperty("durationMin");
+  });
+});
+
+describe("invalidFields", () => {
+  it.each(["3", "4.9", "721", "abc", "-10", "1e2", "0x10", "1h30"])("duração %s não serve", (duration) => {
+    expect(invalidFields({ duration })).toEqual(["duration"]);
+  });
+  it.each(["9:30", "24:00", "12:60", "abc"])("horário %s não serve", (time) => {
+    expect(invalidFields({ time })).toEqual(["time"]);
+  });
+  it.each(["", " ", "5", "720", " 90 ", "90,5"])("duração %j serve", (duration) => {
+    expect(invalidFields({ duration })).toEqual([]);
+  });
+  it.each(["", "00:00", "23:59"])("horário %j serve", (time) => {
+    expect(invalidFields({ time })).toEqual([]);
+  });
+  it("os dois, na ordem da tela; o que a pessoa não tocou não conta", () => {
+    expect(invalidFields({ duration: "3", time: "9:30" })).toEqual(["time", "duration"]);
+    expect(invalidFields({ title: "Mirante" })).toEqual([]);
+  });
+});
+
+describe("textChanged", () => {
+  const now = item("Mirante", { note: "Cedo", durationMin: 60 });
+  it("o período não conta: ele vai junto com o dia", () => {
+    expect(textChanged({ ...draftOf(now), slot: "evening" }, now)).toBe(false);
+  });
+  it("espaço sobrando não é mudança", () => {
+    expect(textChanged({ ...draftOf(now), title: " Mirante " }, now)).toBe(false);
+  });
+  it.each([{ title: "Outro" }, { note: "" }, { tip: "Água" }, { time: "09:30" }, { duration: "" }])("%o é mudança", (change) => {
+    expect(textChanged({ ...draftOf(now), ...change }, now)).toBe(true);
+  });
+});
+
+describe("moveOps", () => {
+  it("o texto e o dia chegam juntos ao outro dia, e nada mais muda", () => {
+    const trip = lodgingTrip();
+    const days = trip.days.map((d) => (d.n === 1 ? { ...d, items: [a, item("Mirante"), b] } : d.n === 3 ? { ...d, items: [] } : d));
+    const patch = patchOf({ ...draftOf(item("Mirante")), title: "Pôr do sol", time: "18:00", slot: "evening" });
+    const next = moveOps(1, 1, 3, "evening", patch).reduce((t, op) => applyTripEdit(t, op), { ...trip, days });
+    expect(next.days[0].items.map((i) => i.title)).toEqual(["a", "b"]);
+    expect(next.days[2].items).toMatchObject([{ title: "Pôr do sol", time: "18:00", slot: "evening" }]);
+  });
+  it("sem texto novo, só o dia muda", () => {
+    expect(moveOps(1, 2, 3, "lunch")).toEqual([{ kind: "moveToDay", fromDay: 1, index: 2, toDay: 3, slot: "lunch" }]);
   });
 });

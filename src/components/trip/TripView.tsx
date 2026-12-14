@@ -22,12 +22,12 @@ import { TripHeader } from "./header/TripHeader";
 import type { Tab } from "./header/TripTabs";
 import { Logistics } from "./Logistics";
 import { ReviewFindings, useTripReview } from "./logistics/ReviewFindings";
+import { moveOps, type ItemPatch } from "./item-edit";
 import { Overview } from "./Overview";
 import { useTripWrites } from "./useTripWrites";
 
 const SwapPanel = dynamic(() => import("./SwapPanel").then((m) => m.SwapPanel), { ssr: false });
 const TripChat = dynamic(() => import("./TripChat").then((m) => m.TripChat), { ssr: false });
-
 
 /** Pinos da Logística: as bases, numeradas na ordem da rota. */
 function basePoints(trip: Trip): MapPoint[] {
@@ -301,7 +301,7 @@ function ReadyTripView({ initialTrip, readOnly = false, chat = true }: TripViewP
                     onSwap: (index) => setSwapAt({ day: day.n, index }),
                     onMove: (index, toIndex) => void patchTrip({ kind: "moveItem", day: day.n, index, toIndex }, tx.reordered),
                     onEdit: (index, patch) => patchTrip({ kind: "updateItem", day: day.n, index, patch }, tx.itemSaved),
-                    onMoveDay: (index, toDay, slot) => patchTrip({ kind: "moveToDay", fromDay: day.n, index, toDay, slot }, tx.movedTo(toDay)),
+                    onMoveDay: (index, toDay, slot, patch?: ItemPatch) => patchTrip(moveOps(day.n, index, toDay, slot, patch), patch ? tx.savedAndMoved(toDay) : tx.movedTo(toDay)),
                     onRemove: (index) => void patchTrip({ kind: "removeItem", day: day.n, index }, tx.itemRemoved),
                     onAddStop: async (stop) => {
                       clearTimeout(hoverTimerRef.current);

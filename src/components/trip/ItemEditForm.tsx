@@ -1,14 +1,16 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useT } from "@/lib/i18n/client";
 import { SLOTS, type Item, type Slot } from "@/lib/trip/schema";
-import { clashes, draftOf, patchOf, type ItemDraft, type ItemPatch } from "./item-edit";
+import { clashes, draftOf, DURATION, invalidFields, patchOf, textChanged, type CheckedField, type ItemDraft, type ItemPatch } from "./item-edit";
 
 /**
  * O formulário de uma atividade do dia. Só fecha quando gravou (ou quando a pessoa cancela): numa falha o texto fica para
  * tentar de novo. Se a atividade mudou por fora enquanto isso, o que a pessoa não tocou segue a versão nova, e o que ela
- * tocou só troca o de lá depois de o formulário mostrar o que há lá.
+ * tocou só troca o de lá depois de o formulário mostrar o que há lá. Horário ou duração que não servem não são enviados:
+ * o aviso fica junto do campo, que recebe o foco.
  */
 export function ItemEditForm({
   dayN,
@@ -29,7 +31,8 @@ export function ItemEditForm({
   busy: boolean;
   /** Devolvem se gravou. */
   onSave: (patch: ItemPatch) => Promise<boolean>;
-  onMoveDay?: (toDay: number, slot: Slot) => Promise<boolean>;
+  /** `patch`: o texto também mudou e vai na mesma gravação. */
+  onMoveDay?: (toDay: number, slot: Slot, patch?: ItemPatch) => Promise<boolean>;
   onClose: () => void;
 }) {
   const t = useT();
@@ -43,23 +46,49 @@ export function ItemEditForm({
   const savingRef = useRef(false);
   const current = draftOf(item ?? before);
   const draft: ItemDraft = { ...current, ...typed };
-  const type = (change: Partial<ItemDraft>) => setTyped((d) => ({ ...d, ...change }));
+  // os campos que seguraram o último envio, até a pessoa mexer neles
+  const [invalid, setInvalid] = useState<CheckedField[]>([]);
+  const timeRef = useRef<HTMLInputElement>(null);
+  const durationRef = useRef<HTMLInputElement>(null);
+  const type = (change: Partial<ItemDraft>) => {
+    setTyped((d) => ({ ...d, ...change }));
+    setInvalid((fs) => fs.filter((f) => !(f in change)));
+  };
   const clashing = item ? clashes(typed, before, item) : [];
   const labels: Record<keyof ItemDraft, string> = { title: tx.titleLabel, note: tx.description, tip: tx.tip, slot: tx.slot, time: tx.time, duration: tx.duration };
 
   const submit = async () => {
     if (!item || !draft.title.trim() || busy || savingRef.current) return;
+    // um horário pela metade chega aqui vazio: só o navegador sabe que há algo escrito
+    const refused = invalidFields(timeRef.current?.validity.badInput ? { ...typed, time: "--:--" } : typed);
+    if (refused.length) {
+      // o aviso entra na tela antes do foco, para o leitor de tela ler os dois juntos
+      flushSync(() => setInvalid(refused));
+      (refused[0] === "time" ? timeRef : durationRef).current?.focus();
+      return;
+    }
     savingRef.current = true;
     setSaving(true);
-    const ok = await (targetDay !== dayN && onMoveDay ? onMoveDay(targetDay, draft.slot) : onSave(patchOf(draft)));
+    const ok = await (targetDay !== dayN && onMoveDay ? onMoveDay(targetDay, draft.slot, textChanged(draft, item) ? patchOf(draft) : undefined) : onSave(patchOf(draft)));
     savingRef.current = false;
     setSaving(false);
     if (ok) onClose();
   };
 
+  const problemId = (f: CheckedField) => (invalid.includes(f) ? `edit-${f}-problem-${id}` : undefined);
+  /** No celular, logo abaixo do campo; nas telas largas, numa linha inteira abaixo dos três campos. */
+  const problem = (f: CheckedField) =>
+    invalid.includes(f) && (
+      <p id={problemId(f)} role="alert" className="text-sm text-warn sm:order-last sm:col-span-full">
+        {f === "time" ? tx.timeInvalid : tx.durationInvalid(DURATION.min, DURATION.max)}
+      </p>
+    );
+
   return (
     <li className="border-b border-line bg-surface/70 px-4 py-4">
       <form
+        // o aviso do navegador sai no idioma dele e some sozinho: quem avisa é o formulário
+        noValidate
         onSubmit={(e) => {
           e.preventDefault();
           void submit();
@@ -136,31 +165,39 @@ export function ItemEditForm({
               {tx.time}
             </label>
             <input
+              ref={timeRef}
               id={`edit-time-${id}`}
               type="time"
+              aria-invalid={invalid.includes("time")}
+              aria-describedby={problemId("time")}
               value={draft.time}
               readOnly={saving}
               onChange={(e) => type({ time: e.target.value })}
-              className="w-full rounded-xl border border-line-strong bg-bg px-3 py-2 text-base tabular-nums text-ink outline-none focus:border-ink focus:ring-2 focus:ring-accent/30 sm:text-sm"
+              className="w-full rounded-xl border border-line-strong bg-bg px-3 py-2 text-base tabular-nums text-ink outline-none aria-invalid:border-warn focus:border-ink focus:ring-2 focus:ring-accent/30 sm:text-sm"
             />
           </div>
+          {problem("time")}
           <div>
             <label htmlFor={`edit-dur-${id}`} className="sr-only">
               {tx.duration}
             </label>
             <input
+              ref={durationRef}
               id={`edit-dur-${id}`}
-              type="number"
-              min={5}
-              max={720}
-              step={5}
+              // o campo de número do navegador descarta letras calado, e o valor sumiria sem aviso
+              type="text"
+              inputMode="decimal"
+              autoComplete="off"
+              aria-invalid={invalid.includes("duration")}
+              aria-describedby={problemId("duration")}
               value={draft.duration}
               readOnly={saving}
               onChange={(e) => type({ duration: e.target.value })}
               placeholder="Min…"
-              className="w-full rounded-xl border border-line-strong bg-bg px-3 py-2 text-base tabular-nums text-ink outline-none placeholder:text-muted focus:border-ink focus:ring-2 focus:ring-accent/30 sm:text-sm"
+              className="w-full rounded-xl border border-line-strong bg-bg px-3 py-2 text-base tabular-nums text-ink outline-none aria-invalid:border-warn placeholder:text-muted focus:border-ink focus:ring-2 focus:ring-accent/30 sm:text-sm"
             />
           </div>
+          {problem("duration")}
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-2.5">

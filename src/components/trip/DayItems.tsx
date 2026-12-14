@@ -43,7 +43,7 @@ export function DayItems({
   /** Devolve se gravou: o formulário só fecha com `true`. */
   onEdit?: (index: number, patch: ItemPatch) => Promise<boolean>;
   /** Devolve se gravou: o formulário só fecha com `true`. */
-  onMoveDay?: (index: number, toDay: number, slot: Slot) => Promise<boolean>;
+  onMoveDay?: (index: number, toDay: number, slot: Slot, patch?: ItemPatch) => Promise<boolean>;
   onRemove?: (index: number) => void;
   printMode: boolean;
 }) {
@@ -86,7 +86,7 @@ export function DayItems({
       days={days}
       busy={busy}
       onSave={async (patch) => at !== undefined && !!(await onEdit?.(at, patch))}
-      onMoveDay={onMoveDay && (async (toDay, slot) => at !== undefined && (await onMoveDay(at, toDay, slot)))}
+      onMoveDay={onMoveDay && (async (toDay, slot, patch) => at !== undefined && (await onMoveDay(at, toDay, slot, patch)))}
       onClose={() => setEdits((es) => es.filter((x) => x.id !== e.id))}
     />
   );
