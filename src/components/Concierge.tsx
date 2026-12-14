@@ -21,6 +21,7 @@ import { ProfileCard } from "./ProfileCard";
 import { placeParts } from "@/lib/profile-rows";
 import { RouteDots } from "./RouteDots";
 import { SiteHeader } from "./SiteHeader";
+import { Button } from "./ui/Button";
 import { useLocale, useT } from "@/lib/i18n/client";
 
 /** Os lugares da busca mais recente, para virar pinos no mapa. */
@@ -169,6 +170,8 @@ export function Concierge({
   const buildTrip = () => router.push(`/trip/new?trip=${tripId}`);
   const canBuild = ready.ready && frame?.status === "approved";
   const readyText = !ready.ready || !frame ? ready.text : canBuild ? tx.frameApproved : tx.frameDraft;
+  // "Montar roteiro" ou "Aprovar" na tela: a ação principal é essa, e "Enviar" cede a vez
+  const decisionPending = canBuild || (!!activeCard && frame?.status === "draft");
   const framing = isFraming(messages);
   const waitingFirst = !!initialQuery && messages.length === 0 && !error;
 
@@ -291,9 +294,9 @@ export function Concierge({
                   {readyText}
                 </p>
                 {canBuild ? (
-                  <button type="button" onClick={buildTrip} className="btn-press btn-lift min-h-11 flex-none rounded-full bg-accent px-5 font-semibold text-bg">
+                  <Button variant="primary" onClick={buildTrip} className="flex-none">
                     {tx.build}
-                  </button>
+                  </Button>
                 ) : (
                   <span className="flex-none text-xs tabular-nums text-muted" aria-label={tx.requiredCount(doneReq, totalReq)}>
                     {doneReq}/{totalReq}
@@ -330,13 +333,13 @@ export function Concierge({
                 className="min-w-0 flex-1 bg-transparent py-2.5 text-base text-ink outline-none placeholder:text-muted"
               />
               {busy ? (
-                <button type="button" onClick={() => stop()} className="btn-press min-h-11 rounded-full border border-line-strong px-5 font-semibold hover:bg-soft">
+                <Button variant="secondary" onClick={() => stop()}>
                   {tx.stop}
-                </button>
+                </Button>
               ) : (
-                <button type="submit" className="btn-press btn-lift min-h-11 rounded-full bg-ink px-5 font-semibold text-bg">
+                <Button variant={decisionPending ? "secondary" : "primary"} type="submit">
                   {tx.send}
-                </button>
+                </Button>
               )}
             </form>
             <UsageFooter status={status} />
