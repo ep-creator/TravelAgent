@@ -12,7 +12,6 @@ Levantado no commit `d4c87b7`, em 13/12/2026, com dados fictícios, em 1440 e 39
 |---|---|---|---|---|
 | P1 | A | Oito botões principais usam `bg-accent`; os outros, `bg-ink`. | `AdminPanel`, `InviteForm`, `SetupForm`, `Concierge`, `CardActions`, `AddStopForm`, `DayTimeline`, `SharePanel` | Tinta em todos |
 | P6 | A | Mais de 20 tamanhos de texto, com 20 usos de 11 px. | Todas as telas | Sete papéis |
-| P7 | B | O negrito da agente é simulado pelo navegador. | `Markdown` | Itálico |
 | P8 | C | Espaços de 6, 10 e 14 px em muitos pontos. | Todas as telas | Grade de 4 px |
 | P10 | A | Muitos controles têm menos de 44 px no celular: `min-h-8`, `min-h-9` e `min-h-10` somam 76 usos. | `ItemRow`, `TripMenu`, `Hero`, `AdminPanel` e outros | 44 px |
 | P12 | B | Cartões no fluxo com `shadow-sm`; o caderno, que flutua, não tem sombra. | `Hero`, login, setup, convite, `Concierge` | Só o que flutua |
@@ -34,7 +33,6 @@ Levantado no commit `d4c87b7`, em 13/12/2026, com dados fictícios, em 1440 e 39
 | P23 | B | A página de "não encontrado" é a padrão do Next, branca e em inglês. | `src/app` | Página própria |
 | P31 | B | A abertura diz "Where to?" também em português. | `Hero` | "Para onde?" |
 | P32 | A | Se duplicar falha, nada aparece. Renomear e excluir têm o mesmo código (código). | `Hero` | Avisar e deixar tentar de novo |
-| P33 | B | O login responde mais rápido quando o e-mail não existe, o que permite descobrir quem tem conta (código). | `auth/db-users.ts` | Mesmo trabalho nos dois casos |
 
 ## Conversa e plano da viagem
 
@@ -43,7 +41,6 @@ Levantado no commit `d4c87b7`, em 13/12/2026, com dados fictícios, em 1440 e 39
 | P11 | B | No celular, as mensagens ficam com 423 dos 844 px. | `Concierge` | Dois terços |
 | P16 | C | "Enviar" vazio fica ativo na conversa nova e desativado na gaveta. | `Concierge` | Desativado nos dois |
 | P19 | B | Datas técnicas ("2026-12-29 → 2027-01-15") e "BRL 9.000" no caderno. | `profile-rows.ts` | Escrita do DESIGN.md |
-| P35 | B | Parar não interrompe a sugestão de destinos (código). | `agent/search-tools.ts` | Interromper |
 | P36 | A | O foco do teclado se perde depois de escolher no cartão do plano. | `frame/card` | Foco no item escolhido |
 | P37 | B | Em 390 px, o texto do hotel fica numa coluna de poucas letras. | `frame/card/LodgingArea` | Largura inteira |
 | P38 | B | O crédito do mapa aparece sobre o caderno. | `Concierge`, `globals.css` | Crédito livre |

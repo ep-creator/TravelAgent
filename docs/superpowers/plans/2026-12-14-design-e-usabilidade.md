@@ -33,11 +33,11 @@ Independentes do visual. Podem andar junto com o começo da etapa 2.
   - P34. Mexe em: `src/lib/frame/adjust`.
   - Como conferir: testes com bairro novo, bairro sem hotel e busca que falha, sempre com a busca simulada. A regra do viajante continua valendo.
   - Depende de: nada.
-- [ ] **3. Parar interrompe também a sugestão de destinos** · `fix/parar-sugestao`
+- [x] **3. Parar interrompe também a sugestão de destinos** · `fix/parar-sugestao`
   - P35. Mexe em: `src/lib/agent/search-tools.ts`.
   - Como conferir: teste em que o cancelamento chega à chamada da IA simulada.
   - Depende de: nada.
-- [ ] **4. O login não revela quem tem conta** · `fix/login-mesmo-tempo`
+- [x] **4. O login não revela quem tem conta** · `fix/login-mesmo-tempo`
   - P33. Mexe em: `src/lib/auth/db-users.ts`.
   - Como conferir: teste de que a senha é calculada também com e-mail inexistente; entrar e errar a senha continuam iguais.
   - Depende de: nada.
@@ -51,7 +51,7 @@ Em ordem, uma por vez: quase todas tocam muitos arquivos. As peças novas ficam 
   - Mexe em: `globals.css`, `lib/map/style.ts`, `Hero`, `TripMenu`, `AdminPanel`, `SwapPanel`, `ItemRow`, `DayTimeline`, `Overview`.
   - Como conferir: medir os contrastes nos dois temas; excluir em vermelho, aviso em terracota.
   - Depende de: nada.
-- [ ] **6. Sete tamanhos de letra e um título de seção** · `design/letras`
+- [x] **6. Sete tamanhos de letra e um título de seção** · `design/letras`
   - P7 e a base de P6 e P24. Cria os tamanhos com nome e o título de seção, usado em `Block` e `CardSection`. A ênfase da agente vira itálico. As outras telas mudam na vez delas.
   - Depende de: 5.
 - [ ] **7. Um botão só, com as quatro variantes** · `design/botoes`
