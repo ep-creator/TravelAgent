@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { AuthError, normalizeEmail, normalizeName, toPublicUser, validatePassword, type PublicUser, type Role, type UserRow } from "./db-account";
-import { hashPassword, randomToken, verifyPassword } from "./password";
+import { hashPassword, NO_ACCOUNT_HASH, randomToken, verifyPassword } from "./password";
 
 /** Comandos da tabela de contas. O convite usa dois deles para criar a conta dentro da própria transação. */
 export function prepareUserStatements(db: DatabaseSync) {
@@ -88,8 +88,9 @@ export function userMethods(db: DatabaseSync, stmts: UserStatements) {
       const email = emailRaw.trim().toLowerCase();
       if (!email || !password) return null;
       const row = getByEmailStmt.get(email) as UserRow | undefined;
-      if (!row || !verifyPassword(password, row.password_hash)) return null;
-      return toPublicUser(row);
+      // Calcula mesmo sem conta: sair antes deixaria a resposta mais rápida e revelaria quais e-mails existem.
+      const matches = verifyPassword(password, row?.password_hash ?? NO_ACCOUNT_HASH);
+      return row && matches ? toPublicUser(row) : null;
     },
   };
 }
