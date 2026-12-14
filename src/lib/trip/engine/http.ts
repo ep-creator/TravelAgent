@@ -1,4 +1,4 @@
-import { FrameChangeError } from "@/lib/frame/adjust";
+import { FrameChangeError } from "@/lib/frame/adjust/context";
 import { friendlyModelError } from "@/lib/agent/fallback";
 import { localizeError, msg } from "@/lib/i18n/api";
 import { localeFromRequest } from "@/lib/i18n/request";

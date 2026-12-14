@@ -10,7 +10,7 @@ import parkingFixture from "@/lib/sources/__fixtures__/google_hotels_parking.jso
 import { describedIn, untranslated } from "@/lib/i18n/schema";
 import type { TravelerProfile } from "@/lib/profile";
 import { resetServerHealth } from "@/lib/tools/places";
-import { FrameChangeError } from "./adjust";
+import { FrameChangeError } from "./adjust/context";
 import { frameBudget } from "./budget";
 import { TripFrameSchema, type Base, type TripFrame } from "./schema";
 import { planSingleBase, SingleBaseSchema } from "./single-base";

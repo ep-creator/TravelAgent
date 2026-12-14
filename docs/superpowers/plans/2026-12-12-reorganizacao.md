@@ -157,7 +157,7 @@ Só quando outra mudança passar pelo arquivo. Até lá, o teto do lint impede q
 
 | # | Arquivo | Linhas | Feita |
 |---|---|---|---|
-| 20 | `src/lib/frame/adjust.ts` | 643 | [ ] |
+| 20 | `src/lib/frame/adjust.ts` | 643 | [x] partes em `src/lib/frame/adjust/` |
 | 21 | `src/lib/review/run.ts` | 483 | [ ] |
 | 22 | `src/lib/auth/db.ts` | 480 | [ ] |
 | 23 | `src/lib/profile.ts` | 452 | [ ] |

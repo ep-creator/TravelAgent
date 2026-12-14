@@ -2,7 +2,7 @@
 const MAX_NIGHTS = 13;
 
 /**
- * Se os botões − / + de noites de uma base podem agir, como o ajuste do esqueleto (`setNights` em frame/adjust.ts):
+ * Se os botões − / + de noites de uma base podem agir, como o ajuste do esqueleto (`setNights` em frame/adjust/nights.ts):
  * a duração da viagem não muda, então a noite a mais sai de outra base (que fica com no mínimo 1) e a noite a menos
  * vai para outra. Base única: nada muda. Sem dependências: vale no navegador.
  */
