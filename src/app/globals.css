@@ -19,8 +19,15 @@
   --accent: #1e3d6e;
   --halo: rgb(30 61 110 / 0.18);
   --map: #f2ede4;
-  /* terracota de aviso */
-  --warn: #b55c1b;
+  /* terracota do caminho: só a linha da rota (o mapa repete o valor em lib/map/style.ts) */
+  --route: #c66c27;
+  /* terracota de aviso: atenção e erro */
+  --warn: #a04f14;
+  /* vermelho de exclusão: só para apagar algo sem volta */
+  --danger: #a3302a;
+  /* véu e legenda sobre foto: iguais nos dois temas, porque a foto não muda */
+  --photo-veil: #0a1533;
+  --photo-text: #f2ece3;
   /* curvas de movimento */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
@@ -35,13 +42,15 @@
   --soft: #1a2d5a;
   --ink: #f2ece3;
   --ink-2: #c5cdd8;
-  --muted: #8294a8;
+  --muted: #8e9fb3;
   --line: rgb(242 236 227 / 0.12);
   --line-strong: rgb(242 236 227 / 0.26);
   --accent: #ebae7e;
   --halo: rgb(235 174 126 / 0.22);
   --map: #0d1938;
+  --route: #ebae7e;
   --warn: #e08d4f;
+  --danger: #f0907f;
   color-scheme: dark;
 }
 
@@ -53,13 +62,15 @@
     --soft: #1a2d5a;
     --ink: #f2ece3;
     --ink-2: #c5cdd8;
-    --muted: #8294a8;
+    --muted: #8e9fb3;
     --line: rgb(242 236 227 / 0.12);
     --line-strong: rgb(242 236 227 / 0.26);
     --accent: #ebae7e;
     --halo: rgb(235 174 126 / 0.22);
     --map: #0d1938;
+    --route: #ebae7e;
     --warn: #e08d4f;
+    --danger: #f0907f;
     color-scheme: dark;
   }
 }
@@ -76,7 +87,11 @@
   --color-accent: var(--accent);
   --color-halo: var(--halo);
   --color-map: var(--map);
+  --color-route: var(--route);
   --color-warn: var(--warn);
+  --color-danger: var(--danger);
+  --color-photo-veil: var(--photo-veil);
+  --color-photo-text: var(--photo-text);
   --color-kyoto-terracotta: var(--kyoto-100);
   --font-sans: var(--font-instrument-sans);
   --font-serif: var(--font-instrument-serif);
@@ -167,13 +182,25 @@
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
-.map-stage .maplibregl-ctrl-attrib {
-  background: var(--surface);
+/* Créditos: o MapLibre pinta o fundo com duas classes (.maplibregl-ctrl-attrib.maplibregl-compact) e o
+   arquivo dele entra depois deste; com o mesmo peso, o branco dele vencia. São três classes para vencer. */
+.map-stage .maplibregl-ctrl.maplibregl-ctrl-attrib {
+  background-color: var(--surface);
   color: var(--muted);
   font-family: var(--font-instrument-sans), sans-serif;
 }
-.map-stage .maplibregl-ctrl-attrib a { color: var(--ink-2); }
-.map-stage .maplibregl-ctrl-attrib-button { background-color: var(--surface); }
+.map-stage .maplibregl-ctrl.maplibregl-ctrl-attrib a { color: var(--ink-2); }
+/* o "i" do MapLibre é uma imagem preta; aqui o mesmo desenho vira máscara e toma a cor do tema */
+.map-stage .maplibregl-ctrl .maplibregl-ctrl-attrib-button { background: none; }
+.map-stage .maplibregl-ctrl .maplibregl-ctrl-attrib-button:focus { box-shadow: none; }
+.map-stage .maplibregl-ctrl .maplibregl-ctrl-attrib-button:focus-visible { outline: 2px solid var(--accent); }
+.map-stage .maplibregl-ctrl .maplibregl-ctrl-attrib-button::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-color: var(--ink-2);
+  mask: url("data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2224%22%20height%3D%2224%22%20fill-rule%3D%22evenodd%22%20viewBox%3D%220%200%2020%2020%22%3E%3Cpath%20d%3D%22M4%2010a6%206%200%201%200%2012%200%206%206%200%201%200-12%200m5-3a1%201%200%201%200%202%200%201%201%200%201%200-2%200m0%203a1%201%200%201%201%202%200v3a1%201%200%201%201-2%200%22%2F%3E%3C%2Fsvg%3E") center / 24px 24px no-repeat;
+}
 
 .ta-marker { display: flex; align-items: center; gap: 10px; pointer-events: none; }
 .ta-marker-dot {

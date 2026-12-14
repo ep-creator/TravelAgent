@@ -9,6 +9,8 @@ import type { Theme } from "@/lib/theme";
  * - Zoom alto: tiles vetoriais do OpenFreeMap (dados OpenStreetMap / OpenMapTiles), sem chave de API.
  */
 
+// O MapLibre não lê variável CSS. `route`, `routeCasing`, `label` e `labelMuted` são os valores de
+// --route, --bg, --ink e --muted em globals.css; a rota é conferida em globals.test.ts.
 const PALETTE = {
   light: {
     sphere: "#E3E7EC",
@@ -28,6 +30,8 @@ const PALETTE = {
     labelMuted: "#4E5E73",
     waterLabel: "#1E3D6E",
     halo: "rgba(245,241,234,0.9)",
+    route: "#C66C27",
+    routeCasing: "#F5F1EA",
   },
   dark: {
     sphere: "#0F1D42",
@@ -44,9 +48,11 @@ const PALETTE = {
     roadMajor: "rgba(130,148,168,0.28)",
     boundary: "rgba(235,174,126,0.30)",
     label: "#F2ECE3",
-    labelMuted: "#8294A8",
+    labelMuted: "#8E9FB3",
     waterLabel: "#9CB2CC",
     halo: "rgba(10,21,51,0.9)",
+    route: "#EBAE7E",
+    routeCasing: "#0A1533",
   },
 } as const;
 
@@ -215,14 +221,14 @@ export function editorialStyle(theme: Theme, locale: Locale = "pt"): StyleSpecif
         type: "line",
         source: "ta-route",
         layout: { "line-cap": "round", "line-join": "round" },
-        paint: { "line-color": theme === "dark" ? "#0A1533" : "#F5F1EA", "line-width": 7, "line-opacity": 0.9 },
+        paint: { "line-color": c.routeCasing, "line-width": 7, "line-opacity": 0.9 },
       },
       {
         id: "route",
         type: "line",
         source: "ta-route",
         layout: { "line-cap": "round", "line-join": "round" },
-        paint: { "line-color": theme === "dark" ? "#EBAE7E" : "#C66C27", "line-width": 2.5, "line-dasharray": [2, 1.6] },
+        paint: { "line-color": c.route, "line-width": 2.5, "line-dasharray": [2, 1.6] },
       },
       // rótulos
       {
