@@ -71,7 +71,7 @@ export function SharePanel({ link, shared, onClose }: { link: ReturnType<typeof 
             onClick={() => void toggleShare(!shared)}
             className={`btn-press min-h-9 rounded-full px-4 text-xs font-semibold disabled:opacity-50 ${
               shared
-                ? "border border-line-strong text-warn hover:border-warn hover:bg-soft"
+                ? "border border-line-strong text-danger hover:border-danger hover:bg-soft"
                 : "bg-accent text-bg"
             }`}
           >

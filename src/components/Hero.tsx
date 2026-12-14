@@ -338,7 +338,7 @@ export function Hero({ initialTrips }: { initialTrips?: TripSummary[] }) {
                             type="button"
                             disabled={isBusy}
                             onClick={() => void deleteSavedTrip(t.id)}
-                            className="min-h-9 rounded-full bg-warn px-3 font-semibold text-bg disabled:opacity-50"
+                            className="min-h-9 rounded-full bg-danger px-3 font-semibold text-bg disabled:opacity-50"
                           >
                             {tx.confirm}
                           </button>
@@ -359,7 +359,7 @@ export function Hero({ initialTrips }: { initialTrips?: TripSummary[] }) {
                             setEditingId(null);
                             setConfirmDeleteId(t.id);
                           }}
-                          className="min-h-9 rounded-md px-2.5 text-muted hover:bg-soft hover:text-warn disabled:opacity-50"
+                          className="min-h-9 rounded-md px-2.5 text-danger hover:bg-soft disabled:opacity-50"
                         >
                           {tx.delete}
                         </button>

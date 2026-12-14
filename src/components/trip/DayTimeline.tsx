@@ -343,7 +343,7 @@ export function DayTimeline({
                   className="btn-press group relative aspect-[4/3] overflow-hidden rounded-xl border border-line bg-surface text-left"
                 >
                   <PlacePhoto src={ph.image} alt={ph.title} className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]" />
-                  <span className="absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-ink/80 via-ink/35 to-transparent px-2.5 pb-2 pt-5 text-[11px] font-medium text-bg">
+                  <span className="absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-photo-veil/85 via-photo-veil/70 via-60% to-transparent px-2.5 pb-2 pt-5 text-[11px] font-medium text-photo-text">
                     {ph.title}
                   </span>
                 </button>

@@ -203,7 +203,7 @@ export function AdminPanel({
                     type="button"
                     disabled={busy}
                     onClick={() => void revokeInvite(inv.id)}
-                    className="min-h-9 rounded-full border border-line-strong px-3.5 text-xs text-warn hover:border-warn hover:bg-soft disabled:opacity-50"
+                    className="min-h-9 rounded-full border border-line-strong px-3.5 text-xs text-danger hover:border-danger hover:bg-soft disabled:opacity-50"
                   >
                     {t.revoke}
                   </button>
@@ -270,7 +270,7 @@ export function AdminPanel({
                       type="button"
                       disabled={busy}
                       onClick={() => void removeUser(u.id)}
-                      className="min-h-9 rounded-full bg-warn px-3.5 text-xs font-semibold text-bg disabled:opacity-50"
+                      className="min-h-9 rounded-full bg-danger px-3.5 text-xs font-semibold text-bg disabled:opacity-50"
                     >
                       {t.confirm}
                     </button>
@@ -288,7 +288,7 @@ export function AdminPanel({
                     type="button"
                     disabled={busy}
                     onClick={() => setConfirmUserId(u.id)}
-                    className="min-h-9 rounded-full border border-line-strong px-3.5 text-xs text-warn hover:border-warn hover:bg-soft disabled:opacity-50"
+                    className="min-h-9 rounded-full border border-line-strong px-3.5 text-xs text-danger hover:border-danger hover:bg-soft disabled:opacity-50"
                   >
                     {t.remove}
                   </button>

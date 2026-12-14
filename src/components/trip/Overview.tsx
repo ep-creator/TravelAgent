@@ -50,7 +50,7 @@ export function Overview({ trip }: { trip: Trip }) {
               }`}
             >
               <PlacePhoto src={g.src} alt={g.alt} className="h-full w-full object-cover" />
-              <span className="absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-ink/80 via-ink/30 to-transparent px-3 pb-2 pt-5 text-xs font-medium text-bg">
+              <span className="absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-photo-veil/85 via-photo-veil/70 via-60% to-transparent px-3 pb-2 pt-5 text-xs font-medium text-photo-text">
                 {g.alt}
               </span>
             </div>
