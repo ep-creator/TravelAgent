@@ -12,14 +12,14 @@ web
 
 Ela usa o app em duas situações diferentes:
 
-- **Planejando, no computador.** Sessão longa: conversa, aprova o esqueleto, compara dias e mapa, ajusta.
+- **Planejando, no computador.** Sessão longa: conversa, aprova o plano da viagem, compara dias e mapa, ajusta.
 - **Viajando, no celular, na rua.** Consultas curtas, com pressa. Precisa saber o que vem agora, mudar o resto do dia, achar hotel, trechos e endereços, ver mais opções perto de onde está e tirar dúvidas pontuais.
 
 Também existem: quem recebe o link de uma viagem e só lê, e o administrador que cuida de convites e uso.
 
 ## Product Purpose
 
-Transformar uma vontade vaga de viajar num plano em que dá para confiar, e continuar útil durante a viagem. O app pergunta antes de sugerir, propõe um esqueleto para aprovação, monta os dias com lugares reais e revisa o conjunto.
+Transformar uma vontade vaga de viajar num plano em que dá para confiar, e continuar útil durante a viagem. O app pergunta antes de sugerir, propõe um plano da viagem para aprovação, monta os dias com lugares reais e revisa o conjunto.
 
 Deu certo quando a pessoa chega ao fim sem ter feito a pesquisa sozinha, entende por que o plano é assim e viaja com ele.
 
@@ -31,8 +31,10 @@ Deu certo quando a pessoa chega ao fim sem ter feito a pesquisa sozinha, entende
 
 ## Operating Context
 
-- **Caminho atual:** início → conversa (com o caderno da viagem se preenchendo) → esqueleto para aprovar → montagem → roteiro com logística, dias, visão geral e chat da viagem.
-- **Revisão:** achados chegam depois que a viagem aparece. Alguns são perguntas, outros são avisos; podem ser resolvidos, ignorados ou reabertos.
+- **Caminho atual:** início → conversa (com o caderno da viagem se preenchendo) → plano da viagem para aprovar → montagem → roteiro com logística, dias, visão geral e chat da viagem.
+- **Plano e roteiro:** o plano da viagem diz cidades, noites, transporte e onde dormir, e a pessoa aprova antes. O roteiro é o dia a dia.
+- **Ao abrir a viagem:** durante as datas dela, o dia de hoje. Antes, depois ou sem datas, o Dia 1. A Logística fica a um toque. Vale no computador, no celular e no link compartilhado.
+- **Para conferir:** uma lista só reúne o que as regras automáticas e a revisão com IA encontraram. A revisão chega depois que a viagem aparece; os pontos dela podem ser resolvidos, ignorados ou reabertos. Sugestão não é problema e fica fora da lista.
 - **Para fora do app:** link somente leitura e PDF pela impressão. Voos, hotéis e eventos abrem em sites de busca; o app não vende nem reserva.
 
 ## Capabilities and Constraints
@@ -44,7 +46,7 @@ Deu certo quando a pessoa chega ao fim sem ter feito a pesquisa sozinha, entende
 - Regras e fatos do viajante são guardados por viagem, não na conta.
 
 **Não existe hoje; decidido como direção**
-- Modo durante a viagem: "o que vem agora", ajuste rápido do dia, informações à mão.
+- Modo durante a viagem, com o "cartão do agora": a próxima parada, como chegar e ajuste rápido do dia. Fica para uma fase própria, depois dos consertos e da padronização das telas.
 - Sugestões perto de onde a pessoa está. Não há uso de localização do aparelho no código; exigirá pedir permissão e funcionar bem quando ela for negada.
 - Abertura ao público. Hoje não há cadastro aberto nem página que explique o produto a quem nunca ouviu falar dele.
 
@@ -77,6 +79,5 @@ Deu certo quando a pessoa chega ao fim sem ter feito a pesquisa sozinha, entende
 
 ## Accessibility & Inclusion
 
-- Foco visível, contraste adequado e respeito a `prefers-reduced-motion` já são regra do projeto.
-- Nível formal (por exemplo, WCAG 2.2 AA) ainda não foi decidido.
-- A pessoa principal não domina termos de viagem. Jargão (ZTL, open jaw, "base") precisa ser explicado ou trocado por palavras comuns.
+- A meta é a WCAG 2.2 nível AA, em todas as telas, nos dois temas e nos dois idiomas. Ainda não foi verificada com leitor de tela nem em celular de verdade.
+- A pessoa principal não domina termos de viagem. Jargão (ZTL, open jaw) é trocado por palavras comuns ou explicado na hora. "Esqueleto" e "base" não aparecem na tela.

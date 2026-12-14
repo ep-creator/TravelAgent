@@ -139,9 +139,8 @@ components:
 
 # Design System: TravelAgent
 
-> **Como ler.** Este documento descreve o sistema ideal, decidido em 12/12/2026, e não um retrato do app. O que existe hoje só virou regra quando é bom.
-> `[P1]`, `[P2]`… apontam para a lista [Pendências do código](docs/design-pendencias.md).
-> Regra sem marca já é cumprida ou ainda não foi conferida em todas as telas. Em tela nova ou alterada, siga o documento, não o código vizinho.
+> **Como ler.** Aqui só há regras: como o app deve ser. O que o código ainda não cumpre está em [Pendências do código](docs/design-pendencias.md).
+> Em tela nova ou alterada, siga este documento, não o código vizinho.
 
 ## Overview
 
@@ -151,7 +150,7 @@ Um amigo que viaja muito abre o caderno dele ao seu lado e vai preenchendo com v
 
 Isso decide os casos que nenhuma regra cobre. **A serifa é a voz do amigo; a sem serifa é o dado e o controle.** O mapa é o cenário atrás do caderno. A paleta Kyoto Dusk vem do céu ao anoitecer: azul-noite, azul, pêssego e terracota, sobre papel claro ou sobre a própria noite.
 
-O caderno muda conforme o momento. No computador, fica aberto inteiro: conversa, dias e mapa juntos. No celular, na rua, é uma página só: a de hoje, com o que vem agora no topo.
+O caderno muda conforme o momento. No computador, fica aberto inteiro: conversa, dias e mapa juntos. No celular, na rua, é uma página só: a de hoje.
 
 **Key Characteristics:**
 
@@ -165,7 +164,7 @@ O caderno muda conforme o momento. No computador, fica aberto inteiro: conversa,
 
 Tinta sobre papel, com o calor do fim de tarde reservado ao caminho. Cada cor tem um papel, e o papel não muda entre os temas.
 
-Os nomes abaixo são os das variáveis em `src/app/globals.css`. No frontmatter, o sufixo `-dark` é o valor da mesma variável no tema escuro. `--route` e `--danger` ainda não existem no código `[P2]`.
+Os nomes abaixo são os das variáveis em `src/app/globals.css`. No frontmatter, o sufixo `-dark` é o valor da mesma variável no tema escuro.
 
 ### Primary
 
@@ -173,13 +172,13 @@ Os nomes abaixo são os das variáveis em `src/app/globals.css`. No frontmatter,
 
 ### Secondary
 
-- **Azul do anoitecer / Pêssego** (`--accent`, #1e3d6e / #ebae7e): onde você está e quanto falta. Pinos do mapa, número da parada, barra de progresso, foco do teclado e selo de estado aprovado. Nunca preenche botão `[P1]`.
+- **Azul do anoitecer / Pêssego** (`--accent`, #1e3d6e / #ebae7e): onde você está e quanto falta. Pinos do mapa, número da parada, barra de progresso, foco do teclado e selo de estado aprovado. Nunca preenche botão.
 
 ### Tertiary
 
 - **Terracota do caminho** (`--route`, #c66c27 / #ebae7e): só a linha da rota no mapa. Não serve para texto: no claro, o contraste com o mapa é 3,2.
-- **Terracota de aviso** (`--warn`, #a04f14 / #e08d4f): "olhe isto antes de seguir". Achados da revisão, alertas da viagem, erro de formulário e cota baixa. O valor do claro é mais escuro que o atual, para ser legível como texto `[P3]`.
-- **Vermelho de exclusão** (`--danger`, #a3302a / #f0907f): só para apagar algo sem volta `[P2]`.
+- **Terracota de aviso** (`--warn`, #a04f14 / #e08d4f): "olhe isto antes de seguir". Pontos para conferir, erro de formulário e cota baixa.
+- **Vermelho de exclusão** (`--danger`, #a3302a / #f0907f): só para apagar algo sem volta.
 
 ### Neutral
 
@@ -187,18 +186,18 @@ Os nomes abaixo são os das variáveis em `src/app/globals.css`. No frontmatter,
 - **Folha** (`--surface`, #fbf9f5 / #111f44): cartões, campos e gavetas.
 - **Dobra** (`--soft`, #eae3d7 / #1a2d5a): item selecionado, hover, fala do viajante e dica.
 - **Tinta clara** (`--ink-2`, #243452 / #c5cdd8): texto corrido de apoio.
-- **Lápis** (`--muted`, #4e5e73 / #8e9fb3): legenda, origem e rótulo. O valor do escuro é um pouco mais claro que o atual `[P3]`.
+- **Lápis** (`--muted`, #4e5e73 / #8e9fb3): legenda, origem e rótulo.
 - **Pauta** (`--line` e `--line-strong`): divisória discreta e contorno de controle.
 
 ### Named Rules
 
 **The Tinta Rule.** Botão principal é tinta, em todas as telas e nos dois temas. Se dois botões cheios aparecem juntos, um deles está errado.
 
-**The Um Papel Rule.** Uma cor não acumula significados. Rota é caminho, aviso é atenção, vermelho é perda. O mesmo achado tem a mesma cor na lista de dias, no cartão e na conversa `[P4]`.
+**The Um Papel Rule.** Uma cor não acumula significados. Rota é caminho, aviso é atenção, vermelho é perda. O mesmo ponto para conferir tem a mesma cor na lista de dias, no dia e na conversa.
 
 **The Nunca Só Cor Rule.** Toda cor com significado vem com palavra ou ícone. No escuro, pêssego e terracota são vizinhos, e só a cor não basta.
 
-**The Foto Não Tem Tema Rule.** O véu e a legenda sobre foto usam cores fixas, véu #0a1533 e texto #f2ece3, nos dois temas `[P5]`.
+**The Foto Não Tem Tema Rule.** O véu e a legenda sobre foto usam cores fixas, véu #0a1533 e texto #f2ece3, nos dois temas.
 
 ## Typography
 
@@ -209,7 +208,7 @@ A serifa condensada é a letra do amigo: aparece em títulos, nomes de lugar e f
 
 ### Hierarchy
 
-Sete tamanhos, mais a abertura da home. Nenhum outro `[P6]`.
+Sete tamanhos, mais a abertura da home. Nenhum outro.
 
 | Papel | Tamanho | Fonte e peso | Uso |
 |---|---|---|---|
@@ -224,33 +223,37 @@ Sete tamanhos, mais a abertura da home. Nenhum outro `[P6]`.
 
 Linha de leitura entre 65 e 75 caracteres. Números que se comparam usam `tabular-nums`.
 
-**Para migrar:** 11, 12 e 13 viram 13. 14 fica. 15 vira 16 em texto e 14 em controle. 16 e 17 viram 16. De 18 a 22 vira 20. De 24 a 28 vira 24. De 32 a 36 vira 32. 44 e 52 viram 44.
-
 ### Named Rules
 
 **The Duas Vozes Rule.** Se o amigo está falando ou nomeando um lugar, é serifa. Se é dado, controle ou instrução de tela, é sans.
 
-**The Sem Negrito Falso Rule.** Instrument Serif só tem peso 400. Ênfase na fala da agente é *itálico*; `font-semibold` dentro da serifa é proibido `[P7]`.
+**The Sem Negrito Falso Rule.** Instrument Serif só tem peso 400. Ênfase na fala da agente é *itálico*; `font-semibold` dentro da serifa é proibido.
 
 **The Treze Rule.** Nada abaixo de 13 px, em nenhuma tela.
 
-**The Caixa Normal Rule.** Nada de maiúsculas espaçadas. Título de seção dentro de uma página, como "Trechos", é Label de 14 px em `ink`, com espaço acima para separar. Origem de preço também: "Estimativa", "Google, 3 dez" `[P24]`.
+**The Caixa Normal Rule.** Nada de maiúsculas espaçadas. Título de seção dentro de uma página, como "Trechos", é Label de 14 px em `ink`, com espaço acima para separar. Origem de preço também: "Estimativa", "Google, 3 dez".
 
 ## Layout
 
-Grade de 4 px. Espaços em uso: 4, 8, 12, 16, 24, 32 e 40. Grupos juntos, seções bem separadas, e mais espaço acima de um título do que abaixo. Fora dessa lista, nenhum valor `[P8]`.
+Grade de 4 px. Espaços em uso: 4, 8, 12, 16, 24, 32 e 40. Grupos juntos, seções bem separadas, e mais espaço acima de um título do que abaixo. Fora dessa lista, nenhum valor.
 
 **Medidas de referência:** cabeçalho com 68 px de altura, conversa com 600 px, lista de dias com 264 px, mapa da viagem com 38% até 560 px, gaveta da conversa com 440 px e gaveta de troca com até 520 px.
 
-**Pontos de quebra:** `sm` 640 px, `md` 768 px, `lg` 1024 px. O mapa ao lado só aparece a partir de `lg`. Componente que vive em coluna estreita reage à própria largura, como a parada do roteiro, que muda em 600 px.
+**Pontos de quebra:** `sm` 640 px, `md` 768 px, `lg` 1024 px. O mapa ao lado só aparece a partir de `lg`.
+
+**Tela média (640 a 1023 px):** uma coluna, como no celular, com o mapa atrás de um botão. As ações ficam em uma linha só; a que não cabe vai para o menu.
+
+**Tela estreita:** até 320 px, nada some, se espreme ou rola para o lado. Só a lista de dias rola na horizontal.
+
+Componente que vive em coluna estreita reage à própria largura, como a parada do roteiro, que muda em 600 px.
 
 ### Named Rules
 
-**The Agora Primeiro Rule.** No celular, o dia atual fica visível na lista de dias e a primeira parada aparece na primeira tela, sem rolar. O mapa abre quando a pessoa pede `[P9]`.
+**The Dia Primeiro Rule.** A viagem abre em um dia, nunca na Logística: no de hoje durante a viagem, no Dia 1 fora dela. No celular, esse dia fica visível na lista de dias, a primeira parada aparece na primeira tela, sem rolar, e o mapa começa fechado.
 
-**The Polegar Rule.** Todo controle tem pelo menos 44 px de altura e 8 px de distância do vizinho. Ícone pequeno pode continuar pequeno; a área de toque, não `[P10]`. No celular, a ação principal fica na metade de baixo da tela.
+**The Polegar Rule.** Todo controle tem pelo menos 44 px de altura e 8 px de distância do vizinho. Ícone pequeno pode continuar pequeno; a área de toque, não. No celular, a ação principal fica na metade de baixo da tela.
 
-**The Conversa Respira Rule.** No celular, o que é fixo na conversa (topo, progresso e campo) ocupa no máximo um terço da tela `[P11]`.
+**The Conversa Respira Rule.** No celular, o que é fixo na conversa (topo, progresso e campo) ocupa no máximo um terço da tela.
 
 ## Elevation & Depth
 
@@ -262,40 +265,40 @@ O papel é plano. A profundidade vem de tom (papel, folha, dobra) e de contorno 
 
 ### Named Rules
 
-**The Só Flutua Quem Flutua Rule.** Cartão no fluxo da página não tem sombra, só contorno `[P12]`.
+**The Só Flutua Quem Flutua Rule.** Cartão no fluxo da página não tem sombra, só contorno.
 
 **The Anel É Foco Rule.** Halo sem deslocamento só existe em foco, pino do mapa e destaque breve de um cartão. Não é decoração.
 
 ## Shapes
 
-Três raios, por função `[P13]`:
+Três raios, por função:
 
 - **Pílula** (`9999px`): tudo o que se toca ou resume um estado. Botões, atalhos, selos e o campo da conversa com o botão dentro.
-- **Cartão** (`16px`): folhas que agrupam conteúdo. Cartão de viagem, caderno, esqueleto e fala do viajante.
+- **Cartão** (`16px`): folhas que agrupam conteúdo. Cartão de viagem, caderno, plano da viagem e fala do viajante.
 - **Mídia** (`12px`): o que fica dentro de um cartão ou linha. Fotos, campos de formulário, dica e item da lista de dias.
 
 A fala do viajante tem o canto inferior direito em 6 px, para apontar quem fala. Gavetas encostam na borda da tela e não têm canto. Contorno tem 1 px. A linha da rota é tracejada, e a lacuna do caderno é pontilhada: são as duas únicas linhas não contínuas da interface.
 
 ## Components
 
-Cada receita abaixo é um componente único e compartilhado. Uma tela escolhe a variante; não reescreve a aparência `[P14]`.
+Cada receita abaixo é um componente único e compartilhado. Uma tela escolhe a variante; não reescreve a aparência.
 
 ### Buttons
 
 Firmes e discretos: um diz o que fazer, os outros esperam.
 
-- **Principal:** tinta, texto na cor do papel, 44 px, pílula, rótulo de 14 px em peso 600. No máximo um por região de decisão. Na conversa, o botão de enviar cede a vez quando há uma aprovação pendente: "Aprovar esqueleto" é o principal e "Enviar" vira secundário `[P1]`.
+- **Principal:** tinta, texto na cor do papel, 44 px, pílula, rótulo de 14 px em peso 600. No máximo um por região de decisão. Na conversa, o botão de enviar cede a vez quando há uma aprovação pendente: "Aprovar plano da viagem" é o principal e "Enviar" vira secundário.
 - **Secundário:** transparente, contorno `line-strong`. Hover com fundo `soft`.
 - **Discreto:** sem contorno, texto `ink-2`. Para editar, mover e renomear.
-- **Excluir:** discreto em repouso, com texto `danger`, e cheio em `danger` apenas na confirmação. Fica dentro de um menu, nunca ao lado das ações comuns `[P2]` `[P15]`.
-- **Estados:** foco com contorno de 2 px em `accent` e afastamento de 2 px. Pressionado encolhe para 0,97. Desativado com fundo `soft` e texto `muted`, sempre com o motivo por perto quando não for óbvio. Enviar com o campo vazio fica desativado em todos os chats `[P16]`. Ocupado troca o rótulo pelo que está acontecendo ("Copiando…") e mantém a largura.
+- **Excluir:** discreto em repouso, com texto `danger`, e cheio em `danger` apenas na confirmação. Excluir uma viagem fica no fim de um menu, nunca ao lado das ações comuns.
+- **Estados:** foco com contorno de 2 px em `accent` e afastamento de 2 px. Pressionado encolhe para 0,97. Desativado com fundo `soft` e texto `muted`, sempre com o motivo por perto quando não for óbvio. Enviar com o campo vazio fica desativado em todos os chats. Ocupado troca o rótulo pelo que está acontecendo ("Copiando…") e mantém a largura.
 
-O rótulo diz a ação e o objeto: "Aprovar esqueleto", "Copiar link". "Confirmar" sozinho não basta.
+O rótulo diz a ação e o objeto: "Aprovar plano da viagem", "Copiar link". "Confirmar" sozinho não basta.
 
 ### Chips
 
 - **Resposta sugerida:** aparência de botão secundário, em peso 500. Até quatro, só na última mensagem.
-- **Selecionado:** fundo `soft` com contorno `ink`. Não usa tinta cheia, para não parecer botão principal `[P17]`.
+- **Selecionado:** fundo `soft` com contorno `ink`. Não usa tinta cheia, para não parecer botão principal.
 - **Selo de estado:** pílula de 13 px, sem ação. Aprovado em `accent`; rascunho só com contorno.
 
 ### Cards / Containers
@@ -308,71 +311,109 @@ O rótulo diz a ação e o objeto: "Aprovar esqueleto", "Copiar link". "Confirma
 
 - Fundo `surface`, contorno `line-strong`, raio de 12 px, 44 px, texto de 16 px em qualquer largura. Abaixo disso, o iPhone dá zoom ao tocar.
 - Foco: contorno `ink` e anel de `accent` a 30%.
-- Erro: frase em `warn` perto do campo, dizendo o problema e a saída. O que a pessoa digitou não some.
-- O exemplo dentro do campo precisa caber inteiro em 390 px `[P18]`.
+- Rótulo sempre visível, acima do campo. O exemplo dentro do campo não substitui o rótulo e cabe inteiro em 390 px.
+- A unidade fica escrita ao lado do valor: "120 minutos".
+- Erro: frase em `warn` perto do campo, dizendo o problema e a saída. Valor que não serve é avisado, nunca descartado em silêncio. O que a pessoa digitou não some.
+- Salvar grava tudo o que foi mudado no formulário, ou diz o que não gravou.
+- **Lista de escolha, liga/desliga e mais/menos:** mesma altura, contorno e foco dos outros campos. O nome do que muda está no rótulo ("Noites em Lisboa"), e um "×" ou "+" sozinho tem nome para leitor de tela.
 
 ### Navigation
 
-- **Cabeçalho:** logotipo em serifa, ações da tela, idioma e tema. Até duas ações visíveis; o resto vai para um menu `[P15]`.
+- **Cabeçalho:** logotipo em serifa, ações da tela, idioma e tema. Até duas ações visíveis; o resto vai para um menu.
 - **Abas:** texto com traço de 2 px em `ink`.
-- **Lista de dias:** item atual com fundo `soft` e peso 600. No celular, rola sozinha até o dia atual `[P9]`.
+- **Lista de dias:** item atual com fundo `soft` e peso 600. No celular, rola sozinha até o dia aberto.
+
+### Menu e gaveta
+
+- Abrem por cima do conteúdo e não empurram a página. Um de cada vez.
+- Fecham com Esc, com toque fora e com um botão de fechar visível na gaveta.
+- Com a gaveta aberta, o teclado não sai dela.
+
+### Foco do teclado
+
+- Ao fechar menu, gaveta ou formulário, o foco volta para o que abriu.
+- Depois de salvar ou desfazer, fica no item que mudou. Se ele sumiu, vai para o vizinho ou para o título da seção.
+- O foco nunca volta para o começo da página.
 
 ### Caderno da viagem
 
-A assinatura do produto. Rótulo em sans à esquerda, resposta em serifa à direita, lacuna pontilhada no que falta e "deduzido" em itálico no que a agente supôs. Uma informação nova assenta com um carimbo breve. Datas são escritas como gente fala: "29 dez a 15 jan" `[P19]`.
+A assinatura do produto. Rótulo em sans à esquerda, resposta em serifa à direita, lacuna pontilhada no que falta e "deduzido" em itálico no que a agente supôs. Uma informação nova assenta com um carimbo breve.
 
 ### Fala da agente
 
 Serifa de 20 px, sem balão: é o caderno falando. A fala do viajante fica em balão `soft`, em sans. Consultas e mudanças viram nota de margem, em `muted` e 13 px, com a origem.
 
-### Cartão do agora
-
-O topo da viagem no celular, durante as datas da viagem `[P25]`. Uma parada só: horário, nome em serifa de 24 px, como chegar e quanto falta. Uma ação principal ("Abrir rota") e uma secundária ("Mudar o resto do dia"). O resto do dia vem abaixo, em linhas simples.
-
 ### Estados de espera, vazio e falha
 
-Normais neste produto, porque as fontes têm cota e gerar demora. Todos falam na voz do amigo e deixam um próximo passo `[P26]`.
+Normais neste produto, porque as fontes têm cota e gerar demora. Todos falam na voz do amigo e deixam um próximo passo.
 
 - **Espera:** diz o que está sendo feito agora. Só há barra ou contagem quando o número é real.
 - **Vazio:** diz o que vai aparecer ali e como começar.
 - **Dado ausente:** lacuna ou "não achei o horário". Nunca some em silêncio, nunca é inventado.
 - **Fonte reserva:** mostra o valor com a origem trocada para "Estimativa".
-- **Falha:** o que houve, o que foi preservado e o botão para tentar de novo.
+- **Falha:** o que houve, o que foi preservado e o botão para tentar de novo, perto de onde a pessoa tocou. No idioma dela, sem nome de chave, código ou mensagem do navegador: "Não consegui salvar. O que você escreveu continua aqui." Toda ação que falha avisa.
+- **Parar:** interrompe de verdade o que está em andamento.
+
+### Aviso temporário
+
+Mostra o texto inteiro, em até três linhas. Fica 5 segundos; com ação ou erro, 10, e não some enquanto o ponteiro ou o foco estiver nele. É lido pelo leitor de tela sem tirar o foco do lugar.
 
 ### Desfazer
 
 Mudança no roteiro acontece na hora e oferece "Desfazer" no aviso temporário. Pedir confirmação antes fica para o que não tem volta.
 
-### Achado da revisão
+### Para conferir
 
-Marca em `warn`, onde fica (dia ou cidade) em peso 600, uma frase com o problema e a saída, e então as ações. Parece conselho de amigo, não mensagem de erro. Gravidade também é dita em texto para leitor de tela.
+Uma lista só para o que as regras automáticas e a revisão com IA encontraram. A pessoa não precisa saber de qual das duas veio.
+
+- **No topo da viagem:** "3 pontos para conferir". Sem nada pendente, a linha não aparece. No link compartilhado e no PDF, também não.
+- **No dia e na lista de dias:** a mesma marca em `warn`, com texto: "1 para conferir". Toda marca abre a mesma lista.
+- **Cada ponto:** onde fica (dia ou cidade) em peso 600, uma frase com o problema e a saída, e então as ações. Parece conselho de amigo, não mensagem de erro. Gravidade também é dita em texto.
+- **Sugestão é outra coisa:** "Noite sem sugestão de jantar" fica dentro do dia, sem `warn` e fora da contagem.
 
 ### Mapa
 
-Segue o tema. Pino redondo de 28 px em `accent` com número. O pino não cobre o nome da cidade `[P20]`. Os créditos são obrigatórios e legíveis nos dois temas `[P21]`.
+Segue o tema. Pino redondo de 28 px em `accent` com número. O pino não cobre o nome da cidade. Os créditos são obrigatórios, legíveis nos dois temas e não cobrem nem ficam atrás de cartão. Na viagem, o mapa só se move quando a pessoa escolhe um dia ou um lugar; abrir um formulário não mexe nele.
+
+### PDF
+
+Sempre em fundo claro, com as cores do tema claro, mesmo com o app no escuro. A primeira página já traz conteúdo da viagem. Botões, mapa e marcas de conferência ficam de fora.
 
 ### Movimento
 
 Uma entrada na home; no resto, o movimento responde a uma ação. Entre 160 e 320 ms, com saída suave (`cubic-bezier(0.23, 1, 0.32, 1)`). O progresso mostrado é o real. Com `prefers-reduced-motion`, tudo vira um esmaecer curto ou nada.
 
+## Words & Formats
+
+Valem na interface, na fala da agente e nas mensagens de erro, em português e inglês.
+
+| Na tela | Em inglês | Nunca |
+|---|---|---|
+| Plano da viagem: cidades, noites, transporte e onde dormir | Trip plan | Esqueleto, outline |
+| Roteiro: o dia a dia | Itinerary | |
+| Cidade, ou onde vocês dormem | City, where you're staying | Base |
+| Para conferir | To check | Alerta, achado, ponto da revisão |
+| Para onde? (abertura da home) | Where to? | |
+
+- **Mesmo dado, mesma escrita** em todas as telas.
+- **Duração:** "45 min", "2 h", "9 h 05". O "~" na frente só quando é estimativa: "~2 h". Aparece uma vez por item.
+- **Dinheiro:** símbolo, não código: "R$ 9.000", "R$ 80–150".
+- **Data:** como gente fala: "29 dez a 15 jan", "Dec 29 to Jan 15".
+- **Aeroporto:** a cidade junto do código: "Lisboa (LIS)".
+
 ## Do's and Don'ts
+
+O que vale para qualquer tela e não coube nas seções acima.
 
 ### Do:
 
-- **Do** use tinta no botão principal, e só em um por região de decisão.
-- **Do** mostre a origem ao lado de preço, nota e horário, em 13 px e `muted`.
-- **Do** teste cada tela nos dois temas e em 390 px de largura antes de considerar pronta.
+- **Do** teste cada tela nos dois temas, nos dois idiomas, só com o teclado e em 390 px, 820 px e 1440 px antes de considerar pronta.
 - **Do** mantenha contraste de 4,5 ou mais em texto e de 3 em contorno de foco, pino e linha de rota.
-- **Do** escreva "base" como "cidade onde vocês dormem" ou "hospedagem", e explique "esqueleto" na primeira vez que aparecer `[P22]`.
-- **Do** dê saída a toda tela de erro, no idioma da pessoa `[P23]`.
+- **Do** mostre a origem ao lado de preço, nota e horário, em 13 px e `muted`.
 - **Do** recomende uma opção e diga o porquê em uma frase; as alternativas vêm depois.
+- **Do** dê saída a toda tela de erro, inclusive à de página não encontrada.
 
 ### Don't:
 
 - **Don't** crie um oitavo tamanho de texto, um quarto raio ou uma segunda sombra.
 - **Don't** escreva cor, tamanho ou raio direto na tela; use o token.
-- **Don't** use terracota para excluir nem para enfeitar.
-- **Don't** use negrito na serifa.
-- **Don't** ponha sombra em cartão que está no fluxo da página.
-- **Don't** aplique uma variável que inverte com o tema sobre fotografia.
-- **Don't** mostre código de aeroporto sozinho: escreva a cidade.
