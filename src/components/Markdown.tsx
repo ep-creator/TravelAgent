@@ -1,7 +1,9 @@
 import { Fragment, type ReactNode } from "react";
 
 /**
- * Markdown mínimo para as respostas da agente: parágrafos, listas (- ou 1.), **negrito** e *itálico*.
+ * Markdown mínimo para as respostas da agente: parágrafos, listas (- ou 1.), **destaque** e *ênfase*.
+ * Os dois saem em itálico: a serifa da agente só tem peso 400, e o negrito seria desenhado pelo navegador. O destaque
+ * continua `<strong>` para o leitor de tela.
  * Sem HTML cru: tudo vira elementos React, então não há risco de injeção.
  */
 
@@ -14,7 +16,7 @@ function inline(text: string, key: string): ReactNode[] {
   while ((m = re.exec(text))) {
     if (m.index > last) out.push(text.slice(last, m.index));
     const tok = m[0];
-    if (tok.startsWith("**")) out.push(<strong key={`${key}-${i++}`} className="font-semibold">{tok.slice(2, -2)}</strong>);
+    if (tok.startsWith("**")) out.push(<strong key={`${key}-${i++}`} className="font-normal italic">{tok.slice(2, -2)}</strong>);
     else out.push(<em key={`${key}-${i++}`}>{tok.slice(1, -1)}</em>);
     last = m.index + tok.length;
   }
