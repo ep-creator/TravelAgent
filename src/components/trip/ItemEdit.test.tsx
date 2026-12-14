@@ -209,6 +209,52 @@ describe("salvar uma atividade", () => {
   });
 });
 
+describe("texto e dia juntos", () => {
+  const both = {
+    baseVersion: 7,
+    ops: [
+      { kind: "updateItem", day: 1, index: 1, patch: { title: "Mirante ao pôr do sol", note: "Levar casaco", tip: "Vá cedo", slot: "evening", time: null, durationMin: 60 } },
+      { kind: "moveToDay", fromDay: 1, index: 1, toDay: 3, slot: "evening" },
+    ],
+  };
+  const typedBoth = async () => {
+    await typed();
+    await change(labelled(pt.item.slot), "evening");
+    await change(labelled(pt.item.moveToDay), "3");
+  };
+
+  it("vão num pedido só, e o aviso diz os dois e oferece desfazer", async () => {
+    await typedBoth();
+    await save();
+    expect(sent()).toEqual([both]);
+    await reply(OPS, saved(trip(8, [CASTELO])));
+    expect(forms()).toHaveLength(0);
+    expect(toast()).toContain(pt.trip.savedAndMoved(3));
+    expect(toast()).toContain(pt.trip.undo);
+  });
+
+  it("falhou: o texto e o dia continuam no formulário, e tentar de novo manda os dois", async () => {
+    await typedBoth();
+    await save();
+    await reply(OPS, new TypeError("Failed to fetch"));
+    keepsText();
+    expect(labelled(pt.item.moveToDay).value).toBe(3);
+    await save();
+    expect(sent()[1]).toEqual(both);
+    await reply(OPS, saved(trip(8, [CASTELO])));
+  });
+
+  it("a atividade mudou de posição em outra aba: os dois acertam a mesma atividade", async () => {
+    await typedBoth();
+    await save();
+    await reply(OPS, conflict());
+    await reply(TRIP, Response.json(trip(12, [MIRANTE, CASTELO])));
+    await save();
+    expect(sent()[1]).toMatchObject({ baseVersion: 12, ops: [{ kind: "updateItem", index: 0 }, { kind: "moveToDay", index: 0 }] });
+    await reply(OPS, saved(trip(13, [CASTELO])));
+  });
+});
+
 describe("horário ou duração que não servem", () => {
   const problem = (id: string) => {
     const described = field(id)["aria-describedby"];

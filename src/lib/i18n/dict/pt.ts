@@ -311,6 +311,7 @@ export const pt = {
     reordered: "Ordem atualizada.",
     itemSaved: "Atividade salva.",
     movedTo: (day: number) => `Movido para o Dia ${day}.`,
+    savedAndMoved: (day: number) => `Atividade salva e movida para o Dia ${day}.`,
     itemRemoved: "Atividade removida.",
     stopAdded: "Parada adicionada ao dia.",
     daysSwapped: (a: number, b: number) => `Dia ${a} trocado com o Dia ${b}.`,

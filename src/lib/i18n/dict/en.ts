@@ -313,6 +313,7 @@ export const en: Dict = {
     reordered: "Order updated.",
     itemSaved: "Activity saved.",
     movedTo: (day: number) => `Moved to Day ${day}.`,
+    savedAndMoved: (day: number) => `Activity saved and moved to Day ${day}.`,
     itemRemoved: "Activity removed.",
     stopAdded: "Stop added to the day.",
     daysSwapped: (a: number, b: number) => `Swapped Day ${a} with Day ${b}.`,

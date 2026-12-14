@@ -4,7 +4,7 @@ import { useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useT } from "@/lib/i18n/client";
 import { SLOTS, type Item, type Slot } from "@/lib/trip/schema";
-import { clashes, draftOf, DURATION, invalidFields, patchOf, type CheckedField, type ItemDraft, type ItemPatch } from "./item-edit";
+import { clashes, draftOf, DURATION, invalidFields, patchOf, textChanged, type CheckedField, type ItemDraft, type ItemPatch } from "./item-edit";
 
 /**
  * O formulário de uma atividade do dia. Só fecha quando gravou (ou quando a pessoa cancela): numa falha o texto fica para
@@ -31,7 +31,8 @@ export function ItemEditForm({
   busy: boolean;
   /** Devolvem se gravou. */
   onSave: (patch: ItemPatch) => Promise<boolean>;
-  onMoveDay?: (toDay: number, slot: Slot) => Promise<boolean>;
+  /** `patch`: o texto também mudou e vai na mesma gravação. */
+  onMoveDay?: (toDay: number, slot: Slot, patch?: ItemPatch) => Promise<boolean>;
   onClose: () => void;
 }) {
   const t = useT();
@@ -68,7 +69,7 @@ export function ItemEditForm({
     }
     savingRef.current = true;
     setSaving(true);
-    const ok = await (targetDay !== dayN && onMoveDay ? onMoveDay(targetDay, draft.slot) : onSave(patchOf(draft)));
+    const ok = await (targetDay !== dayN && onMoveDay ? onMoveDay(targetDay, draft.slot, textChanged(draft, item) ? patchOf(draft) : undefined) : onSave(patchOf(draft)));
     savingRef.current = false;
     setSaving(false);
     if (ok) onClose();

@@ -1,4 +1,5 @@
 /** A edição de uma atividade enquanto a viagem muda por fora (outra aba, a conversa): onde ela está e o que mudou nela. */
+import type { TripEdit } from "@/lib/trip/edit";
 import type { Item, Slot } from "@/lib/trip/schema";
 
 export type ItemPatch = { title: string; note: string; tip: string | null; slot: Slot; time?: string | null; durationMin?: number | null };
@@ -45,6 +46,16 @@ export function patchOf(d: ItemDraft): ItemPatch {
     ...(serves("time", d.time) && { time: d.time.trim() || null }),
     ...(serves("duration", duration) && { durationMin: duration ? Math.round(minutesOf(duration)) : null }),
   };
+}
+
+/** Mudou algo além do período? Ao mudar de dia, o período já vai junto com a mudança. */
+export function textChanged(d: ItemDraft, now: Item): boolean {
+  return JSON.stringify(patchOf({ ...d, slot: now.slot })) !== JSON.stringify(patchOf(draftOf(now)));
+}
+
+/** Leva a atividade para outro dia. Com `patch`, o texto novo vai no mesmo lote: grava tudo ou nada, e um desfazer reverte os dois. */
+export function moveOps(day: number, index: number, toDay: number, slot: Slot, patch?: ItemPatch): TripEdit[] {
+  return [...(patch ? [{ kind: "updateItem" as const, day, index, patch }] : []), { kind: "moveToDay", fromDay: day, index, toDay, slot }];
 }
 
 /** Os campos que a pessoa mudou (`typed`) e que também mudaram por fora, para outro valor: salvar troca o de lá. */

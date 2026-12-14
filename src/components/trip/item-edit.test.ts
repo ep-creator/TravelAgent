@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { lodgingTrip } from "@/lib/trip/engine/__fixtures__/trip";
+import { applyTripEdit } from "@/lib/trip/edit";
 import type { Item } from "@/lib/trip/schema";
-import { clashes, draftOf, invalidFields, locateItem, patchOf } from "./item-edit";
+import { clashes, draftOf, invalidFields, locateItem, moveOps, patchOf, textChanged } from "./item-edit";
 
 const item = (title: string, over: Partial<Item> = {}): Item => ({ slot: "morning", placeId: null, title, note: "", walkMinFromPrev: null, ...over });
 const place = (id: string, over: Partial<Item> = {}) => item(id, { placeId: id, ...over });
@@ -71,5 +73,32 @@ describe("invalidFields", () => {
   it("os dois, na ordem da tela; o que a pessoa não tocou não conta", () => {
     expect(invalidFields({ duration: "3", time: "9:30" })).toEqual(["time", "duration"]);
     expect(invalidFields({ title: "Mirante" })).toEqual([]);
+  });
+});
+
+describe("textChanged", () => {
+  const now = item("Mirante", { note: "Cedo", durationMin: 60 });
+  it("o período não conta: ele vai junto com o dia", () => {
+    expect(textChanged({ ...draftOf(now), slot: "evening" }, now)).toBe(false);
+  });
+  it("espaço sobrando não é mudança", () => {
+    expect(textChanged({ ...draftOf(now), title: " Mirante " }, now)).toBe(false);
+  });
+  it.each([{ title: "Outro" }, { note: "" }, { tip: "Água" }, { time: "09:30" }, { duration: "" }])("%o é mudança", (change) => {
+    expect(textChanged({ ...draftOf(now), ...change }, now)).toBe(true);
+  });
+});
+
+describe("moveOps", () => {
+  it("o texto e o dia chegam juntos ao outro dia, e nada mais muda", () => {
+    const trip = lodgingTrip();
+    const days = trip.days.map((d) => (d.n === 1 ? { ...d, items: [a, item("Mirante"), b] } : d.n === 3 ? { ...d, items: [] } : d));
+    const patch = patchOf({ ...draftOf(item("Mirante")), title: "Pôr do sol", time: "18:00", slot: "evening" });
+    const next = moveOps(1, 1, 3, "evening", patch).reduce((t, op) => applyTripEdit(t, op), { ...trip, days });
+    expect(next.days[0].items.map((i) => i.title)).toEqual(["a", "b"]);
+    expect(next.days[2].items).toMatchObject([{ title: "Pôr do sol", time: "18:00", slot: "evening" }]);
+  });
+  it("sem texto novo, só o dia muda", () => {
+    expect(moveOps(1, 2, 3, "lunch")).toEqual([{ kind: "moveToDay", fromDay: 1, index: 2, toDay: 3, slot: "lunch" }]);
   });
 });
