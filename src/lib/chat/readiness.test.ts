@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { missingText, readiness } from "./readiness";
-import { emptyProfile, mergeProfile } from "@/lib/profile";
+import { emptyProfile } from "@/lib/profile";
+import { mergeProfile } from "@/lib/profile/merge";
 
 const base = {
   destination: { name: "Recife", latitude: -8, longitude: -34 },

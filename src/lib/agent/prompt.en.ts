@@ -1,5 +1,6 @@
 import type { TravelerProfile } from "@/lib/profile";
-import { missingForFrame, nextTopic, topicLabel, topicName } from "@/lib/profile";
+import { missingForFrame, nextTopic } from "@/lib/profile/missing";
+import { topicLabel, topicName } from "@/lib/profile/topic-labels";
 import type { TripFrame } from "@/lib/frame/schema";
 import { frameSummary } from "@/lib/frame/summary";
 import type { Trip } from "@/lib/trip/schema";

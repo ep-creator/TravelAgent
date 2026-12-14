@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import {
-  destinationKind, droppedFacts, droppedRules, emptyProfile, frameInputs, lodgingLabel, MAX_RULES, mergeProfile, missingForFrame, missingForItinerary, nextTopic,
-  partyLabel, ProfilePatchSchema, TOPIC_LABEL, TOPIC_ORDER, topicLabel, topicName, TravelerProfileSchema, whenLabel, type ProfilePatch,
-} from "./profile";
+import { destinationKind, emptyProfile, frameInputs, MAX_RULES, ProfilePatchSchema, TravelerProfileSchema, type ProfilePatch } from "./profile";
+import { droppedFacts, droppedRules, mergeProfile } from "./profile/merge";
+import { missingForFrame, missingForItinerary, nextTopic, TOPIC_ORDER } from "./profile/missing";
+import { lodgingLabel, partyLabel, TOPIC_LABEL, topicLabel, topicName, whenLabel } from "./profile/topic-labels";
 
 const recife = { name: "Recife", country: "Brasil", latitude: -8.05, longitude: -34.88 };
 

@@ -3,7 +3,9 @@ import { systemPrompt, systemPromptFor } from "./prompt";
 import { lodgingTrip } from "@/lib/trip/engine/__fixtures__/trip";
 import { draftTrip } from "./__fixtures__/trip";
 import { reviewTripSummary } from "./trip-summary";
-import { emptyProfile, mergeProfile, TOPIC_LABEL } from "@/lib/profile";
+import { emptyProfile } from "@/lib/profile";
+import { mergeProfile } from "@/lib/profile/merge";
+import { TOPIC_LABEL } from "@/lib/profile/topic-labels";
 import { exampleFrame } from "@/lib/frame/__fixtures__/frame";
 
 const dest = { name: "Recife", latitude: -8.05, longitude: -34.88 };

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { emptyProfile, mergeProfile } from "@/lib/profile";
+import { emptyProfile } from "@/lib/profile";
+import { mergeProfile } from "@/lib/profile/merge";
 import { currencyOf, estimateBudget, formatItemPrice, formatRange, peopleOf } from "./budget";
 import type { Item, Trip } from "./schema";
 import type { Place } from "@/lib/tools/places";
