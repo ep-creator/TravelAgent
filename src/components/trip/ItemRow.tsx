@@ -253,7 +253,7 @@ export function ItemRow({
                 disabled={busy}
                 aria-label={tx.remove}
                 onClick={onRemove}
-                className="btn-press grid h-9 w-9 place-items-center rounded-full text-muted hover:bg-soft hover:text-warn disabled:opacity-50"
+                className="btn-press grid h-9 w-9 place-items-center rounded-full text-muted hover:bg-soft hover:text-ink disabled:opacity-50"
               >
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
                   <path d="M6 6l12 12M18 6L6 18" />

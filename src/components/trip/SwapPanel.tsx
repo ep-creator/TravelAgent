@@ -308,7 +308,7 @@ export function SwapPanel({
               </button>
             )}
             {onRemove && (
-              <button type="button" disabled={busy} onClick={onRemove} className="btn-press rounded-full border border-line-strong px-3.5 py-1.5 text-xs text-warn hover:border-warn">
+              <button type="button" disabled={busy} onClick={onRemove} className="btn-press rounded-full border border-line-strong px-3.5 py-1.5 text-xs text-ink-2 hover:border-ink hover:text-ink">
                 {tx.removeFromDay}
               </button>
             )}

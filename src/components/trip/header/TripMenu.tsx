@@ -127,7 +127,7 @@ export function DesktopMenu({ manage, shared, shareOpen, onToggleShare, showChat
             type="button"
             disabled={managingTrip}
             onClick={() => void deleteTrip()}
-            className="btn-press min-h-11 rounded-full bg-warn px-4 text-sm font-semibold text-bg disabled:opacity-50"
+            className="btn-press min-h-11 rounded-full bg-danger px-4 text-sm font-semibold text-bg disabled:opacity-50"
           >
             {tx.confirmDelete}
           </button>
@@ -145,7 +145,7 @@ export function DesktopMenu({ manage, shared, shareOpen, onToggleShare, showChat
           type="button"
           disabled={managingTrip}
           onClick={() => setConfirmDeleteTrip(true)}
-          className="btn-press hidden min-h-11 rounded-full border border-line-strong px-4 text-warn hover:border-warn hover:bg-soft disabled:opacity-50 md:inline-flex md:items-center"
+          className="btn-press hidden min-h-11 rounded-full border border-line-strong px-4 text-danger hover:border-danger hover:bg-soft disabled:opacity-50 md:inline-flex md:items-center"
         >
           {tx.deleteTrip}
         </button>
@@ -211,7 +211,7 @@ export function MobileMenu({ manage, shared, shareOpen, onToggleShare, showChat,
             type="button"
             disabled={managingTrip}
             onClick={() => void deleteTrip()}
-            className="btn-press min-h-10 rounded-full bg-warn px-3.5 font-semibold text-bg disabled:opacity-50"
+            className="btn-press min-h-10 rounded-full bg-danger px-3.5 font-semibold text-bg disabled:opacity-50"
           >
             {tx.confirmDelete}
           </button>
@@ -229,7 +229,7 @@ export function MobileMenu({ manage, shared, shareOpen, onToggleShare, showChat,
           type="button"
           disabled={managingTrip}
           onClick={() => setConfirmDeleteTrip(true)}
-          className="btn-press min-h-10 rounded-full border border-line-strong px-3.5 text-warn hover:border-warn hover:bg-soft disabled:opacity-50"
+          className="btn-press min-h-10 rounded-full border border-line-strong px-3.5 text-danger hover:border-danger hover:bg-soft disabled:opacity-50"
         >
           {tx.deleteTrip}
         </button>
