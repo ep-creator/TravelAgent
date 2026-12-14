@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { FrameChangeError } from "@/lib/frame/adjust";
+import { FrameChangeError } from "@/lib/frame/adjust/context";
 import { opErrorResponse } from "./http";
 import { TripOpError } from "./ops";
 import { NoHistoryError, TripConflictError } from "./service";

@@ -1,5 +1,7 @@
 import { addDays, checkInDates } from "@/lib/frame/build";
-import { ADJUST_SEARCH_LIMIT, baseIndex, FrameChangeError } from "@/lib/frame/adjust";
+import { ADJUST_SEARCH_LIMIT } from "@/lib/frame/adjust";
+import { FrameChangeError } from "@/lib/frame/adjust/context";
+import { baseIndex } from "@/lib/frame/adjust/pick";
 import { fold } from "@/lib/text";
 import type { Base, TripFrame } from "@/lib/frame/schema";
 import { localeOrDefault, type Locale } from "@/lib/i18n/locale";
