@@ -97,6 +97,46 @@
   --font-serif: var(--font-instrument-serif);
 }
 
+/* Tamanhos de letra: os papéis do DESIGN.md, e nenhum outro. Cada classe já traz altura de linha e peso.
+   Serifa, sempre junto de `font-serif`:
+     text-display   52 a 168 px  só a abertura da home
+     text-headline  44 px        nome da viagem ou do destino no topo da tela
+     text-title     32 px        título de dia e de seção grande; o headline no celular
+     text-subtitle  24 px        parada principal, título de cartão e de gaveta; o title no celular
+     text-voice     20 px        fala da agente; valor total
+   Sans:
+     text-body      16 px        texto corrido, fala do viajante, campos (nome de parada comum: + font-semibold)
+     text-label     14 px, 600   botões, abas, linhas de dados (atalho: + font-medium); título de seção: ui/SectionTitle
+     text-caption   13 px        origem, duração, nota, rótulo de apoio (número de pino: + font-semibold)
+   `text-xs`, `text-sm`, `text-base` e `text-[..px]` são das telas que ainda não mudaram: não use em tela nova. */
+@theme {
+  --text-display: clamp(52px, 15vw, 168px);
+  --text-display--line-height: 0.9;
+  --text-display--letter-spacing: -0.02em;
+  --text-display--font-weight: 400;
+  --text-headline: 2.75rem;
+  --text-headline--line-height: 1.02;
+  --text-headline--font-weight: 400;
+  --text-title: 2rem;
+  --text-title--line-height: 1.1;
+  --text-title--font-weight: 400;
+  --text-subtitle: 1.5rem;
+  --text-subtitle--line-height: 1.2;
+  --text-subtitle--font-weight: 400;
+  --text-voice: 1.25rem;
+  --text-voice--line-height: 1.45;
+  --text-voice--font-weight: 400;
+  --text-body: 1rem;
+  --text-body--line-height: 1.5;
+  --text-body--font-weight: 400;
+  --text-label: 0.875rem;
+  --text-label--line-height: 1.3;
+  --text-label--font-weight: 600;
+  --text-caption: 0.8125rem;
+  --text-caption--line-height: 1.4;
+  --text-caption--font-weight: 400;
+}
+
 @layer base {
   * {
     scrollbar-width: thin;
