@@ -221,7 +221,7 @@ export function AdminPanel({
         <ul className="mt-4 divide-y divide-line">
           {users.map((u) => (
             <li key={u.id} className="flex flex-wrap items-start justify-between gap-3 py-3.5 text-sm">
-              <div className="min-w-0 flex-1">
+              <div className="min-w-48 flex-1">
                 <p className="font-medium text-ink">
                   {u.name}{" "}
                   <span className="ml-1 rounded-full bg-soft px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-ink-2">
