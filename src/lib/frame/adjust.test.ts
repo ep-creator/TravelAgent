@@ -445,9 +445,14 @@ describe("adjustFrame: estrutura", () => {
   });
 
   it("cheaper: a planejadora propõe cortes e o código aplica", async () => {
+    // só corta noites: os bairros são os que já estavam (bairro novo: ver adjust/cheaper.test.ts)
+    const areasOf = (i: number) => japanFrame().bases[i].areas.map(({ name, latitude, longitude, why }) => ({ name, latitude, longitude, why }));
     const fewer: FramePlan = {
       ...withOsaka,
-      bases: [planBase("Tóquio", 35.68, 139.76, 3), planBase("Quioto", 35.01, 135.77, 7)],
+      bases: [
+        { ...planBase("Tóquio", 35.68, 139.76, 3), areas: areasOf(0) },
+        { ...planBase("Quioto", 35.01, 135.77, 7), areas: areasOf(1) },
+      ],
       legs: [withOsaka.legs[0], withOsaka.legs[1], { ...withOsaka.legs[3], from: "Quioto" }],
       car: withOsaka.car.slice(0, 2),
     };
