@@ -18,6 +18,12 @@ export function verifyPassword(password: string, stored: string): boolean {
   return derived.length === expected.length && timingSafeEqual(derived, expected);
 }
 
+/**
+ * Hash que não é de conta nenhuma: o login o confere quando o e-mail não existe, para gastar o mesmo cálculo.
+ * Vem escrito, nos tamanhos de `hashPassword`; gerá-lo no primeiro uso atrasaria só a primeira tentativa.
+ */
+export const NO_ACCOUNT_HASH = `scrypt$${"0".repeat(32)}$${"0".repeat(128)}`;
+
 export function sha256Hex(value: string): string {
   return createHash("sha256").update(value, "utf8").digest("hex");
 }
