@@ -67,7 +67,7 @@ export function searchTools(turn: Turn) {
       description: T.desc.searchPlaces,
       inputSchema: describedIn(PlacesInputSchema, locale),
       execute: async (input) => {
-        const r = await searchPlaces(input, fetchImpl, { deadline: Date.now() + CHAT_PLACES_DEADLINE_MS });
+        const r = await searchPlaces(input, fetchImpl, { deadline: Date.now() + CHAT_PLACES_DEADLINE_MS, signal: deps.signal });
         return r.ok ? r : { ...r, error: localizeError(r.error, locale) };
       },
     }),
@@ -84,10 +84,13 @@ export function searchTools(turn: Turn) {
             output: Output.object({ schema: describedIn(DestinationIdeasSchema, locale) }),
             prompt: T.ideasPrompt(JSON.stringify(profileForPrompt(turn.trip.profile)), wish),
             maxRetries: 1,
+            abortSignal: deps.signal,
             providerOptions: { google: { thinkingConfig: { thinkingLevel: "low" } } },
           });
           return { ok: true as const, options: output.options };
         } catch (e) {
+          // Parar não é falha: sem registro nem aviso (o turno já acabou e o SDK descarta o resultado)
+          if (deps.signal?.aborted) throw e;
           console.error("[suggestDestinations]", e);
           return { ok: false as const, error: T.ideasFailed };
         }
