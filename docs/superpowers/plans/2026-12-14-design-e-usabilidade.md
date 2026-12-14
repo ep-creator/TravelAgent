@@ -24,12 +24,12 @@ Os códigos `P1`, `P2`… são os da lista de pendências, que traz o que aconte
 
 Independentes do visual. Podem andar junto com o começo da etapa 2.
 
-- [ ] **1. Salvar a atividade grava tudo o que a pessoa mudou** · `fix/salvar-texto-e-dia`
+- [x] **1. Salvar a atividade grava tudo o que a pessoa mudou** · `fix/salvar-texto-e-dia`
   - P40 e P41. Texto e dia vão juntos, numa mudança só, que um "Desfazer" reverte inteira. Horário ou duração que não servem são avisados no formulário.
   - Mexe em: `ItemEditForm`, `item-edit.ts`, a ligação em `TripView`, dicionários.
   - Como conferir: mudar texto e dia ao mesmo tempo; só um deles; duração "3" e "abc"; falha ao salvar mantém o que foi escrito.
   - Depende de: nada.
-- [ ] **2. "Deixar mais barato" usa o bairro novo ou avisa que não deu** · `fix/pedido-mais-barato`
+- [x] **2. "Deixar mais barato" usa o bairro novo ou avisa que não deu** · `fix/pedido-mais-barato`
   - P34. Mexe em: `src/lib/frame/adjust`.
   - Como conferir: testes com bairro novo, bairro sem hotel e busca que falha, sempre com a busca simulada. A regra do viajante continua valendo.
   - Depende de: nada.
@@ -46,7 +46,7 @@ Independentes do visual. Podem andar junto com o começo da etapa 2.
 
 Em ordem, uma por vez: quase todas tocam muitos arquivos. As peças novas ficam em `src/components/ui/`.
 
-- [ ] **5. Cada cor tem um significado só** · `design/cores`
+- [x] **5. Cada cor tem um significado só** · `design/cores`
   - P2, P3, P5 e P21. Cria `--route` e `--danger`, corrige `--warn` e `--muted`, fixa as cores sobre foto e as dos créditos do mapa.
   - Mexe em: `globals.css`, `lib/map/style.ts`, `Hero`, `TripMenu`, `AdminPanel`, `SwapPanel`, `ItemRow`, `DayTimeline`, `Overview`.
   - Como conferir: medir os contrastes nos dois temas; excluir em vermelho, aviso em terracota.
@@ -62,8 +62,8 @@ Em ordem, uma por vez: quase todas tocam muitos arquivos. As peças novas ficam 
   - P42. Cria o campo, a lista de escolha, o liga/desliga e o mais/menos. Estreia no formulário da atividade.
   - Depende de: 1 e 7.
 - [ ] **9. Avisos, menus e gavetas se comportam igual** · `design/avisos-e-menus`
-  - P30 e a parte de desfazer da P43. Cria o aviso temporário, o menu e a gaveta, com as regras de tempo, Esc e volta do foco. Estreia no aviso da viagem, na gaveta de troca e na da conversa.
-  - Mexe em: `TripView` (que diminui), `SwapPanel`, `TripChat`, `useTripWrites`, `globals.css`.
+  - P30, P51 e, da P43, desfazer e salvar uma atividade. Cria o aviso temporário, o menu e a gaveta, com as regras de tempo, Esc e volta do foco. Estreia no aviso da viagem, na gaveta de troca e na da conversa.
+  - Mexe em: `TripView` (que diminui), `SwapPanel`, `TripChat`, `ItemEditForm`, `useTripWrites`, `globals.css`.
   - Como conferir: aviso longo inteiro em 390 px, em PT e EN; desfazer pelo teclado sem perder o lugar.
   - Depende de: 7.
 - [ ] **10. Todo erro é dito em português simples, ou em inglês simples** · `fix/mensagens-de-erro`
@@ -79,7 +79,7 @@ Em ordem, uma por vez: quase todas tocam muitos arquivos. As peças novas ficam 
   - Como conferir: busca por "esqueleto", "base", "outline" nos textos em PT e EN; viagem e conversa antigas abrem.
   - Depende de: 10 e 11.
 - [ ] **13. A agente e o revisor usam os mesmos nomes** · `design/nomes-na-conversa`
-  - O resto da P22: prompts, ferramentas e textos de `agent`, `frame`, `review` e `trip`, em PT e EN.
+  - P52 e o resto da P22: prompts, ferramentas e textos de `agent`, `frame`, `review` e `trip`, em PT e EN.
   - Como conferir: testes dos prompts. Uma conversa real gasta cota, então só com o ok do dono.
   - Depende de: 2, 3 e 12.
 
@@ -130,7 +130,7 @@ Em ordem, uma por vez: quase todas tocam muitos arquivos. As peças novas ficam 
   - Como conferir: a soma das marcas bate com a lista; o toque abre no ponto daquele dia.
   - Depende de: 23.
 - [ ] **25. O dia e as paradas no padrão** · `design/dia`
-  - P47. Mexe em: `DayTimeline`, `DayItems`, `ItemRow`, `DayList`.
+  - P47. Completar em `DayTimeline` o tipo de `onMoveDay`, que já recebe o texto da atividade. Mexe em: `DayTimeline`, `DayItems`, `ItemRow`, `DayList`.
   - Como conferir: dia cheio, vazio e de deslocamento; parada sem horário; mover e remover só com o teclado.
   - Depende de: 8, 11 e 24.
 - [ ] **26. Adicionar e trocar lugar no padrão, com nova tentativa** · `design/adicionar-e-trocar`

@@ -2,7 +2,7 @@
 
 O que o código ainda não cumpre do [DESIGN.md](../DESIGN.md), mais os defeitos de uso já encontrados. É a única lista: o DESIGN.md só tem regras.
 
-Conferido no commit `d4c87b7`, em 13/12/2026, com dados fictícios, em 1440 e 390 px, nos dois temas e idiomas. Ao corrigir um item, apague a linha daqui. O número de um item não é reaproveitado.
+Levantado no commit `d4c87b7`, em 13/12/2026, com dados fictícios, em 1440 e 390 px, nos dois temas e idiomas. Ao corrigir um item, apague a linha daqui. O número de um item não é reaproveitado.
 
 **Prioridade:** **A** atrapalha a tarefa, perde algo ou quebra a regra em todo o app. **B** incomoda, mas há como contornar. **C** é acabamento. Itens marcados com (código) foram vistos só no código, não reproduzidos na tela.
 
@@ -11,8 +11,6 @@ Conferido no commit `d4c87b7`, em 13/12/2026, com dados fictícios, em 1440 e 39
 | Id | Prio. | O que acontece hoje | Onde | Alvo |
 |---|---|---|---|---|
 | P1 | A | Oito botões principais usam `bg-accent`; os outros, `bg-ink`. | `AdminPanel`, `InviteForm`, `SetupForm`, `Concierge`, `CardActions`, `AddStopForm`, `DayTimeline`, `SharePanel` | Tinta em todos |
-| P2 | A | Excluir usa `--warn`. `--route` e `--danger` não existem; a cor da rota está fixa em `src/lib/map/style.ts`. | `Hero`, `TripMenu`, `AdminPanel`, `SwapPanel`, `ItemRow` | Criar os dois tokens |
-| P3 | A | `--warn` claro é #b55c1b (contraste 4,1) e `--muted` escuro é #8294a8 (4,3 sobre `soft`). | `globals.css` | #a04f14 e #8e9fb3 |
 | P6 | A | Mais de 20 tamanhos de texto, com 20 usos de 11 px. | Todas as telas | Sete papéis |
 | P7 | B | O negrito da agente é simulado pelo navegador. | `Markdown` | Itálico |
 | P8 | C | Espaços de 6, 10 e 14 px em muitos pontos. | Todas as telas | Grade de 4 px |
@@ -45,7 +43,6 @@ Conferido no commit `d4c87b7`, em 13/12/2026, com dados fictícios, em 1440 e 39
 | P11 | B | No celular, as mensagens ficam com 423 dos 844 px. | `Concierge` | Dois terços |
 | P16 | C | "Enviar" vazio fica ativo na conversa nova e desativado na gaveta. | `Concierge` | Desativado nos dois |
 | P19 | B | Datas técnicas ("2026-12-29 → 2027-01-15") e "BRL 9.000" no caderno. | `profile-rows.ts` | Escrita do DESIGN.md |
-| P34 | A | "Deixar mais barato" ignora, sem avisar, um bairro novo ou sem hotéis (código). | `frame/adjust/replan.ts` | Buscar ou avisar |
 | P35 | B | Parar não interrompe a sugestão de destinos (código). | `agent/search-tools.ts` | Interromper |
 | P36 | A | O foco do teclado se perde depois de escolher no cartão do plano. | `frame/card` | Foco no item escolhido |
 | P37 | B | Em 390 px, o texto do hotel fica numa coluna de poucas letras. | `frame/card/LodgingArea` | Largura inteira |
@@ -57,15 +54,11 @@ Conferido no commit `d4c87b7`, em 13/12/2026, com dados fictícios, em 1440 e 39
 | Id | Prio. | O que acontece hoje | Onde | Alvo |
 |---|---|---|---|---|
 | P4 | A | Alertas e pontos da revisão têm nome, cor e caminho diferentes. | `DayList`, `DayTimeline`, `ChecksBlock`, `ReviewFindings`, `LodgingBase`, `TripChat` | "Para conferir" |
-| P5 | B | O véu das fotos usa `ink`, que vira creme no escuro, com legenda escura. | `DayTimeline`, `Overview` | Cores fixas |
 | P9 | A | Abre sempre na Logística. Em 390 × 844, a primeira atração começa a 1.634 px, o mapa já vem aberto e o dia escolhido pode ficar fora da faixa. | `TripView`, `DayList` | Dia Primeiro |
 | P15 | B | Cinco ações com o mesmo peso no topo, com excluir entre elas; em 820 px, quebram em duas linhas. | `TripMenu`, `TripHeader` | Duas ações e um menu |
 | P20 | C | O pino cobria o nome da cidade, e o destino aparecia duas vezes. Não reconferido. | `components/map` | Um nome, visível |
-| P21 | B | No escuro, os créditos ficam claros sobre branco (contraste 1,6). | `globals.css` | Cores do tema |
-| P40 | A | Mudar o texto e o dia de uma atividade juntos salva só o dia. | `ItemEditForm` | Salvar os dois |
-| P41 | A | Horário ou duração inválidos viram vazio, sem aviso (código). | `item-edit.ts` | Avisar no campo |
 | P42 | B | Campos da atividade sem rótulo visível; "120" sem unidade. | `ItemEditForm` | Rótulo e unidade |
-| P43 | A | O foco do teclado se perde ao salvar na Logística e ao desfazer. | `logistics`, `useTripWrites` | Foco no item que mudou |
+| P43 | A | O foco do teclado se perde ao salvar na Logística, ao salvar uma atividade e ao desfazer. | `logistics`, `ItemEditForm`, `useTripWrites` | Foco no item que mudou |
 | P44 | B | Clicar em Editar aproxima o mapa sozinho; já foi relatado também um vaivém do zoom. | `components/map`, `TripView` | Mapa parado |
 | P45 | B | No celular, Opções e Compartilhar empurram a página, e o mapa fica para trás, deixando um vazio. | `TripMenu`, `SharePanel`, `map-frame.ts` | Abrir por cima |
 | P46 | C | Parada sem horário mostra a duração duas vezes. | `ItemRow` | Uma vez |
@@ -73,6 +66,8 @@ Conferido no commit `d4c87b7`, em 13/12/2026, com dados fictícios, em 1440 e 39
 | P48 | B | Erro ao trocar um lugar não oferece tentar de novo. | `SwapPanel` | Botão de repetir |
 | P49 | B | No link compartilhado, o botão de tema fica espremido em 390 px e sai da tela em 360. | `TripHeader`, `SiteHeader` | Caber em 320 |
 | P50 | A | No tema escuro, o PDF sai com texto quase invisível ou pálido. A primeira página sai quase vazia. | `globals.css`, `TripView` | Regra do PDF |
+| P51 | B | No escuro, o véu atrás da gaveta de trocar usa `ink` e clareia a página em vez de escurecer. | `SwapPanel` | Véu escuro nos dois temas |
+| P52 | B | Com o roteiro pronto, o histórico diz "Roteiro mais barato." mesmo quando nada baixou (código). | `trip/engine/labels.ts` | Dizer o que mudou |
 
 ## Fase própria, depois desta
 
