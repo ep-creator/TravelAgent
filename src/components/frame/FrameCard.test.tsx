@@ -66,11 +66,13 @@ const selected = () => tabs().findIndex((t) => attr(t, "aria-selected") === "tru
 beforeEach(async () => {
   sent = [];
   peeks = [];
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-14T12:00:00Z") });
   host = await createHost((name, value) => vi.stubGlobal(name, value));
 });
 afterEach(async () => {
   await host.unmount();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 describe("ordem e estado do cartão", () => {
@@ -80,14 +82,14 @@ describe("ordem e estado do cartão", () => {
     const card = all("ARTICLE")[0];
     expect(attr(card, "aria-labelledby")).toBe(attr(all("H3", card)[0], "id"));
     expect(text(card)).toContain("Esqueleto da viagemv1rascunho");
-    expect(text(card)).toContain("10/11 a 15/11 · 6 dias · 2 pessoas");
+    expect(text(card)).toContain("10 a 15 nov · 6 dias · 2 pessoas");
   });
 
   it("em inglês: títulos, datas e valores no idioma da tela", async () => {
     await show(richFrame((f) => (f.dates.example = true)), { locale: "en" });
     const tx = getDict("en").frame;
     expect(all("H4").map(text)).toEqual([tx.route, tx.flight, tx.lodging, tx.car, tx.partialBudget]);
-    expect(text(host.container)).toContain(`${tx.dateRange("11/10", "11/15")} ${tx.exampleDates} · ${tx.days(6)}`);
+    expect(text(host.container)).toContain(`Nov 10 to 15 ${tx.exampleDates} · ${tx.days(6)}`);
     expect(text(section(tx.flight))).toContain("nonstop · 9 h 05");
   });
 
@@ -112,14 +114,14 @@ describe("rota", () => {
   it("as cidades com as noites, a volta e cada trecho com duração e preço", async () => {
     await show(richFrame());
     expect(text(section("Rota"))).toContain("Recife → Lisboa (3 noites) → Porto (2 noites) → Recife");
-    expect(all("LI", section("Rota")).map(text)).toEqual(["Recife → Lisboaaviãono voo abaixo", "Lisboa → Portotrem · 3 hR$ 200–300 por pessoa estimativa", "Porto → Recifeaviãono voo abaixo"]);
+    expect(all("LI", section("Rota")).map(text)).toEqual(["Recife → Lisboaaviãono voo abaixo", "Lisboa → Portotrem · ~3 hR$ 200–300 por pessoa Estimativa", "Porto → Recifeaviãono voo abaixo"]);
   });
 
   it("sem trechos, parte do aeroporto de origem; trecho sem preço não inventa um", async () => {
     await show(richFrame((f) => (f.legs = [])));
     expect(text(section("Rota"))).toBe("RotaREC → Lisboa (3 noites) → Porto (2 noites)");
     await show(richFrame((f) => (f.legs = [{ from: "Lisboa", to: "Porto", mode: "bus", source: "estimate", durationMin: 45 }])));
-    expect(all("LI", section("Rota")).map(text)).toEqual(["Lisboa → Portoônibus · 45 min"]);
+    expect(all("LI", section("Rota")).map(text)).toEqual(["Lisboa → Portoônibus · ~45 min"]);
   });
 });
 
@@ -127,7 +129,7 @@ describe("voo", () => {
   it("mostra o preço por pessoa e o total, marca o escolhido e deixa escolher o outro", async () => {
     await show(richFrame());
     const [best, cheap] = all("LI", section("Voo"));
-    expect(text(best)).toBe("Melhor · TAPdireto · 9 h 05~R$ 5.000 por pessoa ·R$ 10.000 ida e volta, todos Google · 05/10 · ver vooescolhido");
+    expect(text(best)).toBe("Melhor · TAPdireto · 9 h 05~R$ 5.000 por pessoa ·R$ 10.000 ida e volta, todos Google, 5 out · ver vooescolhido");
     expect(text(cheap)).toContain("1 escala · 13 h 20~R$ 3.501–4.000 por pessoa ·R$ 7.001–8.000");
     expect(all("A", section("Voo")).map((a) => attr(a, "href"))).toEqual(["https://example.com/flights", "https://example.com/azul"]);
     await click("Escolher", cheap);
@@ -148,7 +150,7 @@ describe("voo", () => {
       Object.assign(f.flights, { level: "high", typicalRange: { low: 5000, high: 9000 }, note: "Preço de ontem." });
     }));
     const t = text(section("Voo"));
-    expect(t).toContain("REC ⇄ LISpreço altoFaixa típica no Google: R$ 5.000–9.000 (~R$ 2.500–4.500/pessoa)");
+    expect(t).toContain("Recife (REC) ⇄ Lisboa (LIS)preço altoFaixa típica no Google: R$ 5.000–9.000 (~R$ 2.500–4.500/pessoa)");
     expect(t).toContain("Melhorestimativa de preço");
     expect(t).not.toContain("TAP");
     expect(t.endsWith("Preço de ontem.")).toBe(true);
@@ -156,16 +158,16 @@ describe("voo", () => {
 
   it("uma pessoa só: sem a conta por pessoa", async () => {
     await show(richFrame((f) => ((f.people.adults = 1), (f.flights.typicalRange = { low: 5000, high: 9000 }))));
-    expect(text(host.container)).not.toContain("~");
+    expect(text(host.container)).not.toContain("~R$");
     expect(text(section("Orçamento parcial"))).not.toContain("Por pessoa");
   });
 
   it("sem opções: diz que não achou, com o link da busca, e o orçamento avisa que o voo ficou de fora", async () => {
     await show(richFrame((f) => (f.flights.options = [])));
-    expect(text(section("Voo"))).toBe("VooREC ⇄ LISA busca não trouxe opções de voo. Ver no Google Voos");
+    expect(text(section("Voo"))).toBe("VooRecife (REC) ⇄ Lisboa (LIS)A busca não trouxe opções de voo. Ver no Google Voos");
     expect(text(section("Orçamento parcial"))).toContain("O voo não entrou na soma: a busca não trouxe opção.");
     await show(richFrame((f) => Object.assign(f.flights, { options: [], note: "Busca fora do ar.", searchUrl: undefined })));
-    expect(text(section("Voo"))).toBe("VooREC ⇄ LISBusca fora do ar.");
+    expect(text(section("Voo"))).toBe("VooRecife (REC) ⇄ Lisboa (LIS)Busca fora do ar.");
   });
 });
 
@@ -264,8 +266,8 @@ describe("carro e orçamento", () => {
     const money = section("Orçamento parcial");
     expect(all("DT", money).map(text)).toEqual(["Voo", "Trechos", "Hospedagem", "Carro", "Comida", "Transporte local", "Total", "Por pessoa (estimado)"]);
     const dd = all("DD", money).map(text);
-    expect(dd[0]).toBe("R$ 10.000 Google · 05/10");
-    expect(dd.slice(1, 6).join(" ")).not.toContain("05/10");
+    expect(dd[0]).toBe("R$ 10.000 Google, 5 out");
+    expect(dd.slice(1, 6).join(" ")).not.toContain("5 out");
     const { low, high } = f.budget.total;
     const br = (n: number) => n.toLocaleString("pt-BR");
     expect(dd.slice(6)).toEqual([`R$ ${br(low)}–${br(high)}`, `~R$ ${br(Math.round(low / 2))}–${br(Math.round(high / 2))}`]);

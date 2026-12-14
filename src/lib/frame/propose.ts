@@ -11,7 +11,8 @@ import { currencyOf, orderRange } from "@/lib/trip/budget";
 import { monthFromProfile } from "@/lib/trip/build/build";
 import { MAX_DAYS } from "@/lib/trip/days";
 import { frameBudget } from "./budget";
-import { addDays, baseIds, buildFlights, checkInDates, dateLabel, daysBetween, FRAME_NOTES, framePeople, parseIsoDate, runPlanner, searchStaysFor, toBase, toLeg } from "./build";
+import { addDays, baseIds, buildFlights, checkInDates, daysBetween, FRAME_NOTES, framePeople, parseIsoDate, runPlanner, searchStaysFor, toBase, toLeg } from "./build";
+import { formatDateRange } from "@/lib/i18n/format";
 import type { Locale } from "@/lib/i18n/locale";
 import { carAllowed, FrameError, maxBases } from "./rules";
 import { parkingNeed } from "@/lib/trip/rules/traveler-rules";
@@ -218,7 +219,7 @@ export async function proposeFrame(opts: {
 
   // 5. notas: avisos da conferência, datas de exemplo, cota (uma vez), teto de dias
   const notes = [...warnings];
-  if (example) notes.push(N.exampleDates(dateLabel(start, locale), dateLabel(end, locale)));
+  if (example) notes.push(N.exampleDates(formatDateRange(start, end, locale, now)));
   if (quotaHit) notes.push(N.quota);
   else if (found.limitHit) notes.push(N.limit);
   if (found.skipped.length) notes.push(N.skipped(found.skipped.join(", ")));

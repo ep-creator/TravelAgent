@@ -208,9 +208,9 @@ describe("voo", () => {
   it("o escolhido com preço por pessoa, total e link; o outro se escolhe pela posição na lista", async () => {
     await edit();
     const t = text(block(pt.frame.flight));
-    expect(t).toContain("O melhor · REC ⇄ LIS · TAPdireto · ~9 h~R$ 5.000 por pessoa ·R$ 10.000 ida e volta, todos Google · Ver voo");
+    expect(t).toContain("O melhor · Recife (REC) ⇄ Lisboa (LIS) · TAPdireto · 9 h~R$ 5.000 por pessoa ·R$ 10.000 ida e volta, todos Google · Ver voo");
     expect(attr(all("A", block(pt.frame.flight))[0], "href")).toBe("https://example.com/flights");
-    expect(t).toContain("O mais barato · Azul · 1 escala · ~13 h 20R$ 7.000");
+    expect(t).toContain("O mais barato · Azul · 1 escala · 13 h 20R$ 7.000");
     await click(`${tx.choose}: ${tx.flightLabel.cheapest}`);
     expect(saved[0]).toMatchObject({ op: { kind: "setFlight", option: 1 }, done: tx.done.flight });
   });
@@ -235,10 +235,15 @@ describe("trechos", () => {
     await show({ trip: trip((f) => void f.legs.push({ from: "Porto", to: "Braga", mode: "bus", source: "estimate" })), readOnly: true });
     expect(all("LI", block(pt.frame.lines.legs)).map(text)).toEqual([
       "Recife →para LisboaAviãoNo voo acima",
-      "Lisboa →para PortoTrem · ~3 hR$ 200–300 por pessoa estimativa",
+      "Lisboa →para PortoTrem · ~3 hR$ 200–300 por pessoa Estimativa",
       "Porto →para RecifeAviãoNo voo acima",
       "Porto →para BragaÔnibusSem custo estimado",
     ]);
+  });
+
+  it("tempo que veio do Google sai sem o ~", async () => {
+    await show({ trip: trip((f) => void (f.legs[1].source = "google")), readOnly: true });
+    expect(all("LI", block(pt.frame.lines.legs)).map(text)[1]).toBe("Lisboa →para PortoTrem · 3 hR$ 200–300 por pessoa Google");
   });
 });
 
@@ -257,7 +262,7 @@ describe("hospedagem", () => {
   it("sem hotel escolhido, mostra a diária estimada e a busca no bairro com as datas", async () => {
     const noStay = (f: TripFrame) => void (f.bases[0].chosenStay = null);
     await show({ trip: trip(noStay), readOnly: true });
-    expect(text(rows()[0])).toContain(`${tx.noHotel}R$ 400–600 a diária estimativa · ${tx.seeStays}`);
+    expect(text(rows()[0])).toContain(`${tx.noHotel}R$ 400–600 a diária Estimativa · ${tx.seeStays}`);
     const href = () => decodeURIComponent(attr(all("A", rows()[0])[0], "href")!);
     expect(href()).toContain("Baixa");
     expect(href()).toContain("2026-11-10");
@@ -318,7 +323,7 @@ describe("carro", () => {
   it("mostra o preço por dia e o motivo onde há carro; o botão liga e desliga", async () => {
     await edit();
     const [lisboa, porto] = all("LI", block(pt.frame.car));
-    expect([text(lisboa), text(porto)]).toEqual(["Lisboa: sem carro", "Porto: com carro · R$ 200–300 por dia estimativa · vale do Douro"]);
+    expect([text(lisboa), text(porto)]).toEqual(["Lisboa: sem carro", "Porto: com carro · R$ 200–300 por dia Estimativa · vale do Douro"]);
     expect(attr(button(tx.car("Lisboa")), "aria-checked")).toBe("false");
     await click(tx.car("Lisboa"));
     expect(saved[0]).toMatchObject({ op: { kind: "setCar", base: "lisboa", use: true }, done: tx.done.carOn("Lisboa") });

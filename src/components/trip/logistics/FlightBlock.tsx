@@ -1,8 +1,8 @@
-import { flightFacts } from "@/lib/frame/client";
+import { airportLabels, flightFacts } from "@/lib/frame/client";
 import type { TripFrame } from "@/lib/frame/schema";
 import { useLocale, useT } from "@/lib/i18n/client";
+import { formatDuration } from "@/lib/i18n/format";
 import { formatRange } from "@/lib/trip/budget";
-import { formatDuration } from "@/lib/trip/display/dayview";
 import { perPerson, type Range } from "@/lib/trip/range";
 import { Block, linkCls } from "./Block";
 import { chooseCls, type RunOp } from "./LodgingControls";
@@ -32,16 +32,17 @@ export function FlightBlock({ frame, editable, locked, run }: { frame: TripFrame
     );
   }
   const facts = flightFacts(flight, locale);
+  const airports = airportLabels(frame);
   const people = frame.people.adults + frame.people.children;
   const fmt = (r: Range) => formatRange(r, frame.currency, locale);
   return (
     <Block title={tf.flight}>
       <div className="flex flex-col gap-1 text-[15px]">
-        <p>
+        <p className="wrap-anywhere">
           <span className="font-semibold">{tx.flightLabel[flight.label]}</span>
           <span className="text-ink-2">
             {" "}
-            · {frame.iata.from} ⇄ {frame.iata.to}
+            · {airports.from} ⇄ {airports.to}
             {!facts.estimate && ` · ${facts.airlines}`}
           </span>
         </p>

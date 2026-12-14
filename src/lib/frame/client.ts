@@ -5,6 +5,7 @@ import type { Source } from "@/lib/sources/serpapi";
 import type { Base, StayArea, TripFrame } from "./schema";
 import type { FlightOption } from "@/lib/sources/flights";
 import type { Stay } from "@/lib/sources/stays";
+import { formatDate } from "@/lib/i18n/format";
 import type { Locale } from "@/lib/i18n/locale";
 
 export type AgentUIMessage = UIMessage<never, UIDataTypes, InferUITools<AgentTools>>;
@@ -133,12 +134,21 @@ export function flightLink(option: FlightOption, flights: TripFrame["flights"]):
   return option.link ?? flights.searchUrl;
 }
 
-/** A marca de origem de um número: "Google · 06/10", "Google" (sem data) ou "estimativa". */
-export function sourceMark(source: Source, fetchedAt?: string, locale: Locale = "pt"): string {
-  if (source !== "google") return locale === "en" ? "estimate" : "estimativa";
-  const at = fetchedAt ? new Date(fetchedAt) : null;
-  if (!at || Number.isNaN(at.getTime())) return "Google";
-  const dd = String(at.getUTCDate()).padStart(2, "0");
-  const mm = String(at.getUTCMonth() + 1).padStart(2, "0");
-  return locale === "en" ? `Google · ${mm}/${dd}` : `Google · ${dd}/${mm}`;
+const codes = (iata: string) => iata.split(",").filter(Boolean).join(", ");
+
+/**
+ * Os aeroportos do voo, com a cidade junto do código: "Recife (REC)", "Tóquio (NRT, HND)". A cidade é a do trecho de
+ * ida, e só quando ele é de avião; sem isso, só o código.
+ */
+export function airportLabels(frame: TripFrame): { from: string; to: string } {
+  const outbound = frame.legs[0]?.mode === "flight" ? frame.legs[0] : undefined;
+  const label = (city: string | undefined, iata: string) => (city && iata ? `${city} (${codes(iata)})` : city || codes(iata));
+  return { from: label(outbound?.from, frame.iata.from), to: label(outbound?.to, frame.iata.to) };
+}
+
+/** A marca de origem de um número: "Google, 6 out", "Google" (sem data) ou "Estimativa". */
+export function sourceMark(source: Source, fetchedAt?: string, locale: Locale = "pt", now?: Date): string {
+  if (source !== "google") return locale === "en" ? "Estimate" : "Estimativa";
+  const at = fetchedAt && formatDate(fetchedAt, locale, now);
+  return at ? `Google, ${at}` : "Google";
 }

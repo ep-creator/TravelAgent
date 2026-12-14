@@ -168,7 +168,7 @@ describe("proposeFrame", () => {
     expect(frame.car.perBase).toEqual({ toquio: { use: false, why: "metrô" }, kyoto: { use: false, why: "ônibus" } });
     // datas de exemplo: abril, ida no dia 10, 10 dias
     expect(frame.dates).toEqual({ start: "2027-04-10", end: "2027-04-19", example: true });
-    expect(frame.notes.some((n) => /datas de exemplo/i.test(n))).toBe(true);
+    expect(frame.notes).toContain("Datas de exemplo (10 a 19 abr): os preços mudam quando você fixar as datas.");
     expect(frame.budget.lines.map((l) => l.key)).toContain("lodging");
 
     const prompt = JSON.stringify(model.doGenerateCalls[0].prompt);

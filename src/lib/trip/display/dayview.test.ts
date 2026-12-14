@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { exampleFrame } from "@/lib/frame/__fixtures__/frame";
 import type { TripFrame } from "@/lib/frame/schema";
-import { dayHeader, dayMapPoints, dayMobilitySummary, formatDuration, legGuidance, mealNote } from "./dayview";
+import { dayHeader, dayMapPoints, dayMobilitySummary, legGuidance, mealNote } from "./dayview";
 import type { Day, Trip } from "../schema";
 import { dayPoints } from "./view";
 
@@ -106,15 +106,6 @@ describe("dayMapPoints", () => {
   });
 });
 
-describe("formatDuration", () => {
-  it("escreve o tempo sugerido no lugar", () => {
-    expect(formatDuration(120)).toBe("~2 h");
-    expect(formatDuration(45)).toBe("~45 min");
-    expect(formatDuration(90)).toBe("~1 h 30");
-    expect(formatDuration(65)).toBe("~1 h 05");
-  });
-});
-
 describe("mealNote", () => {
   const items: Day["items"] = [
     { slot: "morning", placeId: "p1", title: "Tōdai-ji", note: "", walkMinFromPrev: null, role: "anchor" },
@@ -141,11 +132,19 @@ describe("mealNote", () => {
 
 describe("legGuidance e dayMobilitySummary", () => {
   it("diferencia trechos caminháveis (<=22 min) de transporte público/táxi (>22 min)", () => {
-    expect(legGuidance(12)).toEqual({ mode: "walk", walkMin: 12, label: "12 min a pé da parada anterior" });
+    expect(legGuidance(12)).toEqual({ mode: "walk", walkMin: 12, label: "~12 min a pé da parada anterior" });
     const far = legGuidance(48);
     expect(far.mode).toBe("transit");
     expect(far.transitMin).toBe(15);
-    expect(far.label).toBe("~15 min de transporte (48 min a pé)");
+    expect(far.label).toBe("~15 min de transporte (~48 min a pé)");
+  });
+
+  it("caminhada e transporte de uma hora ou mais saem em horas", () => {
+    expect(legGuidance(75).label).toBe("~23 min de transporte (~1 h 15 a pé)");
+    expect(legGuidance(200, "en").label).toBe("~1 h 03 by transit (~3 h 20 walk)");
+    const long = { ...day, items: Array.from({ length: 4 }, () => ({ ...day.items[0], walkMinFromPrev: 20 })) };
+    expect(dayMobilitySummary(long)).toBe("Cerca de 1 h 20 a pé entre as paradas");
+    expect(dayMobilitySummary(long, "en")).toBe("About 1 h 20 walking between stops");
   });
 
   it("resume a mobilidade do dia conforme os deslocamentos", () => {

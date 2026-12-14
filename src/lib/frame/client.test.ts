@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { exampleFrame } from "./__fixtures__/frame";
-import { activeFrameCard, flightFacts, flightLink, frameMessages, frameMessagesFor, isFraming, latestFrame, latestProfile, sourceMark, type AgentUIMessage } from "./client";
+import { activeFrameCard, airportLabels, flightFacts, flightLink, frameMessages, frameMessagesFor, isFraming, latestFrame, latestProfile, sourceMark, type AgentUIMessage } from "./client";
+import type { TripFrame } from "./schema";
 import type { TravelerProfile } from "@/lib/profile";
 
 const v1 = exampleFrame();
@@ -65,6 +66,33 @@ describe("reset do esqueleto (frameReset)", () => {
     expect(latestFrame([msg("a", [{ type: "text", text: "oi" }])], v2)?.version).toBe(2);
     expect(latestFrame([msg("a", [tool("proposeFrame", { ok: true, frame: v1 })])], v2)?.version).toBe(1);
     expect(latestFrame([msg("b", [reset])], v2)).toBeNull();
+  });
+});
+
+const NOW = new Date("2026-12-14T12:00:00Z");
+
+describe("airportLabels", () => {
+  const frame = (change: (f: TripFrame) => void = () => {}) => {
+    const f = exampleFrame();
+    change(f);
+    return f;
+  };
+
+  it("a cidade de cada ponta do voo de ida junto do código", () => {
+    expect(airportLabels(frame())).toEqual({ from: "Recife (REC)", to: "Lisboa (LIS)" });
+  });
+
+  it("cidade com vários aeroportos: todos os códigos, separados", () => {
+    expect(airportLabels(frame((f) => ((f.iata.to = "NRT,HND"), (f.legs[0].to = "Tóquio"))))).toEqual({ from: "Recife (REC)", to: "Tóquio (NRT, HND)" });
+  });
+
+  it("sem trechos, ou com a ida por terra, só os códigos: não dá para saber a cidade do aeroporto", () => {
+    expect(airportLabels(frame((f) => (f.legs = [])))).toEqual({ from: "REC", to: "LIS" });
+    expect(airportLabels(frame((f) => (f.legs[0].mode = "car")))).toEqual({ from: "REC", to: "LIS" });
+  });
+
+  it("sem o código, só a cidade, sem parênteses vazios", () => {
+    expect(airportLabels(frame((f) => (f.iata.to = ""))).to).toBe("Lisboa");
   });
 });
 
@@ -175,10 +203,11 @@ describe("flightLink", () => {
 
 describe("sourceMark", () => {
   it("Google com data, Google sem data e estimativa", () => {
-    expect(sourceMark("google", "2026-10-06T15:00:00.000Z")).toBe("Google · 06/10");
+    expect(sourceMark("google", "2026-10-06T15:00:00.000Z", "pt", NOW)).toBe("Google, 6 out");
+    expect(sourceMark("google", "ontem")).toBe("Google");
     expect(sourceMark("google")).toBe("Google");
-    expect(sourceMark("estimate")).toBe("estimativa");
-    expect(sourceMark("osm")).toBe("estimativa");
+    expect(sourceMark("estimate")).toBe("Estimativa");
+    expect(sourceMark("osm")).toBe("Estimativa");
   });
 });
 
@@ -198,7 +227,7 @@ describe("em inglês", () => {
     expect(flightFacts(google, "en")).toEqual({ estimate: false, airlines: "TAP", stops: "nonstop", durationMin: 540 });
     expect(flightFacts({ ...google, stops: 2, airlines: [] }, "en")).toMatchObject({ stops: "2 stops", airlines: "airline not given" });
     expect(flightFacts({ ...google, source: "estimate" as const }, "en")).toEqual({ estimate: true, text: "price estimate" });
-    expect(sourceMark("estimate", undefined, "en")).toBe("estimate");
-    expect(sourceMark("google", "2026-10-06T12:00:00Z", "en")).toBe("Google · 10/06");
+    expect(sourceMark("estimate", undefined, "en")).toBe("Estimate");
+    expect(sourceMark("google", "2026-10-06T12:00:00Z", "en", NOW)).toBe("Google, Oct 6");
   });
 });

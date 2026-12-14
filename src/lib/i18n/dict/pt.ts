@@ -182,7 +182,6 @@ export const pt = {
     title: "Esqueleto da viagem",
     draft: "rascunho",
     approved: "aprovado",
-    dateRange: (a: string, b: string) => `${a} a ${b}`,
     exampleDates: "(datas de exemplo)",
     days: (n: number) => `${n} ${n === 1 ? "dia" : "dias"}`,
     people: (n: number) => `${n} ${n === 1 ? "pessoa" : "pessoas"}`,

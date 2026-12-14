@@ -1,26 +1,27 @@
-import { flightFacts, flightLink, frameMessagesFor } from "@/lib/frame/client";
+import { airportLabels, flightFacts, flightLink, frameMessagesFor } from "@/lib/frame/client";
 import type { TripFrame } from "@/lib/frame/schema";
 import { useLocale, useT } from "@/lib/i18n/client";
+import { formatDuration } from "@/lib/i18n/format";
 import { formatRange } from "@/lib/trip/budget";
 import { perPerson, type Range } from "@/lib/trip/range";
 import { Price } from "../../trip/logistics/Price";
 import { CardLink } from "./CardLink";
 import { CardSection } from "./CardSection";
 import { Choice } from "./Choice";
-import { duration } from "./duration";
 
 /** O voo do esqueleto: a faixa típica, até duas opções e qual está escolhida; sem opção, diz que a busca não trouxe. */
 export function FlightsSection({ frame, active, onSend }: { frame: TripFrame; active: boolean; onSend: (text: string) => void }) {
   const locale = useLocale();
   const tx = useT().frame;
   const fl = frame.flights;
+  const airports = airportLabels(frame);
   const people = frame.people.adults + frame.people.children;
   const fmt = (r: Range) => formatRange(r, frame.currency, locale);
   return (
     <CardSection title={tx.flight}>
       <div className="mb-2 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm text-muted">
-        <span>
-          {frame.iata.from} ⇄ {frame.iata.to}
+        <span className="min-w-0 wrap-anywhere">
+          {airports.from} ⇄ {airports.to}
         </span>
         {fl.level && <span className="rounded-full border border-line-strong px-2 py-0.5 text-[12px] text-ink-2">{tx.level[fl.level]}</span>}
         {fl.typicalRange && (
@@ -52,7 +53,7 @@ export function FlightsSection({ frame, active, onSend }: { frame: TripFrame; ac
                       <span className="font-semibold">{tx.flightLabel[o.label]}</span>
                       {!facts.estimate && <span className="text-ink-2"> · {facts.airlines}</span>}
                     </p>
-                    <p className="text-muted">{facts.estimate ? facts.text : `${facts.stops} · ${duration(facts.durationMin)}`}</p>
+                    <p className="text-muted">{facts.estimate ? facts.text : `${facts.stops} · ${formatDuration(facts.durationMin)}`}</p>
                     <p className="mt-0.5">
                       {people > 1 && (
                         <span className="mr-1.5 font-medium tabular-nums text-ink">
