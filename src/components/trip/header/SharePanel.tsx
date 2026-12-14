@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useT } from "@/lib/i18n/client";
 import type { Trip } from "@/lib/trip/schema";
+import { Button } from "../../ui/Button";
 import type { ShowToast } from "./TripHeader";
 
 /** O link de visualização da viagem: ligar, desligar e copiar. `onShareToken`: o token novo entra na viagem da tela. */
@@ -65,37 +66,20 @@ export function SharePanel({ link, shared, onClose }: { link: ReturnType<typeof 
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            disabled={shareBusy}
-            onClick={() => void toggleShare(!shared)}
-            className={`btn-press min-h-9 rounded-full px-4 text-xs font-semibold disabled:opacity-50 ${
-              shared
-                ? "border border-line-strong text-danger hover:border-danger hover:bg-soft"
-                : "bg-accent text-bg"
-            }`}
-          >
+          <Button variant={shared ? "danger" : "primary"} busy={shareBusy} onClick={() => void toggleShare(!shared)}>
             {shared ? tx.disableLink : tx.enableLink}
-          </button>
-          <button
-            type="button"
-            onClick={onClose}
-            className="min-h-9 rounded-full px-3 text-xs text-muted hover:bg-soft hover:text-ink"
-          >
+          </Button>
+          <Button variant="quiet" onClick={onClose}>
             {tx.close}
-          </button>
+          </Button>
         </div>
       </div>
       {shareUrl && (
         <div className="flex flex-col gap-2 rounded-xl border border-line-strong bg-bg px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
           <p className="min-w-0 break-all font-mono text-xs text-ink">{shareUrl}</p>
-          <button
-            type="button"
-            onClick={() => void share()}
-            className="btn-press min-h-9 shrink-0 rounded-full bg-ink px-4 text-xs font-semibold text-bg"
-          >
+          <Button variant="primary" onClick={() => void share()} className="flex-none">
             {tx.copyLink}
-          </button>
+          </Button>
         </div>
       )}
     </div>
