@@ -9,6 +9,7 @@ import parkingFixture from "@/lib/sources/__fixtures__/google_hotels_parking.jso
 import directionsFixture from "@/lib/sources/__fixtures__/google_maps_directions.json";
 import { resetServerHealth } from "@/lib/tools/places";
 import type { TravelerProfile } from "@/lib/profile";
+import { SearchBudget } from "@/lib/sources/serpapi";
 import type { Stay } from "@/lib/sources/stays";
 import { adjustFrame, approveFrame, FrameChangeError, FrameChangeSchema, type FrameChange } from "./adjust";
 import { frameBudget } from "./budget";
@@ -738,8 +739,10 @@ describe("adjustFrame: correções", () => {
   });
 
   it("normalização sem caracteres invisíveis: só escapes \\u0300-\\u036f", async () => {
-    const { readFile } = await import("node:fs/promises");
-    for (const f of ["rules.ts", "adjust.ts", "build.ts"]) {
+    const { readdir, readFile } = await import("node:fs/promises");
+    const code = (await readdir(__dirname, { recursive: true })).filter((f) => f.endsWith(".ts") && !f.includes(".test."));
+    expect(code).toEqual(expect.arrayContaining(["rules.ts", "adjust.ts", "build.ts"]));
+    for (const f of code) {
       const src = await readFile(join(__dirname, f), "utf8");
       expect(src, f).not.toMatch(/[̀-ͯ]/);
     }
@@ -753,5 +756,310 @@ describe("approveFrame", () => {
     const adjusted = await run({ kind: "chooseFlight", option: "best" }, { frame: approved });
     expect(adjusted.status).toBe("draft");
     expect(adjusted.version).toBe(approved.version + 1);
+  });
+});
+
+describe("adjustFrame: o que cada ajuste mantém e avisa", () => {
+  const msg = (change: FrameChange, o: Parameters<typeof run>[1] = {}) => run(change, o).then(
+    () => "sem erro",
+    (e: unknown) => (e instanceof FrameChangeError ? (e as Error).message : `outro erro: ${e}`),
+  );
+  /** Responde às buscas com este corpo ou código, e anota os pedidos. */
+  const answering = (reply: (url: URL, n: number) => Response) => {
+    const calls: string[] = [];
+    const f = async (input: string | URL | Request) => {
+      calls.push(String(input));
+      return reply(new URL(String(input)), calls.length);
+    };
+    return Object.assign(f as unknown as typeof fetch, { calls });
+  };
+  const nothing = () => answering((u) => new Response(u.hostname === "serpapi.com" ? "{}" : JSON.stringify({ elements: [] })));
+  const noQuota = () => answering((u) => (u.hostname === "serpapi.com" ? new Response("{}", { status: 429 }) : new Response(JSON.stringify(osm))));
+
+  type PlanBase = FramePlan["bases"][number];
+  /** O plano que repete o esqueleto, com as mudanças pedidas por base e bases novas no fim. */
+  const planOf = (f: TripFrame, patch: Record<string, Partial<PlanBase>> = {}, extra: PlanBase[] = []): FramePlan => {
+    const bases = [
+      ...f.bases.map((b) => ({
+        name: b.name, latitude: b.latitude, longitude: b.longitude, nights: b.nights, why: "novo", anchors: ["X"], dayTrips: [],
+        areas: b.areas.map(({ name, latitude, longitude, why }) => ({ name, latitude, longitude, why })),
+        ...patch[b.id],
+      })),
+      ...extra,
+    ];
+    const stops = ["Recife", ...bases.map((b) => b.name), "Recife"];
+    return {
+      bases,
+      legs: stops.slice(1).map((to, i) => ({ from: stops[i], to, mode: "train", why: "trem", costPerPerson: { low: 10, high: 20 } })),
+      car: bases.map((b) => ({ base: b.name, use: true, why: "planejadora" })),
+      iata: { from: "REC", to: "NRT" },
+      estimates: { flightPerPerson: { low: 1, high: 2 }, ...f.estimates },
+    };
+  };
+  const osaka = (o: Partial<PlanBase> = {}): PlanBase => ({
+    name: "Osaka", latitude: 34.69, longitude: 135.5, nights: 2, why: "comida", anchors: ["Castelo"], dayTrips: [],
+    areas: [{ name: "Namba", latitude: 34.67, longitude: 135.5, why: "noite" }], ...o,
+  });
+  const planner = (plan: FramePlan) => new MockLanguageModelV4({ doGenerate: [result(plan)] });
+  const promptOf = (m: MockLanguageModelV4) => JSON.stringify(m.doGenerateCalls[0].prompt);
+  const queries = (calls: string[]) => serp(calls, "google_hotels").map((p) => p.get("q"));
+
+  it("diz o limite de noites e o total da única base, no idioma do esqueleto", async () => {
+    expect(await msg({ kind: "nights", base: "Tóquio", nights: 10 })).toBe("Tóquio pode ter no máximo 9 noites nesta viagem de 11 dias; para mais, mude as datas ou tire uma base.");
+    const one = { ...japanFrame(), bases: [{ ...japanFrame().bases[0], nights: 10 }] };
+    expect(await msg({ kind: "nights", base: "Tóquio", nights: 3 }, { frame: one })).toBe("Tóquio é a única base e fica com as 10 noites da viagem; para mudar, mude as datas.");
+    expect(await msg({ kind: "nights", base: "Tóquio", nights: 3 }, { frame: { ...one, lang: "en" } })).toMatch(/keeps the trip's 10 nights/);
+  });
+
+  it("bairro inexistente: pelo índice sem aspas, pelo nome com aspas", async () => {
+    expect(await msg({ kind: "chooseArea", base: "Tóquio", area: 5 })).toBe("Não achei o bairro 5 em Tóquio. Bairros: 0 Shinjuku, 1 Asakusa.");
+    expect(await msg({ kind: "chooseArea", base: "Tóquio", area: "Ginza" })).toContain("'Ginza'");
+  });
+
+  it("base pelo id sem acento nem maiúsculas, quando o id não é o nome", async () => {
+    const f = japanFrame();
+    f.bases[0] = { ...f.bases[0], id: "toquio-2" };
+    expect(nightsOf(await run({ kind: "nights", base: "TÓQUIO-2", nights: 4 }, { frame: f }))).toEqual([4, 6]);
+    expect(await msg({ kind: "addBase", name: "Toquio-2", nights: 1, after: "Quioto" }, { frame: f })).toBe("Já existe a base 'Tóquio'. Bases: Tóquio, Quioto.");
+  });
+
+  it("voo inexistente: rótulo no idioma, preço em faixa e moeda; sem opções, diz que não há", async () => {
+    const f = japanFrame();
+    f.flights.options = [{ ...f.flights.options[1], price: { low: 9000, high: 12000 } }];
+    expect(await msg({ kind: "chooseFlight", option: "cheapest" }, { frame: f })).toBe("Não achei a opção de voo mais barato. Opções: 0 melhor (9000–12000 BRL).");
+    f.flights.options = [];
+    expect(await msg({ kind: "chooseFlight", option: 2 }, { frame: f })).toBe("Não achei a opção de voo 2. Opções: nenhuma.");
+  });
+
+  it("carro: escreve o motivo do pedido e mantém o antigo quando nada muda", async () => {
+    const why = async (use: boolean) => (await run({ kind: "car", base: "Quioto", use })).car.perBase.quioto.why;
+    expect(await why(true)).toBe("A pessoa pediu carro aqui.");
+    expect(await why(false)).toBe("ônibus");
+    const on = await run({ kind: "car", base: "Quioto", use: true });
+    expect((await run({ kind: "car", base: "Quioto", use: false }, { frame: on })).car.perBase.quioto.why).toBe("A pessoa preferiu sem carro.");
+  });
+
+  it("chooseArea: outro bairro com hotéis volta à 1ª estadia; a busca usa a entrada, o café, o tipo e a moeda da viagem", async () => {
+    const f = japanFrame();
+    f.bases[0].areas[1].stays = [stay("Asakusa Inn", 500), stay("Asakusa View", 650)];
+    f.bases[0].chosenStay = 1;
+    expect((await run({ kind: "chooseArea", base: "Tóquio", area: 1 }, { frame: f })).bases[0].chosenStay).toBe(0);
+
+    f.bases[1].areas.push({ name: "Arashiyama", latitude: 35.01, longitude: 135.67, why: "bambu", stays: [] });
+    const fetchImpl = fakeFetch();
+    const next = await run({ kind: "chooseArea", base: "Quioto", area: 1 }, { frame: { ...f, currency: "EUR" }, fetchImpl, profile: { ...profile, lodging: { type: "hostel", breakfast: "required" } } });
+    const q = serp(fetchImpl.calls, "google_hotels")[0];
+    expect([q.get("check_in_date"), q.get("check_out_date"), q.get("currency"), q.get("q")]).toEqual(["2026-11-15", "2026-11-20", "EUR", "hostel, Arashiyama, Quioto"]);
+    expect(next.bases[1].areas[1].stays.every((s) => s.breakfast)).toBe(true);
+
+    const plain = fakeFetch();
+    await run({ kind: "chooseArea", base: "Quioto", area: 1 }, { frame: f, fetchImpl: plain, profile: { ...profile, lodging: undefined } });
+    expect(queries(plain.calls)).toEqual(["Arashiyama, Quioto"]);
+  });
+
+  it("busca sem hotéis: escolhe o bairro e fica sem estadia", async () => {
+    const empty = await run({ kind: "chooseArea", base: "Tóquio", area: 1 }, { fetchImpl: nothing() });
+    expect([empty.bases[0].chosenArea, empty.bases[0].chosenStay]).toEqual([1, null]);
+    expect((await run({ kind: "stayType", type: "hostel" }, { fetchImpl: nothing() })).bases.map((b) => b.chosenStay)).toEqual([null, null]);
+  });
+
+  it("busca sem cota: hotéis do mapa aberto com a diária estimada, e a nota uma vez só", async () => {
+    const quota = await run({ kind: "chooseArea", base: "Tóquio", area: 1 }, { fetchImpl: noQuota() });
+    const note = "A cota de buscas do Google acabou; o que faltou usa estimativas.";
+    expect(quota.notes).toEqual([note]);
+    expect(quota.bases[0].areas[1].stays[0]).toMatchObject({ source: "osm", nightly: japanFrame().estimates.nightly });
+    expect((await run({ kind: "stayType", type: "hostel" }, { frame: quota, fetchImpl: noQuota() })).notes).toEqual([note]);
+  });
+
+  it("stayType: esvazia os outros bairros e pula a base sem bairro", async () => {
+    const f = japanFrame();
+    f.bases[0].areas[1].stays = [stay("Asakusa Inn", 500)];
+    f.bases[1] = { ...f.bases[1], areas: [], chosenStay: null };
+    const fetchImpl = fakeFetch();
+    const next = await run({ kind: "stayType", type: "apartment" }, { frame: f, fetchImpl });
+    expect(queries(fetchImpl.calls)).toEqual(["Shinjuku, Tóquio"]);
+    expect(next.bases[0].areas[1].stays).toEqual([]);
+    expect(next.bases[1]).toEqual(f.bases[1]);
+  });
+
+  it("limites: 6 buscas por ajuste; passado o prazo, diz o que faltou; a parada não deixa buscar", async () => {
+    const many = japanFrame();
+    many.bases = Array.from({ length: 8 }, (_, i) => ({ ...many.bases[0], id: `b${i}`, name: `Cidade ${i}`, nights: 1 }));
+    const all = fakeFetch();
+    const next = await run({ kind: "stayType", type: "hotel" }, { frame: many, fetchImpl: all });
+    expect(serp(all.calls, "google_hotels")).toHaveLength(6);
+    expect(next.notes).toEqual(["Parte da hospedagem usa estimativas (limite de buscas por esqueleto)."]);
+
+    const base = { profile, userTexts: [], now: new Date("2026-10-07T12:00:00Z"), cacheDir: join(dir, "c2"), usageFile: join(dir, "u2.json") };
+    const late = fakeFetch();
+    const cut = await adjustFrame(japanFrame(), { kind: "stayType", type: "hotel" }, { ...base, fetchImpl: late, deadlineMs: -1 });
+    expect(queries(late.calls)).toEqual(["Shinjuku, Tóquio"]);
+    expect(cut.notes).toEqual(["Faltou tempo para buscar hospedagem em: Gion (Quioto)."]);
+
+    const stopped = fakeFetch();
+    await adjustFrame(japanFrame(), { kind: "chooseArea", base: "Tóquio", area: 1 }, { ...base, fetchImpl: stopped, signal: AbortSignal.abort() });
+    expect(stopped.calls).toEqual([]);
+  });
+
+  it("dates: recusa volta inexistente, aceita hoje, corta em 14 dias e mantém trechos e tipo de voo", async () => {
+    expect(await msg({ kind: "dates", start: "2026-12-01", end: "2026-12-32" })).toBe("A data 2026-12-32 não existe; use AAAA-MM-DD.");
+    const f = { ...japanFrame(), flights: { ...japanFrame().flights, chosen: 0 } };
+    const today = await run({ kind: "dates", start: "2026-10-07", end: "2026-10-30" }, { frame: f });
+    expect(today.dates).toEqual({ start: "2026-10-07", end: "2026-10-20", example: false });
+    expect(today.notes).toEqual(["A viagem tem 24 dias; planejo até 14 dias."]);
+    expect(today.legs).toEqual(f.legs);
+    expect(today.flights.options[today.flights.chosen].label).toBe("cheapest");
+  });
+
+  it("dates sem cota: o voo vira estimativa por pessoa a partir do escolhido, com a nota da cota", async () => {
+    const f = japanFrame();
+    f.flights.options[1].price = { low: 12001, high: 13000 };
+    f.bases = [{ ...f.bases[0], nights: 10, areas: [], chosenStay: null }];
+    const next = await run({ kind: "dates", start: "2026-12-01", end: "2026-12-08" }, { frame: f, fetchImpl: noQuota() });
+    expect(next.flights.options).toEqual([expect.objectContaining({ source: "estimate", price: { low: 12002, high: 13000 } })]);
+    expect(next.notes).toContain("A cota de buscas do Google acabou; o que faltou usa estimativas.");
+  });
+
+  it("removeBase: avisa do trecho que não conhece e mantém o custo do trecho que ficou", async () => {
+    const f = japanFrame();
+    f.bases.push({ ...mkBase("osaka", "Osaka", 34.69, 135.5, 2, []), chosenStay: null });
+    f.legs = [{ ...f.legs[0], costPerPerson: { low: 50, high: 60 } }, f.legs[1], { from: "Osaka", to: "Recife", mode: "flight", source: "estimate" }];
+    const next = await run({ kind: "removeBase", base: "Quioto" }, { frame: f });
+    expect(next.notes).toEqual(["Não sei como ir de Tóquio a Osaka; deixei ônibus como estimativa."]);
+    expect(next.legs[0].costPerPerson).toEqual({ low: 50, high: 60 });
+    expect((await run({ kind: "removeBase", base: "Quioto" }, { frame: { ...f, lang: "en" } })).notes[0]).toMatch(/^I don't know how to get from Tóquio to Osaka/);
+  });
+
+  it("ritmo: a criança mais nova decide o aviso de poucas noites", async () => {
+    const f = japanFrame();
+    f.people = { adults: 2, children: 2, childrenAges: [12, 4] };
+    f.bases[1].nights = 2;
+    f.bases[0].nights = 8;
+    f.bases.push({ ...mkBase("osaka", "Osaka", 34.69, 135.5, 1, []), chosenStay: null });
+    const next = await run({ kind: "removeBase", base: "Osaka" }, { frame: { ...f, bases: [f.bases[1], f.bases[0], f.bases[2]] } });
+    expect(next.notes.some((n) => n.includes("com criança pequena"))).toBe(true);
+  });
+
+  it("a planejadora recebe todas as pessoas, a regra da criança pequena, a da base com carro e o pedido livre", async () => {
+    const f = japanFrame();
+    f.people = { adults: 2, children: 2, childrenAges: [12, 4] };
+    f.car.perBase.quioto = { use: true, why: "serra" };
+    const model = planner(planOf(f));
+    await run({ kind: "custom", instruction: "Trocar para trem noturno" }, { frame: f, model });
+    const sent = promptOf(model);
+    expect(sent).toContain("Pedido da pessoa: Trocar para trem noturno");
+    expect(sent).toMatch(/4 pessoas/);
+    expect(sent).toContain("Há criança menor de 6 anos");
+    expect(sent).toMatch(/Regras do viajante[^#]*estacionamento[^#]*Quioto/i);
+  });
+
+  it("parar interrompe a planejadora", async () => {
+    const stop = new AbortController();
+    const model = new MockLanguageModelV4({
+      doGenerate: async ({ abortSignal }) => {
+        stop.abort(new Error("parou"));
+        expect(abortSignal?.aborted).toBe(true);
+        throw stop.signal.reason;
+      },
+    });
+    await expect(
+      adjustFrame(japanFrame(), { kind: "cheaper" }, { profile, userTexts: [], model, fetchImpl: fakeFetch(), signal: stop.signal, cacheDir: join(dir, "c"), usageFile: join(dir, "u.json") }),
+    ).rejects.toThrow("parou");
+  });
+
+  it("addBase: noites demais param no que cabe; carro e avisos entram; a base renomeada perto do pedido não é confundida", async () => {
+    const f = japanFrame();
+    const plan = planOf(f, {}, [osaka()]);
+    const next = await run({ kind: "addBase", name: "Osaka", nights: 12, after: "Quioto" }, { model: planner(plan), profile: { ...profile, pacing: "slow" } });
+    expect(nightsOf(next)).toEqual([1, 1, 8]);
+    expect(next.car.perBase.quioto).toEqual({ use: false, why: "ônibus" });
+    expect(next.notes.some((n) => n.includes("no ritmo tranquilo"))).toBe(true);
+
+    // Osaka a menos de 20 km de uma base que a planejadora tirou: é nova, não a antiga renomeada
+    const near = japanFrame();
+    const without = planOf({ ...near, bases: [near.bases[0]] }, {}, [osaka({ latitude: 35.02, longitude: 135.77, nights: 5 })]);
+    const added = await run({ kind: "addBase", name: "Osaka", nights: 5, after: "Tóquio" }, { frame: near, model: planner(without) });
+    expect(added.bases.map((b) => b.id)).toEqual(["toquio", "osaka"]);
+  });
+
+  it("addBase sem cota: a base nova usa hotéis do mapa aberto e a nota avisa", async () => {
+    const next = await run({ kind: "addBase", name: "Osaka", nights: 2, after: "Quioto" }, { model: planner(planOf(japanFrame(), {}, [osaka()])), fetchImpl: noQuota() });
+    expect(next.notes).toContain("A cota de buscas do Google acabou; o que faltou usa estimativas.");
+  });
+
+  it("base renomeada: vale a mais próxima até 20 km; mais longe é outra cidade", async () => {
+    const f = japanFrame();
+    f.bases = [{ ...f.bases[1], id: "longe", name: "Longe", latitude: 35.1, nights: 5 }, { ...f.bases[1], nights: 5 }];
+    const ids = async (latitude: number) => {
+      const plan = planOf(f, { quioto: { name: "Kyoto", latitude } });
+      plan.bases = [plan.bases[1]];
+      plan.bases[0].nights = 10;
+      return (await run({ kind: "cheaper" }, { frame: f, model: planner(plan) })).bases.map((b) => b.id);
+    };
+    expect(await ids(35.02)).toEqual(["quioto"]);
+    expect(await ids(34.85)).toEqual(["quioto"]); // a 18 km
+    expect(await ids(34.7)).toEqual(["kyoto"]); // a 34 km
+    f.bases.reverse();
+    const plan = planOf(f, { quioto: { name: "Kyoto", latitude: 35.02, nights: 10 } });
+    plan.bases = [plan.bases[0]];
+    expect((await run({ kind: "cheaper" }, { frame: f, model: planner(plan) })).bases.map((b) => b.id)).toEqual(["quioto"]);
+  });
+
+  it("pedido sem como cumprir: diz o que faltou, no idioma do esqueleto", async () => {
+    const add: FrameChange = { kind: "addBase", name: "Osaka", nights: 2, after: "Quioto" };
+    await expect(run(add, { model: planner(planOf(japanFrame())) })).rejects.toThrow("A planejadora não incluiu Osaka; tente de novo.");
+    expect(await msg(add, { profile: { ...profile, destination: undefined } })).toBe("Falta o destino no perfil; sem ele não dá para conferir as bases.");
+    const noPlanner = adjustFrame({ ...japanFrame(), lang: "en" }, add, { profile, userTexts: [] });
+    await expect(noPlanner).rejects.toThrow("This change needs the planner (AI) and it isn't available right now.");
+    expect(FrameChangeSchema.safeParse({ kind: "custom", instruction: "  a  " }).success).toBe(false);
+  });
+
+  it("as buscas contam no orçamento recebido e vão no idioma do esqueleto", async () => {
+    const budget = new SearchBudget(1);
+    const fetchImpl = fakeFetch();
+    const opts = { profile, userTexts: [], fetchImpl, budget, cacheDir: join(dir, "c"), usageFile: join(dir, "u.json") };
+    await adjustFrame({ ...japanFrame(), lang: "en" }, { kind: "stayType", type: "guesthouse" }, opts);
+    expect(budget.used).toBe(1);
+    expect(serp(fetchImpl.calls, "google_hotels").map((p) => [p.get("q"), p.get("hl")])).toEqual([["guesthouse, Shinjuku, Tóquio", "en"]]);
+  });
+
+  it("custom: bairro que já existe vira o escolhido, com ou sem busca, e os outros ficam", async () => {
+    const f = japanFrame();
+    f.bases[0].chosenStay = 1;
+    const ask = (areas: string[], frame = f, fetchImpl = fakeFetch()) =>
+      run({ kind: "custom", instruction: "Mudar o bairro" }, {
+        frame, fetchImpl,
+        model: planner(planOf(frame, { toquio: { anchors: [], areas: areas.map((name) => ({ name, latitude: 35.7, longitude: 139.7, why: "novo" })) } })),
+      });
+    const same = await ask(["shinjuku"]);
+    expect([same.bases[0].chosenArea, same.bases[0].chosenStay]).toEqual([0, 1]);
+    expect(same.bases[0].anchors).toEqual(["A", "B"]);
+
+    const calls = fakeFetch();
+    const searched = await ask(["Asakusa"], f, calls);
+    expect(queries(calls.calls)).toEqual(["Asakusa, Tóquio"]);
+    expect(searched.bases[0].chosenArea).toBe(1);
+    expect(searched.bases[0].areas[1].stays.length).toBeGreaterThan(0);
+    expect(searched.bases[0].areas[0].stays.map((s) => s.name)).toEqual(["Hotel Gracery", "Keio Plaza"]);
+
+    const ready = { ...f, bases: [{ ...f.bases[0], areas: [f.bases[0].areas[0], { ...f.bases[0].areas[1], stays: [stay("Asakusa Inn", 500)] }] }, f.bases[1]] };
+    const none = fakeFetch();
+    const chosen = await ask(["Asakusa"], ready, none);
+    expect([chosen.bases[0].chosenArea, chosen.bases[0].chosenStay, none.calls.length]).toEqual([1, 0, 0]);
+
+    const fresh = await ask(["Ueno"], f, nothing());
+    expect(fresh.bases[0].areas.map((a) => a.name)).toEqual(["Ueno", "Shinjuku", "Asakusa"]);
+    expect(fresh.bases[0].chosenStay).toBeNull();
+  });
+
+  it("cheaper: o bairro que a planejadora pôs na frente vira o escolhido, com a estadia mais barata, sem tocar no esqueleto de antes", async () => {
+    const f = japanFrame();
+    f.bases[0].areas[1].stays = [stay("Asakusa View", 650), stay("Asakusa Inn", 500)];
+    const before = structuredClone(f);
+    const areas = [...planOf(f).bases[0].areas].reverse();
+    const next = await run({ kind: "cheaper" }, { frame: f, model: planner(planOf(f, { toquio: { areas } })) });
+    expect([next.bases[0].chosenArea, next.bases[0].chosenStay]).toEqual([1, 1]);
+    expect(next.bases[0].anchors).toEqual(["A", "B"]);
+    expect(f).toEqual(before);
   });
 });
