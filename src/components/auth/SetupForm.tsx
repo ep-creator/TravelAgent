@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useT } from "@/lib/i18n/client";
+import { Button } from "../ui/Button";
 
 export function SetupForm() {
   const router = useRouter();
@@ -118,13 +119,9 @@ export function SetupForm() {
           {error}
         </p>
       )}
-      <button
-        type="submit"
-        disabled={busy}
-        className="btn-press btn-lift mt-2 min-h-11 rounded-full bg-accent px-6 text-sm font-semibold text-bg disabled:opacity-50"
-      >
-        {busy ? t.auth.creatingAccount : t.auth.createAdmin}
-      </button>
+      <Button variant="primary" type="submit" busy={busy} busyLabel={t.auth.creatingAccount} className="mt-2">
+        {t.auth.createAdmin}
+      </Button>
     </form>
   );
 }
