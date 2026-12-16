@@ -3,6 +3,7 @@ import type { MapPoint } from "@/lib/map/points";
 import type { Stay } from "@/lib/sources/stays";
 import type { Day, DayType, Trip } from "../schema";
 import { dayPoints } from "./view";
+import { formatDuration } from "@/lib/i18n/format";
 import type { Locale } from "@/lib/i18n/locale";
 
 export type DayBadge = "Bate-volta" | "Deslocamento" | "Livre";
@@ -46,16 +47,6 @@ export function dayMapPoints(trip: Trip, day: Day): MapPoint[] {
   return points.length ? [hotel, ...points, hotel] : [hotel];
 }
 
-/** Tempo sugerido no lugar: "~45 min", "~2 h", "~1 h 30". */
-export function formatDuration(min: number, _locale: Locale = "pt"): string {
-  void _locale;
-  const total = Math.round(min);
-  const h = Math.floor(total / 60);
-  const m = total % 60;
-  if (!h) return `~${m} min`;
-  return m ? `~${h} h ${String(m).padStart(2, "0")}` : `~${h} h`;
-}
-
 /**
  * Refeição que não vem logo depois da sua âncora (`near`): "perto de <âncora>", para a pessoa saber onde ela fica.
  * A ordem dos itens não muda (o Trocar usa os índices). Nos outros casos, null.
@@ -79,11 +70,14 @@ export type LegGuidance = {
 /** Converte minutos a pé em orientação realista: até 22 min vai a pé; acima disso recomenda transporte. */
 export function legGuidance(walkMin: number, locale: Locale = "pt"): LegGuidance {
   const en = locale === "en";
+  // os minutos vêm da linha reta entre os lugares: são sempre estimativa
+  const walk = formatDuration(walkMin, { estimate: true });
   if (walkMin <= WALK_COMFORT_MAX_MIN) {
-    return { mode: "walk", walkMin, label: en ? `${walkMin} min walk from the previous stop` : `${walkMin} min a pé da parada anterior` };
+    return { mode: "walk", walkMin, label: en ? `${walk} walk from the previous stop` : `${walk} a pé da parada anterior` };
   }
   const transitMin = Math.max(8, Math.round(walkMin / 3.2));
-  const label = en ? `~${transitMin} min by transit (${walkMin} min walk)` : `~${transitMin} min de transporte (${walkMin} min a pé)`;
+  const transit = formatDuration(transitMin, { estimate: true });
+  const label = en ? `${transit} by transit (${walk} walk)` : `${transit} de transporte (${walk} a pé)`;
   return { mode: "transit", walkMin, transitMin, label };
 }
 
@@ -94,18 +88,18 @@ export function dayMobilitySummary(day: Day, locale: Locale = "pt"): string {
     if (!legs.length) return "Stops close together";
     const walk = legs.filter((m) => m <= WALK_COMFORT_MAX_MIN);
     const transit = legs.length - walk.length;
-    const sum = walk.reduce((s, m) => s + m, 0);
+    const sum = formatDuration(walk.reduce((s, m) => s + m, 0));
     const legsLabel = `${transit} ${transit === 1 ? "transit leg" : "transit legs"}`;
-    if (!transit) return `About ${sum} min walking between stops`;
+    if (!transit) return `About ${sum} walking between stops`;
     if (!walk.length) return `${legsLabel} between stops`;
-    return `About ${sum} min walking · ${legsLabel}`;
+    return `About ${sum} walking · ${legsLabel}`;
   }
   if (!legs.length) return "Paradas próximas";
   const walkLegs = legs.filter((m) => m <= WALK_COMFORT_MAX_MIN);
   const transitLegs = legs.length - walkLegs.length;
-  const walkSum = walkLegs.reduce((sum, m) => sum + m, 0);
+  const walkSum = formatDuration(walkLegs.reduce((sum, m) => sum + m, 0));
   const transitLabel = `${transitLegs} ${transitLegs === 1 ? "trecho de transporte" : "trechos de transporte"}`;
-  if (!transitLegs) return `Cerca de ${walkSum} min a pé entre as paradas`;
+  if (!transitLegs) return `Cerca de ${walkSum} a pé entre as paradas`;
   if (!walkLegs.length) return `${transitLegs} ${transitLegs === 1 ? "deslocamento de transporte" : "deslocamentos de transporte"} entre as paradas`;
-  return `Cerca de ${walkSum} min a pé · ${transitLabel}`;
+  return `Cerca de ${walkSum} a pé · ${transitLabel}`;
 }

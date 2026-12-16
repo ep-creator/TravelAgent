@@ -17,6 +17,11 @@ describe("buildBrief", () => {
     expect(b).toContain("## Ritmo\nIntenso");
     expect(b).toContain("## Anotações\n- grupo de 19–20 anos\n- curte noite");
   });
+  it("as datas vão com o ano e o dinheiro com o código: o modelo precisa do dado exato", () => {
+    const b = buildBrief({ ...profile, when: { startDate: "2026-12-29", endDate: "2027-01-15" }, budget: { amount: 9000, currency: "BRL" } }, []);
+    expect(b).toContain("## Quando\n2026-12-29 → 2027-01-15");
+    expect(b).toContain("## Orçamento\nBRL 9.000");
+  });
   it("omite seções vazias e a das palavras do viajante sem mensagens", () => {
     const b = buildBrief(profile, []);
     expect(b).not.toContain("## Hospedagem");

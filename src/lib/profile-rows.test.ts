@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { frameSummary, placeLabel, profileRows } from "@/lib/profile-rows";
+import { briefRows, frameSummary, placeLabel, profileRows } from "@/lib/profile-rows";
 import { exampleFrame, exampleProfile } from "@/lib/frame/__fixtures__/frame";
 import type { TravelerProfile } from "@/lib/profile";
 import { formatItemPrice, formatRange } from "@/lib/trip/budget";
@@ -112,5 +112,36 @@ describe("profileRows e frameSummary em inglês", () => {
     expect(formatRange({ low: 1200, high: 1500 }, "USD", "en")).toBe("$1,200–1,500");
     expect(formatRange({ low: 0, high: 0 }, "USD", "en")).toBe("Free");
     expect(formatItemPrice({ low: 10, high: 20 }, "USD", "en")).toBe("≈ $10–20 per person (estimate)");
+  });
+});
+
+describe("datas e dinheiro", () => {
+  const p = (x: object) => ({ inferred: [], ...x }) as unknown as TravelerProfile;
+  const value = (rows: ReturnType<typeof profileRows>, key: string) => rows.find((r) => r.key === key)?.value;
+  const trip = p({ when: { month: "dezembro", days: 18, startDate: "2026-12-29", endDate: "2027-01-15" }, budget: { level: "moderate", amount: 9000, currency: "BRL" } });
+
+  it("no caderno, como gente fala", () => {
+    expect(value(profileRows(trip), "when")).toBe("dezembro · 18 dias · 29 dez a 15 jan");
+    expect(value(profileRows(trip), "budget")).toBe("Moderado · R$ 9.000");
+    expect(value(profileRows(trip, "en"), "when")).toBe("dezembro · 18 days · Dec 29 to Jan 15");
+    expect(value(profileRows(trip, "en"), "budget")).toBe("Moderate · R$9,000");
+  });
+
+  it("sem moeda vale o real; moeda que não é código continua legível", () => {
+    expect(value(profileRows(p({ budget: { amount: 9000 } })), "budget")).toBe("R$ 9.000");
+    expect(value(profileRows(p({ budget: { amount: 9000, currency: "US$" } })), "budget")).toBe("US$ 9.000");
+    expect(value(profileRows(p({ budget: { amount: 9000, currency: "USD" } })), "budget")).toBe("US$ 9.000");
+  });
+
+  it("sem datas, sem valor: nada inventado", () => {
+    expect(value(profileRows(p({})), "when")).toBeUndefined();
+    expect(value(profileRows(p({ budget: { level: "moderate" } })), "budget")).toBe("Moderado");
+    expect(value(profileRows(p({ when: { startDate: "2026-12-29" } })), "when")).toBeUndefined();
+  });
+
+  it("para a IA, as datas exatas e o código da moeda", () => {
+    expect(value(briefRows(trip), "when")).toBe("dezembro · 18 dias · 2026-12-29 → 2027-01-15");
+    expect(value(briefRows(trip), "budget")).toBe("Moderado · BRL 9.000");
+    expect(value(briefRows(trip, "en"), "budget")).toBe("Moderate · BRL 9,000");
   });
 });

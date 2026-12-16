@@ -4,7 +4,7 @@ import { useId, useState } from "react";
 import { frameDays } from "@/lib/frame/budget";
 import type { TripFrame } from "@/lib/frame/schema";
 import { useLocale, useT } from "@/lib/i18n/client";
-import type { Locale } from "@/lib/i18n/locale";
+import { formatDateRange } from "@/lib/i18n/format";
 import type { TravelerProfile } from "@/lib/profile";
 import { BudgetSection } from "./card/BudgetSection";
 import { CarSection } from "./card/CarSection";
@@ -22,12 +22,6 @@ type Props = {
   onSend: (text: string) => void;
   onPeek: OnPeek;
 };
-
-function day(iso: string, locale: Locale): string {
-  const [y, mo, d] = iso.split("-");
-  if (!(y && mo && d)) return iso;
-  return locale === "en" ? `${mo}/${d}` : `${d}/${mo}`;
-}
 
 /** O cartão do esqueleto na conversa: o cabeçalho, as seções em ordem e a versão recolhida. Cada seção mora em `card/`. */
 export function FrameCard({ frame, profile, active, onSend, onPeek }: Props) {
@@ -87,7 +81,7 @@ export function FrameCard({ frame, profile, active, onSend, onPeek }: Props) {
           </p>
         </div>
         <p className="mt-2 text-sm text-ink-2">
-          {tx.dateRange(day(frame.dates.start, locale), day(frame.dates.end, locale))}
+          {formatDateRange(frame.dates.start, frame.dates.end, locale)}
           {frame.dates.example && <em className="text-muted"> {tx.exampleDates}</em>} · {tx.days(frameDays(frame))} · {tx.people(frame.people.adults + frame.people.children)}
         </p>
         <div className="mt-4">{body}</div>

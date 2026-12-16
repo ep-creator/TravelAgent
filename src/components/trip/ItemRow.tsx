@@ -2,10 +2,10 @@
 
 import type { Place } from "@/lib/tools/places";
 import { formatItemPrice } from "@/lib/trip/budget";
-import { formatDuration, legGuidance, mealNote } from "@/lib/trip/display/dayview";
+import { legGuidance, mealNote } from "@/lib/trip/display/dayview";
 import type { Day } from "@/lib/trip/schema";
 import { useLocale, useT } from "@/lib/i18n/client";
-import { numberFmt, ratingFmt as ratingFmtOf } from "@/lib/i18n/format";
+import { formatDuration, numberFmt, ratingFmt as ratingFmtOf } from "@/lib/i18n/format";
 import { kindLabel } from "@/lib/trip/display/view";
 import { PlacePhoto } from "../PlacePhoto";
 
@@ -68,6 +68,10 @@ export function ItemRow({
   const swapAction = lodging ? undefined : onSwap;
   const editAction = lodging ? undefined : onEdit;
   const moveAction = lodging ? undefined : onMove;
+  // sem horário, a coluna do horário mostra a duração; nos outros casos ela fica embaixo do título
+  const duration = it.durationMin != null ? formatDuration(it.durationMin, { estimate: true }) : null;
+  const durationInColumn = !it.time && !meal && !lodging;
+  const durationBelow = durationInColumn ? null : duration;
   const nearNote = mealNote(day, i, locale);
   const total = totalItems ?? day.items.length;
   // um vizinho também não troca de lugar com o check-in: sem seta para o lado dele
@@ -105,9 +109,7 @@ export function ItemRow({
               : it.slot === "lunch"
                 ? tx.lunch
                 : tx.dinner
-            : it.durationMin != null
-              ? formatDuration(it.durationMin)
-              : tx.suggestion}
+            : (duration ?? tx.suggestion)}
       </span>
       <div className={`min-w-0 ${meal ? "border-l border-line-strong pl-4 @[600px]:ml-4" : ""}`}>
         <div className={place?.image ? "flex items-start gap-3.5" : ""}>
@@ -143,15 +145,15 @@ export function ItemRow({
               )}
             </p>
             {nearNote && <p className="mt-0.5 text-[13px] text-muted">{nearNote.charAt(0).toUpperCase() + nearNote.slice(1)}</p>}
-            {anchor && (it.durationMin != null || it.price) && (
+            {anchor && (durationBelow || it.price) && (
               <p className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-sm tabular-nums text-ink-2">
-                {it.durationMin != null && <span>{formatDuration(it.durationMin)}</span>}
+                {durationBelow && <span>{durationBelow}</span>}
                 {it.price && <span>{tx.ticket} {formatItemPrice(it.price, currency, locale)}</span>}
               </p>
             )}
-            {!anchor && (it.durationMin != null || it.price) && (
+            {!anchor && (durationBelow || it.price) && (
               <p className="mt-0.5 flex flex-wrap gap-x-3 text-sm tabular-nums text-muted">
-                {it.durationMin != null && <span>{formatDuration(it.durationMin)}</span>}
+                {durationBelow && <span>{durationBelow}</span>}
                 {it.price && <span>{formatItemPrice(it.price, currency, locale)}</span>}
               </p>
             )}

@@ -26,14 +26,14 @@ export const FRAME_NOTES = {
   pt: {
     quota: QUOTA_NOTE,
     limit: LIMIT_NOTE,
-    exampleDates: (a: string, b: string) => `Datas de exemplo (${a} a ${b}): os preços mudam quando você fixar as datas.`,
+    exampleDates: (range: string) => `Datas de exemplo (${range}): os preços mudam quando você fixar as datas.`,
     skipped: (list: string) => `Faltou tempo para buscar hospedagem em: ${list}.`,
     maxDays: (asked: number) => `A viagem tem ${asked} dias; planejo até 14 dias.`,
   },
   en: {
     quota: "The Google search quota ran out; what was missing uses estimates.",
     limit: "Some lodging uses estimates (search limit per trip outline).",
-    exampleDates: (a: string, b: string) => `Example dates (${a} to ${b}): prices change once you set the dates.`,
+    exampleDates: (range: string) => `Example dates (${range}): prices change once you set the dates.`,
     skipped: (list: string) => `Ran out of time to search for lodging in: ${list}.`,
     maxDays: (asked: number) => `The trip is ${asked} days; I plan up to 14 days.`,
   },
@@ -87,7 +87,7 @@ export function parseIsoDate(raw?: string): string | null {
 }
 export const addDays = (date: string, n: number) => iso(Date.parse(`${date}T00:00:00Z`) + n * DAY_MS);
 export const brDate = (date: string) => `${date.slice(8, 10)}/${date.slice(5, 7)}`;
-/** "10/11" em português, "11/10" em inglês. */
+/** "10/11" em português, "11/10" em inglês: só no resumo que vai para a IA. Na tela, `formatDateRange`. */
 export const dateLabel = (date: string, locale: Locale = "pt") => (locale === "en" ? `${date.slice(5, 7)}/${date.slice(8, 10)}` : brDate(date));
 /** Dias de `start` a `end`, contando os dois. */
 export const daysBetween = (start: string, end: string) => Math.round((Date.parse(end) - Date.parse(start)) / DAY_MS) + 1;

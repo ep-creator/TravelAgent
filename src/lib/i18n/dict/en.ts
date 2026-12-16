@@ -184,7 +184,6 @@ export const en: Dict = {
     title: "Trip outline",
     draft: "draft",
     approved: "approved",
-    dateRange: (a: string, b: string) => `${a} to ${b}`,
     exampleDates: "(example dates)",
     days: (n: number) => `${n} ${n === 1 ? "day" : "days"}`,
     people: (n: number) => `${n} ${n === 1 ? "person" : "people"}`,
