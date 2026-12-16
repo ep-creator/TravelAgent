@@ -11,6 +11,8 @@ import { kindLabel } from "@/lib/trip/display/view";
 import type { PlaceSearchKind } from "@/lib/trip/build/search-places";
 import { PlacePhoto } from "../PlacePhoto";
 import { RouteDots } from "../RouteDots";
+import { Button } from "../ui/Button";
+import { Chip } from "../ui/Chip";
 
 type StopInput = {
   slot: Slot;
@@ -110,21 +112,13 @@ export function AddStopForm({
           <h3 className="font-serif text-[22px] leading-none">{tx.title}</h3>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-full border border-line-strong bg-bg p-0.5 text-xs">
-            <button
-              type="button"
-              onClick={() => setMode("search")}
-              className={`btn-press min-h-8 rounded-full px-3 ${mode === "search" ? "bg-ink font-semibold text-bg" : "text-ink-2 hover:text-ink"}`}
-            >
+          <div className="flex flex-wrap gap-2">
+            <Chip selected={mode === "search"} onClick={() => setMode("search")}>
               {tx.searchReal}
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode("custom")}
-              className={`btn-press min-h-8 rounded-full px-3 ${mode === "custom" ? "bg-ink font-semibold text-bg" : "text-ink-2 hover:text-ink"}`}
-            >
+            </Chip>
+            <Chip selected={mode === "custom"} onClick={() => setMode("custom")}>
               {tx.custom}
-            </button>
+            </Chip>
           </div>
           <div className="flex items-center gap-2">
             <label htmlFor="add-slot" className="text-xs text-muted">
@@ -134,7 +128,7 @@ export function AddStopForm({
               id="add-slot"
               value={slot}
               onChange={(e) => setSlot(e.target.value as Slot)}
-              className="min-h-9 rounded-full border border-line-strong bg-bg px-3 text-base text-ink sm:text-sm"
+              className="min-h-11 rounded-full border border-line-strong bg-bg px-3 text-base text-ink sm:text-sm"
             >
               {SLOTS.map((s) => (
                 <option key={s} value={s} className="bg-surface text-ink">
@@ -167,36 +161,29 @@ export function AddStopForm({
               placeholder={tx.searchPlaceholder}
               className="min-w-0 flex-1 rounded-xl border border-line-strong bg-bg px-3.5 py-2.5 text-base text-ink outline-none placeholder:text-muted focus:border-ink focus:ring-2 focus:ring-accent/30 sm:text-[15px]"
             />
-            <button
-              type="submit"
-              disabled={searching || busy || query.trim().length < 2}
-              className="btn-press btn-lift min-h-11 rounded-full bg-accent px-5 text-sm font-semibold text-bg disabled:opacity-50"
-            >
-              {searching ? tx.searching : tx.search}
-            </button>
+            <Button variant="primary" type="submit" disabled={busy || query.trim().length < 2} busy={searching} busyLabel={tx.searching}>
+              {tx.search}
+            </Button>
           </form>
 
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap gap-2">
               {KIND_TABS.map((k) => (
-                <button
+                <Chip
                   key={k}
-                  type="button"
+                  selected={kind === k}
                   onClick={() => {
                     setKind(k);
                     if (query.trim().length >= 2) void runSearch(query, k);
                   }}
-                  className={`btn-press min-h-8 rounded-full border px-3 text-xs ${
-                    kind === k ? "border-ink bg-soft font-semibold text-ink" : "border-line-strong text-ink-2 hover:border-ink"
-                  }`}
                 >
                   {tx.kinds[k]}
-                </button>
+                </Chip>
               ))}
             </div>
-            <button type="button" onClick={onCancel} className="btn-press min-h-8 rounded-full px-3 text-xs text-muted hover:text-ink">
+            <Button variant="quiet" onClick={onCancel}>
               {tx.close}
-            </button>
+            </Button>
           </div>
 
           {searching && <RouteDots label={tx.searchingLabel} />}
@@ -236,8 +223,8 @@ export function AddStopForm({
                         </p>
                       </div>
                     </div>
-                    <button
-                      type="button"
+                    <Button
+                      variant="secondary"
                       disabled={busy}
                       onClick={() =>
                         onAdd({
@@ -248,10 +235,10 @@ export function AddStopForm({
                           place: p,
                         })
                       }
-                      className="btn-press min-h-9 flex-none rounded-full border border-line-strong px-3.5 text-xs font-semibold hover:border-ink hover:bg-soft disabled:opacity-50"
+                      className="flex-none"
                     >
                       {tx.add}
-                    </button>
+                    </Button>
                   </li>
                 );
               })}
@@ -317,16 +304,12 @@ export function AddStopForm({
           </div>
 
           <div className="flex justify-end gap-2 pt-1">
-            <button type="button" onClick={onCancel} className="btn-press min-h-10 rounded-full border border-line-strong px-4 text-sm hover:bg-soft">
+            <Button variant="secondary" onClick={onCancel}>
               {t.item.cancel}
-            </button>
-            <button
-              type="submit"
-              disabled={busy || !title.trim()}
-              className="btn-press btn-lift min-h-10 rounded-full bg-ink px-5 text-sm font-semibold text-bg disabled:opacity-50"
-            >
+            </Button>
+            <Button variant="primary" type="submit" disabled={busy || !title.trim()}>
               {tx.add}
-            </button>
+            </Button>
           </div>
         </form>
       )}

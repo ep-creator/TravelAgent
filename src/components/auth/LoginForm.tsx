@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useT } from "@/lib/i18n/client";
+import { Button } from "../ui/Button";
 
 export function LoginForm({ nextPath }: { nextPath: string }) {
   const router = useRouter();
@@ -72,13 +73,9 @@ export function LoginForm({ nextPath }: { nextPath: string }) {
           {error}
         </p>
       )}
-      <button
-        type="submit"
-        disabled={busy}
-        className="btn-press btn-lift mt-2 min-h-11 rounded-full bg-ink px-6 text-sm font-semibold text-bg disabled:opacity-50"
-      >
-        {busy ? t.auth.signingIn : t.auth.signIn}
-      </button>
+      <Button variant="primary" type="submit" busy={busy} busyLabel={t.auth.signingIn} className="mt-2">
+        {t.auth.signIn}
+      </Button>
     </form>
   );
 }

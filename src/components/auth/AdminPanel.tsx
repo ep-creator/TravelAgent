@@ -4,6 +4,7 @@ import { useState } from "react";
 import type { InviteSummary, UserWithUsage } from "@/lib/auth/db";
 import { useLocale, useT } from "@/lib/i18n/client";
 import { dateFmt as dateFmtOf, numberFmt } from "@/lib/i18n/format";
+import { Button } from "../ui/Button";
 
 export function AdminPanel({
   currentUserId,
@@ -29,7 +30,8 @@ export function AdminPanel({
   const [directPassword, setDirectPassword] = useState("");
   const [confirmUserId, setConfirmUserId] = useState<string | null>(null);
 
-  const [busy, setBusy] = useState(false);
+  /** A ação em andamento: "invite", "user" ou o id do convite ou da conta. Uma de cada vez; as outras esperam. */
+  const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const reload = async () => {
@@ -46,7 +48,7 @@ export function AdminPanel({
   const createInvite = async (e: React.FormEvent) => {
     e.preventDefault();
     if (busy) return;
-    setBusy(true);
+    setBusy("invite");
     setError(null);
     setCopied(false);
     try {
@@ -64,14 +66,14 @@ export function AdminPanel({
     } catch (err) {
       setError(err instanceof Error ? err.message : t.inviteFailed);
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   };
 
   const createDirectUser = async (e: React.FormEvent) => {
     e.preventDefault();
     if (busy) return;
-    setBusy(true);
+    setBusy("user");
     setError(null);
     try {
       const res = await fetch("/api/auth/invites", {
@@ -88,25 +90,25 @@ export function AdminPanel({
     } catch (err) {
       setError(err instanceof Error ? err.message : t.createUserFailed);
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   };
 
   const revokeInvite = async (id: string) => {
     if (busy) return;
-    setBusy(true);
+    setBusy(id);
     setError(null);
     try {
       const res = await fetch(`/api/auth/invites/${id}`, { method: "DELETE" });
       if (res.ok) setInvites((prev) => prev.filter((inv) => inv.id !== id));
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   };
 
   const removeUser = async (id: string) => {
     if (busy) return;
-    setBusy(true);
+    setBusy(id);
     setError(null);
     try {
       const res = await fetch(`/api/auth/invites/${id}?kind=user`, { method: "DELETE" });
@@ -117,7 +119,7 @@ export function AdminPanel({
     } catch (err) {
       setError(err instanceof Error ? err.message : t.removeFailed);
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   };
 
@@ -156,25 +158,17 @@ export function AdminPanel({
             placeholder={t.inviteEmailPlaceholder}
             className="min-w-0 flex-1 rounded-xl border border-line-strong bg-bg px-3.5 py-2.5 text-base text-ink outline-none placeholder:text-muted focus:border-ink focus:ring-2 focus:ring-accent/30 sm:text-sm"
           />
-          <button
-            type="submit"
-            disabled={busy}
-            className="btn-press btn-lift min-h-11 rounded-full bg-accent px-5 text-sm font-semibold text-bg disabled:opacity-50"
-          >
+          <Button variant="primary" type="submit" disabled={!!busy} busy={busy === "invite"}>
             {t.generate}
-          </button>
+          </Button>
         </form>
 
         {createdUrl && (
           <div className="mt-4 flex flex-col gap-2 rounded-xl border border-line-strong bg-bg p-3.5 sm:flex-row sm:items-center sm:justify-between">
             <p className="min-w-0 break-all font-mono text-xs text-ink">{createdUrl}</p>
-            <button
-              type="button"
-              onClick={() => void copyCreated()}
-              className="btn-press min-h-9 shrink-0 rounded-full bg-ink px-4 text-xs font-semibold text-bg"
-            >
+            <Button variant="secondary" onClick={() => void copyCreated()} className="flex-none">
               {copied ? t.copied : t.copyLink}
-            </button>
+            </Button>
           </div>
         )}
       </section>
@@ -199,14 +193,9 @@ export function AdminPanel({
                           : t.validUntil(dateFmt.format(new Date(inv.expiresAt)))}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void revokeInvite(inv.id)}
-                    className="min-h-9 rounded-full border border-line-strong px-3.5 text-xs text-danger hover:border-danger hover:bg-soft disabled:opacity-50"
-                  >
+                  <Button variant="danger" disabled={!!busy} busy={busy === inv.id} onClick={() => void revokeInvite(inv.id)}>
                     {t.revoke}
-                  </button>
+                  </Button>
                 </li>
               );
             })}
@@ -224,20 +213,15 @@ export function AdminPanel({
               <strong className="tabular-nums text-ink">{numFmt.format(totalAll)} tokens</strong>.
             </p>
           </div>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void reload()}
-            className="btn-press min-h-9 rounded-full border border-line-strong px-3.5 text-xs text-ink-2 hover:bg-soft hover:text-ink disabled:opacity-50"
-          >
+          <Button variant="secondary" disabled={!!busy} onClick={() => void reload()}>
             {t.refresh}
-          </button>
+          </Button>
         </div>
 
         <ul className="mt-4 divide-y divide-line">
           {users.map((u) => (
             <li key={u.id} className="flex flex-wrap items-start justify-between gap-3 py-3.5 text-sm">
-              <div className="min-w-0 flex-1">
+              <div className="min-w-48 flex-1">
                 <p className="font-medium text-ink">
                   {u.name}{" "}
                   <span className="ml-1 rounded-full bg-soft px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-ink-2">
@@ -266,32 +250,17 @@ export function AdminPanel({
               {u.id !== currentUserId && u.role !== "admin" && (
                 confirmUserId === u.id ? (
                   <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void removeUser(u.id)}
-                      className="min-h-9 rounded-full bg-danger px-3.5 text-xs font-semibold text-bg disabled:opacity-50"
-                    >
+                    <Button variant="danger-confirm" disabled={!!busy} busy={busy === u.id} onClick={() => void removeUser(u.id)}>
                       {t.confirm}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => setConfirmUserId(null)}
-                      className="min-h-9 rounded-full border border-line-strong px-3 text-xs hover:bg-soft"
-                    >
+                    </Button>
+                    <Button variant="secondary" disabled={!!busy} onClick={() => setConfirmUserId(null)}>
                       {t.cancel}
-                    </button>
+                    </Button>
                   </div>
                 ) : (
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => setConfirmUserId(u.id)}
-                    className="min-h-9 rounded-full border border-line-strong px-3.5 text-xs text-danger hover:border-danger hover:bg-soft disabled:opacity-50"
-                  >
+                  <Button variant="danger" disabled={!!busy} onClick={() => setConfirmUserId(u.id)}>
                     {t.remove}
-                  </button>
+                  </Button>
                 )
               )}
             </li>
@@ -329,13 +298,9 @@ export function AdminPanel({
             aria-label={t.passwordLabel}
             className="rounded-xl border border-line-strong bg-bg px-3 py-2 text-base text-ink outline-none placeholder:text-muted focus:border-ink sm:text-sm"
           />
-          <button
-            type="submit"
-            disabled={busy}
-            className="btn-press min-h-10 rounded-full bg-ink px-4 text-xs font-semibold text-bg disabled:opacity-50"
-          >
+          <Button variant="primary" type="submit" disabled={!!busy} busy={busy === "user"}>
             {t.createDirect}
-          </button>
+          </Button>
         </form>
       </section>
     </div>

@@ -14,6 +14,7 @@ import { analyzeDay } from "@/lib/trip/display/insights";
 import { kindLabel } from "@/lib/trip/display/view";
 import type { Day, Item, Slot, Trip } from "@/lib/trip/schema";
 import { PlacePhoto } from "../PlacePhoto";
+import { Button } from "../ui/Button";
 import { DayItems } from "./DayItems";
 import type { ItemPatch } from "./item-edit";
 
@@ -156,24 +157,15 @@ export function DayTimeline({
       {!printMode && (onOpenRefine || onToggleAddStop) && (
         <div className="mt-4 flex flex-wrap items-center gap-2">
           {onOpenRefine && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => onOpenRefine()}
-              className="btn-press btn-lift min-h-10 rounded-full bg-accent px-4 text-sm font-semibold text-bg disabled:opacity-50"
-            >
+            // com o formulário aberto, a ação principal é a dele
+            <Button variant={addingStop ? "secondary" : "primary"} disabled={busy} onClick={() => onOpenRefine()}>
               {tx.refineDay}
-            </button>
+            </Button>
           )}
           {onToggleAddStop && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={onToggleAddStop}
-              className="btn-press min-h-10 rounded-full border border-line-strong px-4 text-sm hover:border-ink hover:bg-soft disabled:opacity-50"
-            >
+            <Button variant="secondary" disabled={busy} onClick={onToggleAddStop}>
               {addingStop ? tx.closeForm : tx.addStop}
-            </button>
+            </Button>
           )}
           {onSwapDay && sameBaseDays.length > 0 && (
             <select
@@ -184,7 +176,7 @@ export function DayTimeline({
                 const v = Number(e.target.value);
                 if (v) onSwapDay(v);
               }}
-              className="min-h-10 rounded-full border border-line-strong bg-surface px-3.5 text-sm text-ink-2 disabled:opacity-50"
+              className="min-h-11 rounded-full border border-line-strong bg-surface px-3.5 text-sm text-ink-2 disabled:opacity-50"
             >
               <option value="" className="bg-surface text-ink">
                 {tx.swapDayWith}
@@ -286,8 +278,8 @@ export function DayTimeline({
                         )}
                       </div>
                     </button>
-                    <button
-                      type="button"
+                    <Button
+                      variant="secondary"
                       disabled={busy}
                       onClick={() =>
                         onAddStop({
@@ -299,10 +291,10 @@ export function DayTimeline({
                           place: p,
                         })
                       }
-                      className="btn-press min-h-10 flex-none rounded-full bg-ink px-3.5 text-xs font-semibold text-bg hover:opacity-90 disabled:opacity-50"
+                      className="flex-none"
                     >
                       {tx.add}
-                    </button>
+                    </Button>
                   </article>
                 ))}
               </div>
