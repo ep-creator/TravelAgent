@@ -2,7 +2,7 @@ import { generateText, JSONParseError, NoObjectGeneratedError, Output, TypeValid
 import { ZodError } from "zod";
 import type { TravelerProfile } from "@/lib/profile";
 import { findFlights, type FlightsResult } from "@/lib/sources/flights";
-import type { SearchBudget } from "@/lib/sources/serpapi";
+import { searchTurns, type SearchBudget } from "@/lib/sources/serpapi";
 import { findStays, type Stay } from "@/lib/sources/stays";
 import { stripAccents } from "@/lib/text";
 import { orderRange, peopleOf } from "@/lib/trip/budget";
@@ -216,7 +216,7 @@ export type StaySearch = {
   serp: SerpCtx;
 };
 
-/** Hospedagem de cada bairro em lotes paralelos de 3. `stays[i]` é null quando o prazo pulou o bairro. */
+/** Hospedagem de cada bairro em lotes paralelos de 3; se as buscas não dão para todos, os primeiros da lista têm prioridade. `stays[i]` é null quando o prazo pulou o bairro. */
 export async function searchStaysFor(
   targets: StayTarget[],
   s: StaySearch,
@@ -239,8 +239,9 @@ export async function searchStaysFor(
       indices.push(i);
     }
     if (!indices.length) continue;
+    const turns = searchTurns(indices.length);
     const results = await Promise.all(
-      indices.map((i) => {
+      indices.map((i, at) => {
         const t = targets[i];
         return findStays(
           {
@@ -259,8 +260,8 @@ export async function searchStaysFor(
             targetNightly: s.targetNightly,
             parking: t.parking,
           },
-          { ...s.serp, ...(s.deadline !== undefined && { overpassOpts: { deadline: s.deadline } }) },
-        );
+          { ...s.serp, turn: turns[at], ...(s.deadline !== undefined && { overpassOpts: { deadline: s.deadline } }) },
+        ).finally(turns[at].done);
       }),
     );
     for (const [ri, r] of results.entries()) {
