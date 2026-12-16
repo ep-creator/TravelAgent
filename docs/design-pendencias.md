@@ -10,19 +10,17 @@ Levantado no commit `d4c87b7`, em 13/12/2026, com dados fictícios, em 1440 e 39
 
 | Id | Prio. | O que acontece hoje | Onde | Alvo |
 |---|---|---|---|---|
-| P1 | A | Oito botões principais usam `bg-accent`; os outros, `bg-ink`. | `AdminPanel`, `InviteForm`, `SetupForm`, `Concierge`, `CardActions`, `AddStopForm`, `DayTimeline`, `SharePanel` | Tinta em todos |
 | P6 | A | Mais de 20 tamanhos de texto, com 20 usos de 11 px. | Todas as telas | Sete papéis |
 | P8 | C | Espaços de 6, 10 e 14 px em muitos pontos. | Todas as telas | Grade de 4 px |
-| P10 | A | Muitos controles têm menos de 44 px no celular: `min-h-8`, `min-h-9` e `min-h-10` somam 76 usos. | `ItemRow`, `TripMenu`, `Hero`, `AdminPanel` e outros | 44 px |
+| P10 | A | Muitos controles têm menos de 44 px no celular: `min-h-8`, `min-h-9` e `min-h-10` somam 54 usos. | `ItemRow`, `TripMenu`, `Hero`, `AdminPanel` e outros | 44 px |
 | P12 | B | Cartões no fluxo com `shadow-sm`; o caderno, que flutua, não tem sombra. | `Hero`, login, setup, convite, `Concierge` | Só o que flutua |
 | P13 | B | Além dos três raios, há 6, 8 e 24 px. | `Hero`, `ItemRow`, `DayList`, `DayTimeline`, `AddStopForm`, login, setup, convite | Três raios |
-| P14 | A | 126 linhas com `<button>` em 37 arquivos, sem componente compartilhado. | `src/components` | Um componente com as quatro variantes |
-| P17 | C | O item selecionado usa tinta cheia. | `LodgingSection`, `AddStopForm` | `soft` com contorno |
-| P22 | A | "Esqueleto" e "base" aparecem na tela, nos erros e na fala da agente; aeroportos só por código. | `i18n`, textos e prompts em `agent`, `frame`, `trip` e `review`; `FlightBlock`, `FlightsSection`, `RouteSection` | Palavras do DESIGN.md |
-| P24 | B | Maiúsculas espaçadas em 17 arquivos. | Títulos de seção e origem de preço | Caixa normal |
+| P14 | A | 98 linhas com `<button>` escrito à mão em 33 arquivos. O componente já existe (`ui/Button`, `ui/Chip`); falta usar no resto. | `src/components` | Usar o componente |
+| P17 | C | O item selecionado usa tinta cheia. | `LodgingSection` | `soft` com contorno |
+| P22 | A | "Esqueleto" e "base" aparecem na tela, nos erros e na fala da agente. | `i18n`, textos e prompts em `agent`, `frame`, `trip` e `review` | Palavras do DESIGN.md |
+| P24 | B | Maiúsculas espaçadas em 15 arquivos. | Títulos de seção e origem de preço na `Overview` | Caixa normal |
 | P27 | A | Aparecem erros técnicos ou em inglês: "Failed to fetch" e o nome da chave de IA. | `ChatMessages`, `i18n/api.ts`, `AddStopForm`, `SwapPanel`, `SharePanel`, `TripMenu`, `LodgingControls`, `TripBuilder`, telas de conta | Mensagem de falha do DESIGN.md |
 | P28 | B | "Perdi a base…" só existe em português. | `frame/adjust/recheck.ts`, `i18n/api.ts` | Os dois idiomas |
-| P29 | B | O mesmo voo aparece como "9 h 05" e "~9 h 05". | `frame/card/duration.ts`, `trip/display/dayview.ts` | Uma escrita só |
 | P30 | A | O aviso temporário corta o texto no celular (409 px de texto em 319). | `TripView` | Texto inteiro |
 
 ## Início, conta e páginas avulsas
@@ -33,6 +31,7 @@ Levantado no commit `d4c87b7`, em 13/12/2026, com dados fictícios, em 1440 e 39
 | P23 | B | A página de "não encontrado" é a padrão do Next, branca e em inglês. | `src/app` | Página própria |
 | P31 | B | A abertura diz "Where to?" também em português. | `Hero` | "Para onde?" |
 | P32 | A | Se duplicar falha, nada aparece. Renomear e excluir têm o mesmo código (código). | `Hero` | Avisar e deixar tentar de novo |
+| P55 | B | Em 390 e 320 px, o cabeçalho da administração não cabe na largura. | `SiteHeader`, administração | Caber em 320 |
 
 ## Conversa e plano da viagem
 
@@ -40,11 +39,11 @@ Levantado no commit `d4c87b7`, em 13/12/2026, com dados fictícios, em 1440 e 39
 |---|---|---|---|---|
 | P11 | B | No celular, as mensagens ficam com 423 dos 844 px. | `Concierge` | Dois terços |
 | P16 | C | "Enviar" vazio fica ativo na conversa nova e desativado na gaveta. | `Concierge` | Desativado nos dois |
-| P19 | B | Datas técnicas ("2026-12-29 → 2027-01-15") e "BRL 9.000" no caderno. | `profile-rows.ts` | Escrita do DESIGN.md |
 | P36 | A | O foco do teclado se perde depois de escolher no cartão do plano. | `frame/card` | Foco no item escolhido |
 | P37 | B | Em 390 px, o texto do hotel fica numa coluna de poucas letras. | `frame/card/LodgingArea` | Largura inteira |
 | P38 | B | O crédito do mapa aparece sobre o caderno. | `Concierge`, `globals.css` | Crédito livre |
 | P39 | B | Erro ao montar, no celular, aparece abaixo da parte visível. | `TripBuilder` | Erro à vista |
+| P56 | B | Em inglês, orçamento sem moeda aparece em reais no caderno, mas a conta da viagem usa dólar (código). | `profile-rows.ts` | A mesma moeda da conta |
 
 ## Viagem
 
@@ -58,13 +57,14 @@ Levantado no commit `d4c87b7`, em 13/12/2026, com dados fictícios, em 1440 e 39
 | P43 | A | O foco do teclado se perde ao salvar na Logística, ao salvar uma atividade e ao desfazer. | `logistics`, `ItemEditForm`, `useTripWrites` | Foco no item que mudou |
 | P44 | B | Clicar em Editar aproxima o mapa sozinho; já foi relatado também um vaivém do zoom. | `components/map`, `TripView` | Mapa parado |
 | P45 | B | No celular, Opções e Compartilhar empurram a página, e o mapa fica para trás, deixando um vazio. | `TripMenu`, `SharePanel`, `map-frame.ts` | Abrir por cima |
-| P46 | C | Parada sem horário mostra a duração duas vezes. | `ItemRow` | Uma vez |
 | P47 | C | O "×" do check-in fica solto; só o leitor de tela recebe o nome da ação. | `ItemRow` | Ação com nome |
 | P48 | B | Erro ao trocar um lugar não oferece tentar de novo. | `SwapPanel` | Botão de repetir |
 | P49 | B | No link compartilhado, o botão de tema fica espremido em 390 px e sai da tela em 360. | `TripHeader`, `SiteHeader` | Caber em 320 |
 | P50 | A | No tema escuro, o PDF sai com texto quase invisível ou pálido. A primeira página sai quase vazia. | `globals.css`, `TripView` | Regra do PDF |
 | P51 | B | No escuro, o véu atrás da gaveta de trocar usa `ink` e clareia a página em vez de escurecer. | `SwapPanel` | Véu escuro nos dois temas |
 | P52 | B | Com o roteiro pronto, o histórico diz "Roteiro mais barato." mesmo quando nada baixou (código). | `trip/engine/labels.ts` | Dizer o que mudou |
+| P53 | C | Durações e datas ainda escritas à mão, fora do formato único (código). | `SwapPanel`, `AdminPanel`, `insights.text.ts`, `checks.ts`, `meals.ts` | `i18n/format.ts` |
+| P54 | B | Em 390 px, o nome do lugar sai cortado na lista de Adicionar. | `AddStopForm` | Nome inteiro |
 
 ## Fase própria, depois desta
 

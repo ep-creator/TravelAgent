@@ -42,6 +42,17 @@ Independentes do visual. Podem andar junto com o começo da etapa 2.
   - Como conferir: teste de que a senha é calculada também com e-mail inexistente; entrar e errar a senha continuam iguais.
   - Depende de: nada.
 
+Achados na revisão das entregas 7 e 11:
+
+- [ ] **A. A busca do bairro principal vem antes da dos outros** · `fix/busca-do-bairro-principal`
+  - Com poucas buscas restantes, um bairro secundário pode gastar a do principal, que fica sem o preço do Google. Mexe em: `src/lib/frame/build.ts`.
+  - Como conferir: teste que falha sempre sem o conserto, com a busca simulada.
+  - Depende de: nada.
+- [ ] **B. Os testes não falham porque o computador está ocupado** · `test/limite-de-tempo`
+  - O primeiro teste de cada tela carrega a tela inteira e passa às vezes dos 5 segundos. Mexe em: `vitest.config.ts`. Nenhum teste fica mais frouxo.
+  - Como conferir: várias rodadas inteiras seguidas, com o computador ocupado.
+  - Depende de: nada.
+
 ## Etapa 2: peças compartilhadas
 
 Em ordem, uma por vez: quase todas tocam muitos arquivos. As peças novas ficam em `src/components/ui/`.
@@ -54,7 +65,7 @@ Em ordem, uma por vez: quase todas tocam muitos arquivos. As peças novas ficam 
 - [x] **6. Sete tamanhos de letra e um título de seção** · `design/letras`
   - P7 e a base de P6 e P24. Cria os tamanhos com nome e o título de seção, usado em `Block` e `CardSection`. A ênfase da agente vira itálico. As outras telas mudam na vez delas.
   - Depende de: 5.
-- [ ] **7. Um botão só, com as quatro variantes** · `design/botoes`
+- [x] **7. Um botão só, com as quatro variantes** · `design/botoes`
   - P1 e a base de P14, P10 e P17. Cria o botão (principal, secundário, discreto, excluir, com ocupado e desativado) e o atalho selecionável. Troca os oito botões azuis. Os outros mudam na vez da tela.
   - Como conferir: fotos das telas dos oito botões; cada estado nos dois temas.
   - Depende de: 6.
@@ -70,7 +81,7 @@ Em ordem, uma por vez: quase todas tocam muitos arquivos. As peças novas ficam 
   - P27 e P28. Um lugar só traduz falha de rede, de servidor e de IA. Nome de chave, código e mensagem do navegador não chegam à tela.
   - Como conferir: simular rede caída, resposta inválida e falta de chave em cada arquivo listado na P27.
   - Depende de: 9.
-- [ ] **11. Duração, dinheiro, data e aeroporto escritos de um jeito só** · `fix/formatos`
+- [x] **11. Duração, dinheiro, data e aeroporto escritos de um jeito só** · `fix/formatos`
   - P19, P29, P46 e os aeroportos da P22. Mexe em: `profile-rows.ts`, `duration.ts`, `dayview.ts`, `ItemRow`, `FlightBlock`, `LegsBlock`, `FlightsSection`, `RouteSection`.
   - Como conferir: o mesmo voo igual no plano e na Logística; "~" só em estimativa.
   - Depende de: 5.
@@ -79,14 +90,14 @@ Em ordem, uma por vez: quase todas tocam muitos arquivos. As peças novas ficam 
   - Como conferir: busca por "esqueleto", "base", "outline" nos textos em PT e EN; viagem e conversa antigas abrem.
   - Depende de: 10 e 11.
 - [ ] **13. A agente e o revisor usam os mesmos nomes** · `design/nomes-na-conversa`
-  - P52 e o resto da P22: prompts, ferramentas e textos de `agent`, `frame`, `review` e `trip`, em PT e EN.
+  - P52, o resto da P22 e as durações da P53 nos textos de `trip`: prompts, ferramentas e textos de `agent`, `frame`, `review` e `trip`, em PT e EN.
   - Como conferir: testes dos prompts. Uma conversa real gasta cota, então só com o ok do dono.
   - Depende de: 2, 3 e 12.
 
 ## Etapa 3: antes da viagem pronta
 
 - [ ] **14. Entrar, convite, primeiro acesso e administração no padrão** · `design/contas`
-  - Telas em `src/components/auth` e as páginas delas.
+  - P55 e a data da P53 em `AdminPanel`. Telas em `src/components/auth` e as páginas delas.
   - Depende de: 8, 10.
 - [ ] **15. O início avisa quando algo falha e cabe no celular** · `design/inicio`
   - P18 e P32. Mexe em: `Hero` (dividir se passar do limite), `SiteHeader`.
@@ -96,7 +107,7 @@ Em ordem, uma por vez: quase todas tocam muitos arquivos. As peças novas ficam 
   - P23. Mexe em: `src/app`. Endereço errado e viagem que não existe, nos dois idiomas e temas.
   - Depende de: 7.
 - [ ] **17. A conversa tem espaço para as mensagens** · `design/conversa`
-  - P11, P16 e P38. Mexe em: `Concierge`, `ChatMessages`, `ProfileCard`, `UsageFooter`.
+  - P11, P16, P38 e P56. Mexe em: `profile-rows.ts`, `Concierge`, `ChatMessages`, `ProfileCard`, `UsageFooter`.
   - Como conferir: com teclado do celular simulado; mensagens com dois terços da tela; crédito do mapa livre.
   - Depende de: 10 e 12.
 - [ ] **18. O plano da viagem se lê e se escolhe bem no celular** · `design/plano-da-viagem`
@@ -134,7 +145,7 @@ Em ordem, uma por vez: quase todas tocam muitos arquivos. As peças novas ficam 
   - Como conferir: dia cheio, vazio e de deslocamento; parada sem horário; mover e remover só com o teclado.
   - Depende de: 8, 11 e 24.
 - [ ] **26. Adicionar e trocar lugar no padrão, com nova tentativa** · `design/adicionar-e-trocar`
-  - P48 e a P17 de adicionar. Mexe em: `AddStopForm`, `SwapPanel`.
+  - P48, P54 e a duração da P53 em `SwapPanel`. Mexe em: `AddStopForm`, `SwapPanel`.
   - Depende de: 8, 9 e 10.
 - [ ] **27. A Logística no padrão, sem perder o lugar do teclado** · `design/logistica`
   - O resto da P43. Mexe em: `Logistics` e `trip/logistics`.
