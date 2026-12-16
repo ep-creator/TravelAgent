@@ -4,8 +4,6 @@ import { LocaleProvider } from "@/lib/i18n/client";
 import type { Day, Item } from "@/lib/trip/schema";
 import { createHost } from "./__fixtures__/react-host";
 
-// a primeira montagem carrega o React inteiro: com a máquina ocupada, passa dos 5 s de praxe
-vi.setConfig({ testTimeout: 20_000 });
 let host: Awaited<ReturnType<typeof createHost>>;
 
 const item = (over: Partial<Item>): Item => ({ slot: "morning", placeId: null, title: "Castelo", note: "", walkMinFromPrev: null, role: "anchor", ...over });

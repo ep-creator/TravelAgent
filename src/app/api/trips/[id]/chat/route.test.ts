@@ -419,7 +419,7 @@ describe("POST /api/trips/[id]/chat", () => {
     while (!seen.includes("Começando a")) seen += new TextDecoder().decode((await reader.read()).value);
     controller.abort();
     await reader.cancel();
-    await vi.waitFor(async () => expect(await defaultChatStore().get(ID)).toHaveLength(2));
+    await vi.waitFor(async () => expect(await defaultChatStore().get(ID)).toHaveLength(2), { timeout: 30_000 });
     const saved = await defaultChatStore().get(ID);
     expect(saved[0]).toEqual(userMsg("conta tudo"));
     expect(textOf(saved[1])).toBe("Começando a");

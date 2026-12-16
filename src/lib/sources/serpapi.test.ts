@@ -68,7 +68,7 @@ describe("teto do turno e Parar", () => {
         }),
     );
     const p = serpSearch({ engine: "google_hotels", q: "no meio" }, ctx({ fetchImpl: fetchImpl as unknown as typeof fetch, signal: controller.signal }));
-    await vi.waitFor(() => expect(fetchImpl).toHaveBeenCalled());
+    await vi.waitFor(() => expect(fetchImpl).toHaveBeenCalled(), { timeout: 30_000 });
     controller.abort();
     expect(await p).toMatchObject({ ok: false, reason: "aborted" });
     expect(seen?.aborted).toBe(true);

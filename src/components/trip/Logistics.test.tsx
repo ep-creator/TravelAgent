@@ -18,8 +18,6 @@ import type { DoneMsg } from "./logistics/LodgingControls";
 
 type Props = Parameters<typeof LogisticsType>[0];
 type Saved = { op: TripOp; done: DoneMsg; opts?: { long?: boolean }; finish: (ok: boolean) => Promise<void> };
-// a primeira montagem carrega o React inteiro: com a máquina ocupada, passa dos 5 s de praxe
-vi.setConfig({ testTimeout: 20_000 });
 let host: Awaited<ReturnType<typeof createHost>>;
 let saved: Saved[];
 
