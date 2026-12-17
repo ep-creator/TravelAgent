@@ -18,7 +18,7 @@ export function ProfileCard({ profile, frame }: { profile: TravelerProfile; fram
   const locale = useLocale();
   const tx = useT().notebook;
   const summary = frame ? frameSummary(frame, profile, locale) : null;
-  const rows = profileRows(profile, locale);
+  const rows = profileRows(profile, locale, frame?.currency);
   const rules = effectiveRules(profile, frame ?? undefined);
   const known = rows.filter((r) => r.value).length;
   return (

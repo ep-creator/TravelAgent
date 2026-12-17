@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { briefRows, frameSummary, placeLabel, profileRows } from "@/lib/profile-rows";
 import { exampleFrame, exampleProfile } from "@/lib/frame/__fixtures__/frame";
 import type { TravelerProfile } from "@/lib/profile";
-import { formatItemPrice, formatRange } from "@/lib/trip/budget";
+import { currencyOf, formatItemPrice, formatRange } from "@/lib/trip/budget";
 
 describe("placeLabel", () => {
   it("não repete nomes iguais, ignorando maiúsculas e acentos", () => {
@@ -143,5 +143,56 @@ describe("datas e dinheiro", () => {
     expect(value(briefRows(trip), "when")).toBe("dezembro · 18 dias · 2026-12-29 → 2027-01-15");
     expect(value(briefRows(trip), "budget")).toBe("Moderado · BRL 9.000");
     expect(value(briefRows(trip, "en"), "budget")).toBe("Moderate · BRL 9,000");
+  });
+});
+
+describe("orçamento na moeda da conta", () => {
+  const withCurrency = (currency?: string) => ({ inferred: [], budget: { amount: 9000, ...(currency ? { currency } : {}) } }) as TravelerProfile;
+  const budget = (rows: ReturnType<typeof profileRows>) => rows.find((r) => r.key === "budget")?.value;
+
+  it.each([
+    { name: "sem moeda", currency: undefined, locale: "pt", account: "BRL", screen: "R$ 9.000", brief: "BRL 9.000" },
+    { name: "sem moeda", currency: undefined, locale: "en", account: "USD", screen: "$9,000", brief: "USD 9,000" },
+    { name: "código válido", currency: "EUR", locale: "pt", account: "EUR", screen: "€ 9.000", brief: "EUR 9.000" },
+    { name: "código válido", currency: "EUR", locale: "en", account: "EUR", screen: "€9,000", brief: "EUR 9,000" },
+    { name: "código em minúsculas", currency: "eur", locale: "pt", account: "EUR", screen: "€ 9.000", brief: "EUR 9.000" },
+    { name: "código em minúsculas", currency: "eur", locale: "en", account: "EUR", screen: "€9,000", brief: "EUR 9,000" },
+  ] as const)("$name ($locale): caderno, IA e conta em $account", ({ currency, locale, account, screen, brief }) => {
+    const profile = withCurrency(currency);
+    expect(currencyOf(profile, locale)).toBe(account);
+    expect(budget(profileRows(profile, locale))).toBe(screen);
+    expect(budget(briefRows(profile, locale))).toBe(brief);
+  });
+
+  // a conta não entende "US$" e usa a moeda padrão do idioma; o caderno não troca o que a pessoa disse
+  it.each([
+    { locale: "pt", account: "BRL", written: "US$ 9.000" },
+    { locale: "en", account: "USD", written: "US$ 9,000" },
+  ] as const)("moeda que não é código ($locale): fica como a pessoa disse; a conta usa $account", ({ locale, account, written }) => {
+    const profile = withCurrency("US$");
+    expect(currencyOf(profile, locale)).toBe(account);
+    expect(budget(profileRows(profile, locale))).toBe(written);
+    expect(budget(briefRows(profile, locale))).toBe(written);
+  });
+});
+
+describe("orçamento no caderno com plano: a moeda do plano vale quando a pessoa não disse nenhuma", () => {
+  const budget = (locale: "pt" | "en", plan?: string, currency?: string) =>
+    profileRows({ inferred: [], budget: { amount: 9000, currency } } as TravelerProfile, locale, plan).find((r) => r.key === "budget")?.value;
+
+  it("viagem em português vista em inglês segue em reais; viagem em inglês vista em português, em dólar", () => {
+    expect(budget("en", "BRL")).toBe("R$9,000");
+    expect(budget("pt", "USD")).toBe("US$ 9.000");
+  });
+
+  it("a moeda que a pessoa disse vence a do plano", () => {
+    expect(budget("pt", "BRL", "EUR")).toBe("€ 9.000");
+    expect(budget("en", "BRL", "eur")).toBe("€9,000");
+    expect(budget("pt", "BRL", "US$")).toBe("US$ 9.000");
+  });
+
+  it("sem plano, a moeda padrão do idioma", () => {
+    expect(budget("pt")).toBe("R$ 9.000");
+    expect(budget("en")).toBe("$9,000");
   });
 });
