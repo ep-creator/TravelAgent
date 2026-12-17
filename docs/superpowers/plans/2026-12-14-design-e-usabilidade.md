@@ -10,7 +10,7 @@ O dono vai repensar o fluxo do app, os botões e o desenho das telas. Até lá, 
 
 - A entrega 8 está terminada e revisada na branch `design/campos`, fora da `dev`. Decidir se entra faz parte da volta.
 - A 22 e a 32 não mudam a tela, mas só servem às entregas paradas.
-- Seguem os consertos internos da lista logo abaixo, de A a I.
+- Os consertos internos da lista logo abaixo, de A a I, estão prontos.
 
 ## Como funciona
 
@@ -72,19 +72,19 @@ Consertos internos, sem mudança de tela ou fluxo:
   - P28. Mexe em: `src/lib/frame/adjust`.
   - Como conferir: o mesmo erro em viagem em PT e em EN.
   - Depende de: nada.
-- [ ] **F. "US$" no orçamento vale dólar na conta** · `fix/dolar-na-conta`
+- [x] **F. "US$" no orçamento vale dólar na conta** · `fix/dolar-na-conta`
   - Em viagem em português, "US$" é aceito no perfil e a conta o trata como real. Mexe em: `src/lib/trip/budget.ts`, `src/lib/frame/budget.ts`.
   - Como conferir: a conta nunca compara valores de moedas diferentes; viagem antiga abre.
   - Depende de: C.
-- [ ] **G. Parar interrompe também a busca de cidade e a de clima** · `fix/parar-cidade-e-clima`
+- [x] **G. Parar interrompe também a busca de cidade e a de clima** · `fix/parar-cidade-e-clima`
   - Mexe em: `src/lib/tools/geocode.ts`, `src/lib/tools/climate.ts`, `src/lib/agent/search-tools.ts`.
   - Como conferir: teste em que o cancelamento chega ao pedido simulado.
   - Depende de: nada.
-- [ ] **H. Voo sem duração diz que ela não foi informada** · `fix/voo-sem-duracao`
+- [x] **H. Voo sem duração diz que ela não foi informada** · `fix/voo-sem-duracao`
   - Mexe em: `src/lib/frame/client.ts` e nos três pontos que escrevem a duração do voo.
   - Como conferir: voo do Google sem duração, no plano, na Logística e no resumo, em PT e EN.
   - Depende de: nada.
-- [ ] **I. Um convite não serve para descobrir quem tem conta** · `fix/convite-nao-revela-conta`
+- [x] **I. Um convite não serve para descobrir quem tem conta** · `fix/convite-nao-revela-conta`
   - Mexe em: `src/lib/auth` e na rota de aceitar convite.
   - Como conferir: várias tentativas com o mesmo convite; o convidado de verdade continua entrando.
   - Depende de: nada.
