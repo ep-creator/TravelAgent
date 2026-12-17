@@ -23,6 +23,11 @@ describe("describeOps (M-b)", () => {
     expect(labelOf({ kind: "updateItem", day: 1, index: 0, patch: { slot: "afternoon" } }, "pt")).toBe("Parada do dia 1 atualizada.");
   });
 
+  it("cheaper ainda não aplicado descreve o pedido, sem afirmar que baixou (P52)", () => {
+    expect(describeOps([{ kind: "cheaper" }], "pt")).toBe("Tentar deixar o roteiro mais barato.");
+    expect(describeOps([{ kind: "cheaper" }], "en")).toBe("Try to make the itinerary cheaper.");
+  });
+
   it("fatos do viajante têm rótulo pt e en", () => {
     expect(labelOf({ kind: "addFact", text: "Passaporte italiano" }, "pt")).toBe("Fato anotado.");
     expect(labelOf({ kind: "addFact", text: "Italian passport" }, "en")).toBe("Fact noted.");

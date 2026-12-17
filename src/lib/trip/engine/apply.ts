@@ -25,6 +25,7 @@ import { OPS_TEXT } from "./ops.text";
 import { tripStage } from "../schema";
 import { labelOf, type Labelled } from "./labels";
 import { InternalOps, TripOpError, type OpChange, type TripOp } from "./ops";
+import { priceChange } from "./price-change";
 
 export type OpContext = {
   model?: LanguageModel;
@@ -334,10 +335,12 @@ export async function applyOps(
       // o rótulo diz o nome da base (não o id digitado); resolvido antes, porque removeBase tira a base do esqueleto
       const named = op.kind === "setNights" || op.kind === "removeBase" || op.kind === "replaceBase" ? resolveBase(current, op.base).base : undefined;
       if (named && (op.kind === "removeBase" || op.kind === "replaceBase")) labelled = { ...op, base: named.name };
-      const beforeBases = current.frame?.bases ?? [];
+      const before = current;
       current = await applyStructuralOp(current, op, i, ctx);
       // noites: o rótulo diz também quem pagou (ou recebeu) a noite
-      if (named && op.kind === "setNights") labelled = { ...op, base: named.name, others: nightShifts(beforeBases, current.frame?.bases ?? [], named.id) };
+      if (named && op.kind === "setNights") labelled = { ...op, base: named.name, others: nightShifts(before.frame?.bases ?? [], current.frame?.bases ?? [], named.id) };
+      // mais barato: o rótulo só afirma que baixou quando as contas mostram isso
+      if (op.kind === "cheaper") labelled = { ...op, price: priceChange(before, current) };
     } else if (op.kind === "setProfile" || op.kind === "setOutline" || op.kind === "setDays") {
       current = applyInternalOp(current, op);
     } else if (op.kind === "swapDays") {
