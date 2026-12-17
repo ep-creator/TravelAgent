@@ -3,6 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SearchBudget } from "./serpapi";
+import { flightFacts } from "../frame/client";
 import { exampleDates, findFlights } from "./flights";
 import fixture from "./__fixtures__/google_flights.json";
 
@@ -62,6 +63,14 @@ describe("findFlights", () => {
     const only = { ...fixture, best_flights: [{ ...fixture.best_flights[0], price: 5000 }] };
     const r = await run(reply(only) as unknown as typeof fetch, uniq(2));
     expect(r.options).toHaveLength(1);
+  });
+
+  it("voo que o Google mandou sem duração diz que ela não foi informada", async () => {
+    const semDuracao = { ...fixture.best_flights[0], total_duration: undefined };
+    const r = await run(reply({ best_flights: [semDuracao] }) as unknown as typeof fetch, uniq(3));
+    expect(r.options).toHaveLength(1);
+    expect(flightFacts(r.options[0])).toMatchObject({ stops: "1 escala", duration: "duração não informada" });
+    expect(flightFacts(r.options[0], "en")).toMatchObject({ stops: "1 stop", duration: "duration not given" });
   });
 
   it("IATA inválido vai para a reserva sem buscar", async () => {

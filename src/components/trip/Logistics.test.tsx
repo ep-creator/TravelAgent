@@ -203,6 +203,17 @@ describe("uma mudança por vez", () => {
 });
 
 describe("voo", () => {
+  it("sem duração: o escolhido e a outra opção dizem que ela não foi informada, em português e em inglês", async () => {
+    const t = trip((f) => f.flights.options.forEach((o) => (o.durationMin = 0)));
+    await edit({ trip: t });
+    expect(text(block(pt.frame.flight))).toContain("direto · duração não informada");
+    expect(text(block(pt.frame.flight))).toContain("Azul · 1 escala · duração não informada");
+    await show({ trip: t, onEdit }, "en");
+    const en = text(block(getDict("en").frame.flight));
+    expect(en).toContain("nonstop · duration not given");
+    expect(en).toContain("Azul · 1 stop · duration not given");
+  });
+
   it("o escolhido com preço por pessoa, total e link; o outro se escolhe pela posição na lista", async () => {
     await edit();
     const t = text(block(pt.frame.flight));

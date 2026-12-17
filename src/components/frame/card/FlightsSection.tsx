@@ -1,7 +1,6 @@
 import { airportLabels, flightFacts, flightLink, frameMessagesFor } from "@/lib/frame/client";
 import type { TripFrame } from "@/lib/frame/schema";
 import { useLocale, useT } from "@/lib/i18n/client";
-import { formatDuration } from "@/lib/i18n/format";
 import { formatRange } from "@/lib/trip/budget";
 import { perPerson, type Range } from "@/lib/trip/range";
 import { Price } from "../../trip/logistics/Price";
@@ -53,7 +52,7 @@ export function FlightsSection({ frame, active, onSend }: { frame: TripFrame; ac
                       <span className="font-semibold">{tx.flightLabel[o.label]}</span>
                       {!facts.estimate && <span className="text-ink-2"> · {facts.airlines}</span>}
                     </p>
-                    <p className="text-muted">{facts.estimate ? facts.text : `${facts.stops} · ${formatDuration(facts.durationMin)}`}</p>
+                    <p className="text-muted">{facts.estimate ? facts.text : `${facts.stops} · ${facts.duration}`}</p>
                     <p className="mt-0.5">
                       {people > 1 && (
                         <span className="mr-1.5 font-medium tabular-nums text-ink">

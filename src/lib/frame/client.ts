@@ -5,7 +5,7 @@ import type { Source } from "@/lib/sources/serpapi";
 import type { Base, StayArea, TripFrame } from "./schema";
 import type { FlightOption } from "@/lib/sources/flights";
 import type { Stay } from "@/lib/sources/stays";
-import { formatDate } from "@/lib/i18n/format";
+import { formatDate, formatDuration } from "@/lib/i18n/format";
 import type { Locale } from "@/lib/i18n/locale";
 
 export type AgentUIMessage = UIMessage<never, UIDataTypes, InferUITools<AgentTools>>;
@@ -109,12 +109,12 @@ export function frameMessagesFor(locale: Locale): { [K in keyof typeof frameMess
 }
 
 export type FlightFacts =
-  | { estimate: false; airlines: string; stops: string; durationMin: number }
+  | { estimate: false; airlines: string; stops: string; duration: string }
   | { estimate: true; text: string };
 
 /**
  * O que o cartão, a Logística e o resumo dizem de uma opção de voo. Do Google: companhia, escalas ("direto",
- * "1 escala", "2 escalas") e duração. Estimado: só "estimativa de preço" (as paradas e a duração seriam inventadas).
+ * "1 escala", "2 escalas") e duração já escrita; 0 ou valor inválido é o Google não ter informado. Estimado: só "estimativa de preço" (as paradas e a duração seriam inventadas).
  */
 export function flightFacts(o: FlightOption, locale: Locale = "pt"): FlightFacts {
   const en = locale === "en";
@@ -125,7 +125,9 @@ export function flightFacts(o: FlightOption, locale: Locale = "pt"): FlightFacts
     stops: en
       ? o.stops === 0 ? "nonstop" : `${o.stops} ${o.stops === 1 ? "stop" : "stops"}`
       : o.stops === 0 ? "direto" : `${o.stops} ${o.stops === 1 ? "escala" : "escalas"}`,
-    durationMin: o.durationMin,
+    duration: Number.isFinite(o.durationMin) && Math.round(o.durationMin) > 0
+      ? formatDuration(o.durationMin)
+      : en ? "duration not given" : "duração não informada",
   };
 }
 

@@ -134,6 +134,14 @@ describe("voo", () => {
     expect(sent).toEqual([frameMessagesFor("pt").chooseFlight("cheapest")]);
   });
 
+  it("sem duração: diz que ela não foi informada, em português e em inglês", async () => {
+    const frame = richFrame((f) => (f.flights.options[0].durationMin = 0));
+    await show(frame);
+    expect(text(all("LI", section("Voo"))[0])).toContain("direto · duração não informada");
+    await show(frame, { locale: "en" });
+    expect(text(all("LI", section(getDict("en").frame.flight))[0])).toContain("nonstop · duration not given");
+  });
+
   it("escolha fora da lista cai na primeira opção, e só duas aparecem", async () => {
     await show(richFrame((f) => ((f.flights.chosen = 9), f.flights.options.push({ ...f.flights.options[0], label: "best", airlines: ["Terceira"] }))));
     const rows = all("LI", section("Voo"));
