@@ -20,7 +20,6 @@ Levantado no commit `d4c87b7`, em 13/12/2026, com dados fictícios, em 1440 e 39
 | P22 | A | "Esqueleto" e "base" aparecem na tela, nos erros e na fala da agente. | `i18n`, textos e prompts em `agent`, `frame`, `trip` e `review` | Palavras do DESIGN.md |
 | P24 | B | Maiúsculas espaçadas em 15 arquivos. | Títulos de seção e origem de preço na `Overview` | Caixa normal |
 | P27 | A | Aparecem erros técnicos ou em inglês: "Failed to fetch" e o nome da chave de IA. | `ChatMessages`, `i18n/api.ts`, `AddStopForm`, `SwapPanel`, `SharePanel`, `TripMenu`, `LodgingControls`, `TripBuilder`, telas de conta | Mensagem de falha do DESIGN.md |
-| P28 | B | "Perdi a base…" só existe em português. | `frame/adjust/recheck.ts`, `i18n/api.ts` | Os dois idiomas |
 | P30 | A | O aviso temporário corta o texto no celular (409 px de texto em 319). | `TripView` | Texto inteiro |
 
 ## Início, conta e páginas avulsas
@@ -43,7 +42,6 @@ Levantado no commit `d4c87b7`, em 13/12/2026, com dados fictícios, em 1440 e 39
 | P37 | B | Em 390 px, o texto do hotel fica numa coluna de poucas letras. | `frame/card/LodgingArea` | Largura inteira |
 | P38 | B | O crédito do mapa aparece sobre o caderno. | `Concierge`, `globals.css` | Crédito livre |
 | P39 | B | Erro ao montar, no celular, aparece abaixo da parte visível. | `TripBuilder` | Erro à vista |
-| P56 | B | Em inglês, orçamento sem moeda aparece em reais no caderno, mas a conta da viagem usa dólar (código). | `profile-rows.ts` | A mesma moeda da conta |
 
 ## Viagem
 
@@ -62,7 +60,6 @@ Levantado no commit `d4c87b7`, em 13/12/2026, com dados fictícios, em 1440 e 39
 | P49 | B | No link compartilhado, o botão de tema fica espremido em 390 px e sai da tela em 360. | `TripHeader`, `SiteHeader` | Caber em 320 |
 | P50 | A | No tema escuro, o PDF sai com texto quase invisível ou pálido. A primeira página sai quase vazia. | `globals.css`, `TripView` | Regra do PDF |
 | P51 | B | No escuro, o véu atrás da gaveta de trocar usa `ink` e clareia a página em vez de escurecer. | `SwapPanel` | Véu escuro nos dois temas |
-| P52 | B | Com o roteiro pronto, o histórico diz "Roteiro mais barato." mesmo quando nada baixou (código). | `trip/engine/labels.ts` | Dizer o que mudou |
 | P53 | C | Durações e datas ainda escritas à mão, fora do formato único (código). | `SwapPanel`, `AdminPanel`, `insights.text.ts`, `checks.ts`, `meals.ts` | `i18n/format.ts` |
 | P54 | B | Em 390 px, o nome do lugar sai cortado na lista de Adicionar. | `AddStopForm` | Nome inteiro |
 
