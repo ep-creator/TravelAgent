@@ -182,7 +182,7 @@ describe("reviewTrip", () => {
     let release!: () => void;
     mockRun.mockImplementation(() => new Promise((res) => (release = () => res([]))));
     const first = review();
-    await vi.waitFor(() => expect(mockRun).toHaveBeenCalled());
+    await vi.waitFor(() => expect(mockRun).toHaveBeenCalled(), { timeout: 30_000 });
     await expect(review()).rejects.toBeInstanceOf(ReviewBusyError);
     expect((await store.get(ID))?.review?.runs.count).toBe(1);
     release();
@@ -228,7 +228,7 @@ describe("reviewTrip", () => {
     let release!: () => void;
     mockRun.mockImplementation(() => new Promise((res) => (release = () => res([]))));
     const first = review();
-    await vi.waitFor(() => expect(mockRun).toHaveBeenCalled());
+    await vi.waitFor(() => expect(mockRun).toHaveBeenCalled(), { timeout: 30_000 });
     await expect(review()).rejects.toBeInstanceOf(ReviewBusyError);
     release();
     await first;

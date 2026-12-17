@@ -16,8 +16,6 @@ import type { TravelerProfile } from "@/lib/profile";
 import { createHost, propsOf, type HostNode } from "../trip/__fixtures__/react-host";
 
 const NO_PROFILE = { inferred: [] } as TravelerProfile;
-// a primeira montagem carrega o React inteiro: com a máquina ocupada, passa dos 5 s de praxe
-vi.setConfig({ testTimeout: 20_000 });
 let host: Awaited<ReturnType<typeof createHost>>;
 let sent: string[];
 let peeks: (FramePeek | null)[];

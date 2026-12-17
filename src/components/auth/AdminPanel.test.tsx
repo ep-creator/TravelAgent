@@ -10,7 +10,6 @@ const usage = { inputTokens: 0, outputTokens: 0, reasoningTokens: 0, cachedToken
 const guest = { id: "u2", name: "Convidado", email: "convidado@example.com", role: "guest", usage } as unknown as UserWithUsage;
 const invite = { id: "i1", email: null, expiresAt: "2999-01-01T00:00:00.000Z", usedAt: null } as unknown as InviteSummary;
 
-vi.setConfig({ testTimeout: 20_000 });
 let host: Awaited<ReturnType<typeof createHost>>;
 beforeEach(async () => {
   host = await createHost(vi.stubGlobal);

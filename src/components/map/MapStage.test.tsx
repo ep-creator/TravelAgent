@@ -12,8 +12,6 @@ import { createMapHost } from "./__fixtures__/map-host";
 type Panel = Extract<MapView, { mode: "panel" }>;
 type Host = Awaited<ReturnType<typeof createMapHost>>;
 let host: Host;
-// a primeira montagem carrega o React inteiro: com a máquina ocupada, passa dos 5 s de praxe
-vi.setConfig({ testTimeout: 20_000 });
 
 const LEFT = { top: 70, left: 600, width: 800, height: 800 };
 const point = (id: string, longitude: number, latitude: number, over: Partial<MapPoint> = {}): MapPoint => ({ id, name: `Lugar ${id}`, longitude, latitude, label: id, ...over });
