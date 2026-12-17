@@ -1,6 +1,6 @@
 import type { TravelerProfile } from "@/lib/profile";
 import type { Source } from "@/lib/sources/serpapi";
-import { orderRange } from "@/lib/trip/budget";
+import { currencyCode, orderRange } from "@/lib/trip/budget";
 import { plus, times, type Range } from "@/lib/trip/range";
 import type { TripFrame } from "./schema";
 
@@ -13,6 +13,7 @@ export type FrameBudgetLine = {
 export type FrameBudget = {
   lines: FrameBudgetLine[];
   total: Range;
+  /** o total contra o orçamento da pessoa; ausente sem orçamento, sem voo ou quando ele está em outra moeda */
   vsBudget?: { status: "under" | "within" | "over"; diff: Range };
   /** partes que não entraram na soma (hoje só o voo, quando a busca não trouxe opção) */
   missing?: "flights"[];
@@ -139,8 +140,10 @@ export function frameBudget(
     result.missing = ["flights"];
     return result;
   }
-  const amount = profile.budget?.amount;
-  if (amount !== undefined) {
+  const { amount, currency: said } = profile.budget ?? {};
+  // só compara na mesma moeda; sem moeda dita, o valor está na do plano. Não há câmbio: sem comparação é melhor que errada
+  const sameCurrency = !said || currencyCode(said) === frame.currency;
+  if (amount !== undefined && sameCurrency) {
     if (amount < total.low)
       result.vsBudget = {
         status: "over",

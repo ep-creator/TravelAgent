@@ -27,13 +27,33 @@ export type Budget = {
   total: Range;
 };
 
-/** Código de moeda: 3 letras, em qualquer caixa. "US$" não é. */
-export const isCurrencyCode = (c: string): boolean => /^[A-Za-z]{3}$/.test(c);
+/** Escritas de uma moeda só que cabem nos 3 caracteres do perfil. "$" e "kr." servem a vários países e ficam de fora. */
+const WRITTEN_CURRENCIES = new Map([
+  ["US$", "USD"], ["U$S", "USD"], ["U$D", "USD"], ["R$", "BRL"], ["AU$", "AUD"], ["CA$", "CAD"], ["NZ$", "NZD"],
+  ["HK$", "HKD"], ["NT$", "TWD"], ["MX$", "MXN"], ["CN¥", "CNY"], ["JP¥", "JPY"],
+]);
 
-/** Moeda do perfil se for um código de 3 letras (em caixa alta); qualquer outra coisa ("US$", "real") vira BRL (USD em inglês). */
+/** O código de moeda (3 letras) quando o texto tem essa forma, em qualquer caixa. "US$" não tem. */
+const asCode = (said: string | undefined): string | undefined => (said && /^[A-Za-z]{3}$/.test(said) ? said.toUpperCase() : undefined);
+
+/** O código da moeda que a pessoa disse: "usd" e "US$" são USD. undefined quando não disse ou não dá para saber qual é. */
+export function currencyCode(said: string | undefined): string | undefined {
+  return asCode(said) ?? WRITTEN_CURRENCIES.get(said?.trim().toUpperCase() ?? "");
+}
+
+const defaultCurrency = (locale: Locale): string => (locale === "en" ? "USD" : "BRL");
+
+/** Moeda do perfil (`currencyCode`); sem ela, ou se não der para saber qual é, BRL (USD em inglês). */
 export function currencyOf(profile: TravelerProfile, locale: Locale = "pt"): string {
-  const c = profile.budget?.currency;
-  return c && isCurrencyCode(c) ? c.toUpperCase() : locale === "en" ? "USD" : "BRL";
+  return currencyCode(profile.budget?.currency) ?? defaultCurrency(locale);
+}
+
+/**
+ * A moeda dos preços gravados na viagem. Sem esqueleto (viagem antiga), eles foram estimados quando só o código era
+ * entendido: com "US$" no perfil, os números gravados estão na moeda padrão, e lê-los como dólar mudaria o valor.
+ */
+export function tripCurrency(trip: Trip): string {
+  return trip.frame?.currency || (asCode(trip.profile.budget?.currency) ?? defaultCurrency(localeOrDefault(trip.lang)));
 }
 
 /** Pessoas do grupo: o tamanho informado ou o padrão do tipo (assumed). Sem grupo, 1. */
@@ -82,7 +102,7 @@ export function estimateBudget(trip: Trip): Budget | null {
   if (priced.length) lines.push({ key: "activities", label: "Atrações e passeios", range: times(activitiesPerPerson, people) });
   const total = lines.reduce<Range>((sum, l) => plus(sum, l.range), { low: 0, high: 0 });
 
-  return { currency: currencyOf(trip.profile, localeOrDefault(trip.lang)), people, peopleAssumed, nights, lines, total };
+  return { currency: tripCurrency(trip), people, peopleAssumed, nights, lines, total };
 }
 
 /**
@@ -98,7 +118,7 @@ function budgetFromFrame(trip: Trip, frame: NonNullable<Trip["frame"]>): Budget 
     lines.push({ key: "activities", label: "Atrações e passeios", range: times(perPerson, people), source: "estimate" });
   }
   const total = lines.reduce<Range>((sum, l) => plus(sum, l.range), { low: 0, high: 0 });
-  return { currency: frame.currency || currencyOf(trip.profile, localeOrDefault(trip.lang)), people, peopleAssumed: false, nights: Math.max(1, frameDays(frame) - 1), lines, total };
+  return { currency: tripCurrency(trip), people, peopleAssumed: false, nights: Math.max(1, frameDays(frame) - 1), lines, total };
 }
 
 const FREE: Record<Locale, string> = { pt: "Grátis", en: "Free" };

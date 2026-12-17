@@ -179,9 +179,9 @@ describe("proposeFrame", () => {
     expect(prompt).toContain("No máximo 6 bases");
   });
 
-  it("perfil em USD: a SerpApi recebe currency=USD no voo e na hospedagem, e o frame fica em USD", async () => {
+  it.each(["USD", "US$"])("perfil em %s: a SerpApi recebe currency=USD no voo e na hospedagem, e o frame fica em USD", async (said) => {
     const fetchImpl = fakeFetch();
-    const frame = await run({ fetchImpl, profile: { ...profile, budget: { level: "moderate", currency: "USD" } } });
+    const frame = await run({ fetchImpl, profile: { ...profile, budget: { level: "moderate", currency: said } } });
     expect(frame.currency).toBe("USD");
     const flights = serp(fetchImpl.calls, "google_flights").map((u) => new URL(u).searchParams);
     const hotels = serp(fetchImpl.calls, "google_hotels").map((u) => new URL(u).searchParams);

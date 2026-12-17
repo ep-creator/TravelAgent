@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { emptyProfile } from "@/lib/profile";
+import { emptyProfile, TravelerProfileSchema } from "@/lib/profile";
 import { mergeProfile } from "@/lib/profile/merge";
 import { currencyOf, estimateBudget, formatItemPrice, formatRange, peopleOf } from "./budget";
 import type { Item, Trip } from "./schema";
@@ -150,10 +150,23 @@ describe("formatItemPrice", () => {
 });
 
 describe("currencyOf", () => {
-  it("3 letras em caixa alta; qualquer outra coisa vira BRL", () => {
+  it("código em caixa alta; sem moeda, a padrão do idioma", () => {
     expect(currencyOf({ inferred: [], budget: { currency: "usd" } })).toBe("USD");
-    expect(currencyOf({ inferred: [], budget: { currency: "US$" } })).toBe("BRL");
     expect(currencyOf({ inferred: [] })).toBe("BRL");
+  });
+
+  it.each([
+    ["US$", "USD"], ["us$", "USD"], ["U$S", "USD"], ["U$D", "USD"], ["R$ ", "BRL"], ["AU$", "AUD"], ["CA$", "CAD"], ["NZ$", "NZD"],
+    ["HK$", "HKD"], ["NT$", "TWD"], ["MX$", "MXN"], ["CN¥", "CNY"], ["JP¥", "JPY"],
+  ])("a escrita %s, que o perfil aceita gravar, vale %s nos dois idiomas", (currency, code) => {
+    const profile = TravelerProfileSchema.parse({ budget: { amount: 9000, currency } });
+    expect(currencyOf(profile, "pt")).toBe(code);
+    expect(currencyOf(profile, "en")).toBe(code);
+  });
+
+  it.each(["$", "$$$", "kr."])("a escrita ambígua %s não é adivinhada: vale a padrão do idioma", (currency) => {
+    expect(currencyOf({ inferred: [], budget: { currency } }, "pt")).toBe("BRL");
+    expect(currencyOf({ inferred: [], budget: { currency } }, "en")).toBe("USD");
   });
 });
 
@@ -202,6 +215,12 @@ describe("estimateBudget com esqueleto", () => {
 
   it("com frame, os custos do modelo são ignorados", () => {
     expect(estimateBudget({ ...withFrame, costs: undefined })).toEqual(estimateBudget(withFrame));
+  });
+
+  it("viagem antiga, sem esqueleto: os custos foram estimados em real quando \"US$\" não era entendido, e continuam em real", () => {
+    const old = (currency: string): Trip => ({ ...trip, profile: { ...trip.profile, budget: { amount: 9000, currency } } });
+    expect(estimateBudget(old("US$"))?.currency).toBe("BRL");
+    expect(estimateBudget(old("USD"))?.currency).toBe("USD");
   });
 
   it("viagem em inglês sem moeda explícita usa USD (com e sem frame)", () => {
