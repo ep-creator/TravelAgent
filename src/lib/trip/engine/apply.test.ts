@@ -746,6 +746,26 @@ describe("applyOps: operações estruturais", () => {
     expect(manualTitles(out)).toEqual(manualTitles(trip));
   });
 
+  it("cheaper: o rótulo só diz que ficou mais barato quando o preço baixou (P52)", async () => {
+    const label = async (trip: Trip) => (await applyOps(trip, [{ kind: "cheaper" }], ctx({ model: modelReturning(samePlan(trip)) }))).changes[0].label;
+    const trip = readyTrip();
+    expect(await label(trip)).toBe("Roteiro mais barato.");
+    expect(await label({ ...trip, lang: "en" })).toBe("Cheaper itinerary.");
+
+    // já está no hotel e no voo mais baratos: nada muda
+    const cheapest = structuredClone(trip);
+    cheapest.frame!.bases[0].chosenStay = 1;
+    cheapest.frame!.flights.chosen = 1;
+    expect(await label(cheapest)).toBe("Pedido para deixar mais barato: o preço não baixou.");
+    expect(await label({ ...cheapest, lang: "en" })).toBe("Request to make it cheaper: the price didn't go down.");
+
+    // o hotel de antes não tinha preço: o de agora tem, mas não há com o que comparar
+    const noPrice = structuredClone(trip);
+    delete noPrice.frame!.bases[0].areas[0].stays[0].nightly;
+    expect(await label(noPrice)).toBe("Pedido para deixar mais barato: não deu para confirmar se o preço baixou.");
+    expect(await label({ ...noPrice, lang: "en" })).toBe("Request to make it cheaper: couldn't confirm whether the price went down.");
+  });
+
   it("setDates refaz a busca e a estadia escolhida: o check-in de cada base nomeia o hotel achado (C1)", async () => {
     const trip = readyTrip();
     expect(checkIn(trip, 1)).toContain("Hotel Baixa Sol");

@@ -1,18 +1,37 @@
 import type { Locale } from "@/lib/i18n/locale";
 import { nightShiftsText, type NightShift } from "../rules/night-limits";
 import type { TripOp } from "./ops";
+import type { PriceChange } from "./price-change";
 
 /**
  * Os rótulos curtos (no idioma da viagem) do que cada operação faz. Puro e sem dependências de servidor: o motor os
  * usa no que aplicou e a tela os usa para descrever uma correção proposta (só tipos de ops.ts entram aqui).
  */
 
-/** O que o rótulo sabe além da operação: o setNights leva as outras bases cujas noites mudaram junto. */
-export type LabelExtra = { others?: NightShift[] };
+/**
+ * O que o rótulo sabe além da operação: o setNights leva as outras bases cujas noites mudaram junto; o cheaper, o que
+ * aconteceu com o preço (ausente = ainda não aplicado: o rótulo descreve só o pedido).
+ */
+export type LabelExtra = { others?: NightShift[]; price?: PriceChange };
 export type Labelled = TripOp & LabelExtra;
 
 /** Um rótulo por tipo de operação: operação nova sem rótulo não compila. */
 type LabelFns = { [K in TripOp["kind"]]: (o: Extract<TripOp, { kind: K }> & LabelExtra) => string };
+
+const CHEAPER = {
+  pt: {
+    asked: "Tentar deixar o roteiro mais barato.",
+    lower: "Roteiro mais barato.",
+    notLower: "Pedido para deixar mais barato: o preço não baixou.",
+    unknown: "Pedido para deixar mais barato: não deu para confirmar se o preço baixou.",
+  },
+  en: {
+    asked: "Try to make the itinerary cheaper.",
+    lower: "Cheaper itinerary.",
+    notLower: "Request to make it cheaper: the price didn't go down.",
+    unknown: "Request to make it cheaper: couldn't confirm whether the price went down.",
+  },
+} satisfies Record<Locale, Record<PriceChange | "asked", string>>;
 
 const LABELS: Record<Locale, LabelFns> = {
   pt: {
@@ -41,7 +60,7 @@ const LABELS: Record<Locale, LabelFns> = {
     addBase: (o) => `Base ${o.name} adicionada.`,
     replaceBase: (o) => `Base ${o.base} trocada por ${o.name}.`,
     setDates: (o) => `Datas: ${o.start} a ${o.end}.`,
-    cheaper: () => "Roteiro mais barato.",
+    cheaper: (o) => CHEAPER.pt[o.price ?? "asked"],
     frameCustom: () => "Esqueleto ajustado.",
     setProfile: () => "Perfil atualizado.",
     setOutline: () => "Esqueleto proposto.",
@@ -73,7 +92,7 @@ const LABELS: Record<Locale, LabelFns> = {
     addBase: (o) => `Base ${o.name} added.`,
     replaceBase: (o) => `Base ${o.base} replaced by ${o.name}.`,
     setDates: (o) => `Dates: ${o.start} to ${o.end}.`,
-    cheaper: () => "Cheaper itinerary.",
+    cheaper: (o) => CHEAPER.en[o.price ?? "asked"],
     frameCustom: () => "Outline adjusted.",
     setProfile: () => "Profile updated.",
     setOutline: () => "Outline proposed.",
