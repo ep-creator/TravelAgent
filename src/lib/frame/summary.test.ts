@@ -60,6 +60,14 @@ describe("frameSummary", () => {
     expect(line).not.toMatch(/escala|direto/);
   });
 
+  it("voo do Google sem trechos: a IA lê que as escalas não foram informadas, nunca que é direto", () => {
+    const f = exampleFrame();
+    const blank = { ...f.flights.options[0], stops: 0, airlines: [] };
+    const line = (lang: "pt" | "en") => frameSummary({ ...f, lang, flights: { ...f.flights, options: [blank] } }, exampleProfile);
+    expect(line("pt")).toMatch(/Voo escolhido: [^\n]*escalas não informadas \[google\]/);
+    expect(line("en")).toMatch(/Chosen flight: [^\n]*stops not given \[google\]/);
+  });
+
   it("voo do Google: escalas com os mesmos termos do cartão; balsa nos trechos", () => {
     const f = exampleFrame();
     const one = { ...f.flights.options[0], stops: 1 };
