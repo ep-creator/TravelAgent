@@ -2,14 +2,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { MockLanguageModelV4 } from "ai/test";
 import type { TravelerProfile } from "@/lib/profile";
 import { resetServerHealth } from "@/lib/tools/places";
 import { currencyOf } from "@/lib/trip/budget";
 import { exampleFrame, exampleProfile } from "./__fixtures__/frame";
 import { lisbonPlan, plannerMock } from "./__fixtures__/plan";
 import { adjustFrame, approveFrame } from "./adjust";
+import type { FrameChange } from "./adjust/change";
 import { FrameChangeError } from "./adjust/context";
 import { framePrompt, proposeFrame } from "./propose";
+import { FrameError } from "./rules";
 import { TripFrameSchema } from "./schema";
 import { frameSummary } from "./summary";
 
@@ -132,5 +135,38 @@ describe("esqueleto existente", () => {
     const s = frameSummary(en, exampleProfile);
     expect(s).toMatch(/^Trip outline v1, draft/);
     expect(frameSummary(exampleFrame(), exampleProfile)).toMatch(/^Esqueleto v1, rascunho/);
+  });
+});
+
+describe("a planejadora passa do prazo: o erro sai no idioma da viagem", () => {
+  const messages = { pt: "A planejadora demorou demais; tente de novo.", en: "The planner took too long; try again." };
+  // só termina quando o prazo a interrompe
+  const silent = () =>
+    new MockLanguageModelV4({
+      doGenerate: ({ abortSignal }) => new Promise((_, reject) => abortSignal?.addEventListener("abort", () => reject(abortSignal.reason), { once: true })),
+    });
+  const common = () => ({ profile, userTexts: [], model: silent(), fetchImpl: noNet, deadlineMs: 1_000, cacheDir: join(dir, "c4"), usageFile: join(dir, "u4.json") });
+  const adjust = (change: FrameChange) => (locale: "pt" | "en") => adjustFrame({ ...exampleFrame(), ...(locale === "en" && { lang: "en" as const }) }, change, common());
+
+  const paths: [string, (locale: "pt" | "en") => Promise<unknown>][] = [
+    ["plano novo", (locale) => proposeFrame({ ...common(), locale })],
+    ["cidade nova", adjust({ kind: "addBase", name: "Coimbra", nights: 1, after: "Lisboa" })],
+    ["mais barato", adjust({ kind: "cheaper" })],
+    ["pedido livre", adjust({ kind: "custom", instruction: "more trains" })],
+  ];
+
+  it.each(paths)("%s", async (_, run) => {
+    vi.useFakeTimers();
+    try {
+      for (const locale of ["pt", "en"] as const) {
+        const settled = run(locale).catch((e: unknown) => e);
+        await vi.advanceTimersByTimeAsync(5_000); // o mínimo que a planejadora ganha
+        const err = await settled;
+        expect(err).toBeInstanceOf(FrameError);
+        expect((err as Error).message).toBe(messages[locale]);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -17,7 +17,7 @@ export function removeBase(frame: TripFrame, i: number, c: Ctx): TripFrame {
   for (const w of warnings) notes = addNote(notes, w);
   return {
     ...without,
-    bases: inOrder(bases, plan.bases.map((p) => p.name)).map((b, k) => ({ ...b, nights: plan.bases[k].nights })),
+    bases: inOrder(bases, plan.bases.map((p) => p.name), adj(frame)).map((b, k) => ({ ...b, nights: plan.bases[k].nights })),
     legs: mergeLegs(frame, plan.legs),
     car: { perBase },
     notes,

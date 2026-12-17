@@ -9,6 +9,7 @@ import { orderRange, peopleOf } from "@/lib/trip/budget";
 import type { Range } from "@/lib/trip/schema";
 import { FrameError, FramePlanSchema, fixFramePlan, type FixContext, type FixedPlan, type FramePlan } from "./rules";
 import type { Base, Leg, TripFrame } from "./schema";
+import { SINGLE_BASE_TEXT } from "./single-base.text";
 import type { Locale } from "@/lib/i18n/locale";
 import { describedIn } from "@/lib/i18n/schema";
 
@@ -59,14 +60,13 @@ const PLANNER_TEXT = {
 export const SEARCH_RESERVE_MS = 15_000;
 /** Mínimo de tempo dado à planejadora, mesmo com o prazo apertado. */
 export const PLANNER_MIN_MS = 5_000;
-const PLANNER_TIMEOUT = "A planejadora demorou demais; tente de novo.";
 
 const isAbort = (e: unknown) => e instanceof Error && (e.name === "AbortError" || e.name === "TimeoutError");
 
 /** Sinal que aborta em `ms` (setTimeout, para os testes com tempo falso). */
-function timeoutSignal(ms: number) {
+function timeoutSignal(ms: number, message: string) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(new DOMException(PLANNER_TIMEOUT, "TimeoutError")), ms);
+  const timer = setTimeout(() => controller.abort(new DOMException(message, "TimeoutError")), ms);
   return { signal: controller.signal, clear: () => clearTimeout(timer) };
 }
 
@@ -151,11 +151,12 @@ export async function runPlanner(o: {
   let fixed: { plan: FixedPlan; warnings: string[] } | null = null;
   const locale = o.fixCtx.locale ?? "pt";
   const T = PLANNER_TEXT[locale];
+  const { plannerTimeout } = SINGLE_BASE_TEXT[locale];
   let lastError = "";
   for (let attempt = 0; attempt < 2 && !fixed; attempt++) {
     // a nova tentativa só acontece se ainda sobrar tempo
     if (attempt > 0 && plannerLeft() <= 0) break;
-    const timeout = timeoutSignal(Math.max(PLANNER_MIN_MS, plannerLeft()));
+    const timeout = timeoutSignal(Math.max(PLANNER_MIN_MS, plannerLeft()), plannerTimeout);
     try {
       const { output } = await generateText({
         model: o.model,
@@ -168,7 +169,7 @@ export async function runPlanner(o: {
       fixed = fixFramePlan(output as FramePlan, o.fixCtx);
     } catch (e) {
       if (o.signal?.aborted) throw e;
-      if (timeout.signal.aborted || isAbort(e)) throw new FrameError(PLANNER_TIMEOUT);
+      if (timeout.signal.aborted || isAbort(e)) throw new FrameError(plannerTimeout);
       if (!(e instanceof FrameError) && !isBadOutput(e)) throw e;
       // o erro cru do AI SDK (em inglês) fica só no terminal
       if (!(e instanceof FrameError)) console.warn("[frame] planejadora:", e instanceof Error ? e.message : e);
