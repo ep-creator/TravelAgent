@@ -1,6 +1,7 @@
-import { localeOrDefault } from "@/lib/i18n/locale";
+import { localeOrDefault, type Locale } from "@/lib/i18n/locale";
 import { destinationKind, type TravelerProfile } from "@/lib/profile";
 import { same } from "@/lib/text";
+import type { ADJ } from "../adjust.text";
 import { toLeg } from "../build";
 import { FrameError, type FixContext, type FixedPlan, type FramePlan } from "../rules";
 import type { Base, Leg, TripFrame } from "../schema";
@@ -46,11 +47,11 @@ export function fixContext(frame: TripFrame, profile: TravelerProfile, days: num
 }
 
 /** Casa, na ordem, cada nome com a próxima base de mesmo nome: cidade repetida (Tóquio → Quioto → Tóquio) não colide. */
-export function inOrder(olds: Base[], names: string[]): Base[] {
+export function inOrder(olds: Base[], names: string[], L: (typeof ADJ)[Locale]): Base[] {
   let at = 0;
   return names.map((name) => {
     const k = olds.findIndex((b, i) => i >= at && same(b.name, name));
-    if (k < 0) throw new FrameError(`Perdi a base ${name} ao conferir o esqueleto; tente de novo.`);
+    if (k < 0) throw new FrameError(L.lostBase(name));
     at = k + 1;
     return olds[k];
   });

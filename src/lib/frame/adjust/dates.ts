@@ -34,7 +34,7 @@ export async function changeDates(frame: TripFrame, start: string, end: string, 
   const lastDay = addDays(start, days - 1);
   // as noites passam pela conferência: a última base absorve a diferença
   const { plan, warnings } = fixFramePlan(planFromFrame(frame), fixContext(frame, c.profile, days));
-  const kept = inOrder(frame.bases, plan.bases.map((p) => p.name));
+  const kept = inOrder(frame.bases, plan.bases.map((p) => p.name), L);
   const ids = new Set(kept.map((b) => b.id));
   let next: TripFrame = {
     ...frame,
