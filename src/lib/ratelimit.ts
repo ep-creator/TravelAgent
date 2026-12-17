@@ -7,7 +7,7 @@ import type { Locale } from "@/lib/i18n/locale";
  */
 
 export function createRateLimiter(o: { limit: number; windowMs: number; now?: () => number }) {
-  const now = o.now ?? Date.now;
+  const now = o.now ?? (() => Date.now());
   const buckets = new Map<string, { start: number; count: number }>();
 
   return {
@@ -57,3 +57,5 @@ export const swapLimiter = createRateLimiter({ limit: 20, windowMs: 10 * 60_000 
 // operações estruturais do esqueleto (noites, bases, datas): podem gerar dias com IA, mas são um controle direto da tela
 export const structuralLimiter = createRateLimiter({ limit: 15, windowMs: 10 * 60_000 });
 export const authLimiter = createRateLimiter({ limit: 12, windowMs: 15 * 60_000 });
+// por convite, não por endereço: quantas vezes um convite aberto pode consultar se um e-mail já tem conta
+export const inviteEmailLimiter = createRateLimiter({ limit: 3, windowMs: 60 * 60_000 });
