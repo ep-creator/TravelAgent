@@ -52,12 +52,12 @@ Independentes do visual. Podem andar junto com o começo da etapa 2.
 
 Consertos internos, sem mudança de tela ou fluxo:
 
-- [ ] **A. A busca do bairro principal vem antes da dos outros** · `fix/busca-do-bairro-principal`
-  - Com poucas buscas restantes, um bairro secundário pode gastar a do principal, que fica sem o preço do Google. Mexe em: `src/lib/frame/build.ts`.
+- [x] **A. A busca do bairro principal vem antes da dos outros** · `fix/busca-do-bairro-principal`
+  - Com poucas buscas restantes, um bairro secundário pode gastar a do principal, que fica sem o preço do Google. Mexe em: `src/lib/frame/build.ts` e `src/lib/sources/serpapi.ts`.
   - Como conferir: teste que falha sempre sem o conserto, com a busca simulada.
   - Depende de: nada.
-- [ ] **B. Os testes não falham porque o computador está ocupado** · `test/limite-de-tempo`
-  - O primeiro teste de cada tela carrega a tela inteira e passa às vezes dos 5 segundos. Mexe em: `vitest.config.ts`. Nenhum teste fica mais frouxo.
+- [x] **B. Os testes não falham porque o computador está ocupado** · `test/limite-de-tempo`
+  - O primeiro teste de cada tela carrega a tela inteira e passa às vezes dos 5 segundos. Mexe em: `vitest.config.ts` e limites de tempo de alguns testes. Nenhum teste fica mais frouxo.
   - Como conferir: várias rodadas inteiras seguidas, com o computador ocupado.
   - Depende de: nada.
 - [ ] **C. O orçamento sem moeda usa a mesma moeda da conta** · `fix/moeda-do-orcamento`
