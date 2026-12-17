@@ -1,7 +1,6 @@
 import { airportLabels, flightFacts } from "@/lib/frame/client";
 import type { TripFrame } from "@/lib/frame/schema";
 import { useLocale, useT } from "@/lib/i18n/client";
-import { formatDuration } from "@/lib/i18n/format";
 import { formatRange } from "@/lib/trip/budget";
 import { perPerson, type Range } from "@/lib/trip/range";
 import { Block, linkCls } from "./Block";
@@ -46,7 +45,7 @@ export function FlightBlock({ frame, editable, locked, run }: { frame: TripFrame
             {!facts.estimate && ` · ${facts.airlines}`}
           </span>
         </p>
-        <p className="text-sm text-muted">{facts.estimate ? facts.text : `${facts.stops} · ${formatDuration(facts.durationMin)}`}</p>
+        <p className="text-sm text-muted">{facts.estimate ? facts.text : `${facts.stops} · ${facts.duration}`}</p>
         <p className="text-sm">
           {people > 1 && (
             <span className="mr-1.5 font-medium tabular-nums text-ink">
@@ -92,7 +91,7 @@ function OtherFlights({ frame, chosen, locked, run }: { frame: TripFrame; chosen
             <li key={`${o.label}-${i}`} className="flex items-center justify-between gap-3 border-b border-line py-2 text-sm last:border-b-0">
               <span className="min-w-0">
                 <span className="font-semibold">{tx.flightLabel[o.label]}</span>
-                <span className="text-ink-2"> · {f.estimate ? f.text : `${f.airlines} · ${f.stops} · ${formatDuration(f.durationMin)}`}</span>
+                <span className="text-ink-2"> · {f.estimate ? f.text : `${f.airlines} · ${f.stops} · ${f.duration}`}</span>
                 <span className="block">
                   <Price range={o.price} currency={frame.currency} source={o.source} fetchedAt={frame.flights.fetchedAt} suffix={t.frame.roundTripAll} />
                 </span>

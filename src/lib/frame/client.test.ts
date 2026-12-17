@@ -100,9 +100,17 @@ describe("flightFacts", () => {
   const google = v1.flights.options[0];
 
   it("voo do Google: companhia, escalas (ou direto) e duração", () => {
-    expect(flightFacts(google)).toEqual({ estimate: false, airlines: "TAP", stops: "direto", durationMin: 540 });
+    expect(flightFacts(google)).toEqual({ estimate: false, airlines: "TAP", stops: "direto", duration: "9 h" });
     expect(flightFacts({ ...google, stops: 1 })).toMatchObject({ stops: "1 escala" });
     expect(flightFacts({ ...google, stops: 2, airlines: [] })).toMatchObject({ stops: "2 escalas", airlines: "companhia não informada" });
+  });
+
+  it("voo do Google sem duração (0 nos planos salvos) ou com valor inválido: diz que ela não foi informada, nunca '0 min'", () => {
+    for (const durationMin of [0, 0.3, -5, NaN, Infinity]) {
+      expect(flightFacts({ ...google, durationMin })).toMatchObject({ stops: "direto", duration: "duração não informada" });
+      expect(flightFacts({ ...google, durationMin }, "en")).toMatchObject({ stops: "nonstop", duration: "duration not given" });
+    }
+    expect(flightFacts({ ...google, durationMin: 1 })).toMatchObject({ duration: "1 min" });
   });
 
   it("voo estimado: só 'estimativa de preço', sem paradas, duração nem companhia", () => {
@@ -224,7 +232,7 @@ describe("em inglês", () => {
     expect(frameMessagesFor("pt")).toBe(frameMessages);
   });
   it("flightFacts e sourceMark em inglês", () => {
-    expect(flightFacts(google, "en")).toEqual({ estimate: false, airlines: "TAP", stops: "nonstop", durationMin: 540 });
+    expect(flightFacts(google, "en")).toEqual({ estimate: false, airlines: "TAP", stops: "nonstop", duration: "9 h" });
     expect(flightFacts({ ...google, stops: 2, airlines: [] }, "en")).toMatchObject({ stops: "2 stops", airlines: "airline not given" });
     expect(flightFacts({ ...google, source: "estimate" as const }, "en")).toEqual({ estimate: true, text: "price estimate" });
     expect(sourceMark("estimate", undefined, "en")).toBe("Estimate");
