@@ -4,7 +4,7 @@ import type { Locale } from "@/lib/i18n/locale";
 import { formatDateRange, numberFmt } from "@/lib/i18n/format";
 import type { ProfileKey, TravelerProfile } from "@/lib/profile";
 import { same } from "@/lib/text";
-import { formatRange } from "@/lib/trip/budget";
+import { currencyOf, formatRange, isCurrencyCode } from "@/lib/trip/budget";
 
 const TEXT = {
   pt: {
@@ -85,6 +85,12 @@ export function briefRows(p: TravelerProfile, locale: Locale = "pt"): Row[] {
   });
 }
 
+/** A moeda da conta (`currencyOf`); só o que não é código ("US$") fica como a pessoa disse. */
+function writtenCurrency(p: TravelerProfile, locale: Locale): string {
+  const said = p.budget?.currency;
+  return said && !isCurrencyCode(said) ? said : currencyOf(p, locale);
+}
+
 function rowsWith(p: TravelerProfile, locale: Locale, write: Writing): Row[] {
   const T = TEXT[locale];
   const L = T.labels;
@@ -105,7 +111,7 @@ function rowsWith(p: TravelerProfile, locale: Locale, write: Writing): Row[] {
     : undefined;
   const budget = p.budget
     ? [p.budget.level ? T.budget[p.budget.level] : undefined,
-        p.budget.amount ? write.money(p.budget.amount, p.budget.currency ?? "BRL") : undefined]
+        p.budget.amount ? write.money(p.budget.amount, writtenCurrency(p, locale)) : undefined]
         .filter(Boolean)
         .join(" · ")
     : undefined;
