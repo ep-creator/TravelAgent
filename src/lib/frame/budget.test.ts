@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { frameBudget, frameDays } from "./budget";
 import type { TravelerProfile } from "@/lib/profile";
 import { exampleFrame } from "./__fixtures__/frame";
+import { frameSummary } from "./summary";
 
 const profile = (budget?: { amount: number }) =>
   ({ inferred: [], budget }) as TravelerProfile;
@@ -124,6 +125,36 @@ describe("frameBudget", () => {
     });
     expect(f.currency).toBe("USD");
     expect(b.vsBudget?.status).toBe("over");
+  });
+
+  // o plano de exemplo é em reais
+  it.each([
+    { name: "\"US$\" gravado antes de a conta entender", currency: "US$" },
+    { name: "moeda trocada depois de o plano existir", currency: "USD" },
+    { name: "escrita que a conta não entende", currency: "kr." },
+  ])("$name: sem comparação, e o total não muda", ({ currency }) => {
+    const f = exampleFrame();
+    for (const amount of [1, 9000, 1_000_000]) {
+      const b = frameBudget(f, { inferred: [], budget: { amount, currency } });
+      expect(b.vsBudget).toBeUndefined();
+      expect(b.total).toEqual(frameBudget(f, profile()).total);
+    }
+  });
+
+  it.each([
+    { name: "\"US$\" com plano em dólar", plan: "USD", currency: "US$" },
+    { name: "código em minúsculas", plan: "BRL", currency: "brl" },
+    { name: "sem moeda dita, vale a do plano", plan: "USD", currency: undefined },
+  ])("$name: compara", ({ plan, currency }) => {
+    const f = { ...exampleFrame(), currency: plan };
+    expect(frameBudget(f, { inferred: [], budget: { amount: 1, currency } }).vsBudget?.status).toBe("over");
+  });
+
+  it("o resumo para a IA não diz acima nem abaixo quando as moedas são diferentes", () => {
+    const f = exampleFrame();
+    const summary = (currency: string) => frameSummary(f, { inferred: [], budget: { amount: 9000, currency } });
+    expect(summary("BRL")).toContain("Acima do orçamento");
+    expect(summary("US$")).not.toMatch(/(Acima|Abaixo|Dentro) do orçamento/);
   });
 
   it("source misto vira estimate, uniforme é mantido", () => {

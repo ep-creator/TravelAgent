@@ -127,10 +127,11 @@ describe("datas e dinheiro", () => {
     expect(value(profileRows(trip, "en"), "budget")).toBe("Moderate · R$9,000");
   });
 
-  it("sem moeda vale o real; moeda que não é código continua legível", () => {
+  it("sem moeda vale o real; US$ é dólar; a que a conta não entende continua legível", () => {
     expect(value(profileRows(p({ budget: { amount: 9000 } })), "budget")).toBe("R$ 9.000");
     expect(value(profileRows(p({ budget: { amount: 9000, currency: "US$" } })), "budget")).toBe("US$ 9.000");
     expect(value(profileRows(p({ budget: { amount: 9000, currency: "USD" } })), "budget")).toBe("US$ 9.000");
+    expect(value(profileRows(p({ budget: { amount: 9000, currency: "kr." } })), "budget")).toBe("kr. 9.000");
   });
 
   it("sem datas, sem valor: nada inventado", () => {
@@ -157,6 +158,8 @@ describe("orçamento na moeda da conta", () => {
     { name: "código válido", currency: "EUR", locale: "en", account: "EUR", screen: "€9,000", brief: "EUR 9,000" },
     { name: "código em minúsculas", currency: "eur", locale: "pt", account: "EUR", screen: "€ 9.000", brief: "EUR 9.000" },
     { name: "código em minúsculas", currency: "eur", locale: "en", account: "EUR", screen: "€9,000", brief: "EUR 9,000" },
+    { name: "US$", currency: "US$", locale: "pt", account: "USD", screen: "US$ 9.000", brief: "USD 9.000" },
+    { name: "US$", currency: "US$", locale: "en", account: "USD", screen: "$9,000", brief: "USD 9,000" },
   ] as const)("$name ($locale): caderno, IA e conta em $account", ({ currency, locale, account, screen, brief }) => {
     const profile = withCurrency(currency);
     expect(currencyOf(profile, locale)).toBe(account);
@@ -164,12 +167,12 @@ describe("orçamento na moeda da conta", () => {
     expect(budget(briefRows(profile, locale))).toBe(brief);
   });
 
-  // a conta não entende "US$" e usa a moeda padrão do idioma; o caderno não troca o que a pessoa disse
+  // "kr." é de mais de um país: a conta não adivinha e não compara; o caderno não troca o que a pessoa disse
   it.each([
-    { locale: "pt", account: "BRL", written: "US$ 9.000" },
-    { locale: "en", account: "USD", written: "US$ 9,000" },
-  ] as const)("moeda que não é código ($locale): fica como a pessoa disse; a conta usa $account", ({ locale, account, written }) => {
-    const profile = withCurrency("US$");
+    { locale: "pt", account: "BRL", written: "kr. 9.000" },
+    { locale: "en", account: "USD", written: "kr. 9,000" },
+  ] as const)("moeda que a conta não entende ($locale): fica como a pessoa disse; a conta usa $account", ({ locale, account, written }) => {
+    const profile = withCurrency("kr.");
     expect(currencyOf(profile, locale)).toBe(account);
     expect(budget(profileRows(profile, locale))).toBe(written);
     expect(budget(briefRows(profile, locale))).toBe(written);
