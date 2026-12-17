@@ -175,3 +175,24 @@ describe("orçamento na moeda da conta", () => {
     expect(budget(briefRows(profile, locale))).toBe(written);
   });
 });
+
+describe("orçamento no caderno com plano: a moeda do plano vale quando a pessoa não disse nenhuma", () => {
+  const budget = (locale: "pt" | "en", plan?: string, currency?: string) =>
+    profileRows({ inferred: [], budget: { amount: 9000, currency } } as TravelerProfile, locale, plan).find((r) => r.key === "budget")?.value;
+
+  it("viagem em português vista em inglês segue em reais; viagem em inglês vista em português, em dólar", () => {
+    expect(budget("en", "BRL")).toBe("R$9,000");
+    expect(budget("pt", "USD")).toBe("US$ 9.000");
+  });
+
+  it("a moeda que a pessoa disse vence a do plano", () => {
+    expect(budget("pt", "BRL", "EUR")).toBe("€ 9.000");
+    expect(budget("en", "BRL", "eur")).toBe("€9,000");
+    expect(budget("pt", "BRL", "US$")).toBe("US$ 9.000");
+  });
+
+  it("sem plano, a moeda padrão do idioma", () => {
+    expect(budget("pt")).toBe("R$ 9.000");
+    expect(budget("en")).toBe("$9,000");
+  });
+});

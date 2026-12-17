@@ -69,12 +69,15 @@ export type Row = { key: ProfileKey; label: string; value?: string };
 /** Como escrever datas e dinheiro: a tela fala como gente; a IA recebe o dado exato. */
 type Writing = { dates: (start: string, end: string) => string; money: (amount: number, currency: string) => string };
 
-/** As linhas do caderno, para a tela: "29 dez a 15 jan", "R$ 9.000". */
-export function profileRows(p: TravelerProfile, locale: Locale = "pt"): Row[] {
+/**
+ * As linhas do caderno, para a tela: "29 dez a 15 jan", "R$ 9.000". `planCurrency` é a moeda do esqueleto: vale quando a
+ * pessoa não disse nenhuma, porque a tela pode estar em outro idioma que o da viagem.
+ */
+export function profileRows(p: TravelerProfile, locale: Locale = "pt", planCurrency?: string): Row[] {
   return rowsWith(p, locale, {
     dates: (start, end) => formatDateRange(start, end, locale),
     money: (amount, currency) => formatRange({ low: amount, high: amount }, currency, locale),
-  });
+  }, planCurrency);
 }
 
 /** As mesmas linhas para o dossiê da IA: datas com o ano ("2026-12-29 → 2027-01-15") e o código da moeda ("BRL 9.000"). */
@@ -85,13 +88,14 @@ export function briefRows(p: TravelerProfile, locale: Locale = "pt"): Row[] {
   });
 }
 
-/** A moeda da conta (`currencyOf`); só o que não é código ("US$") fica como a pessoa disse. */
-function writtenCurrency(p: TravelerProfile, locale: Locale): string {
+/** A moeda que a pessoa disse ("US$", que não é código, fica como está); sem ela, a do plano ou a padrão da conta (`currencyOf`). */
+function writtenCurrency(p: TravelerProfile, locale: Locale, planCurrency?: string): string {
   const said = p.budget?.currency;
-  return said && !isCurrencyCode(said) ? said : currencyOf(p, locale);
+  if (!said) return planCurrency || currencyOf(p, locale);
+  return isCurrencyCode(said) ? currencyOf(p, locale) : said;
 }
 
-function rowsWith(p: TravelerProfile, locale: Locale, write: Writing): Row[] {
+function rowsWith(p: TravelerProfile, locale: Locale, write: Writing, planCurrency?: string): Row[] {
   const T = TEXT[locale];
   const L = T.labels;
   const when = [p.when?.month, p.when?.days ? T.days(p.when.days) : undefined,
@@ -111,7 +115,7 @@ function rowsWith(p: TravelerProfile, locale: Locale, write: Writing): Row[] {
     : undefined;
   const budget = p.budget
     ? [p.budget.level ? T.budget[p.budget.level] : undefined,
-        p.budget.amount ? write.money(p.budget.amount, writtenCurrency(p, locale)) : undefined]
+        p.budget.amount ? write.money(p.budget.amount, writtenCurrency(p, locale, planCurrency)) : undefined]
         .filter(Boolean)
         .join(" · ")
     : undefined;
