@@ -36,6 +36,23 @@ export class SearchBudget {
   }
 }
 
+/** Vez de uma busca na fila de quem pode gastar o teto: espera `wait` e avisa em `done` que já se decidiu. */
+export type SearchTurn = { wait: Promise<unknown>; done: () => void };
+
+/**
+ * Uma vez para cada busca paralela, na ordem da prioridade: só a decisão de gastar espera as anteriores;
+ * as idas à rede continuam juntas. Sem isso, com o teto no fim, leva a busca quem lê o cache mais rápido.
+ */
+export function searchTurns(count: number): SearchTurn[] {
+  const decided: Promise<void>[] = [];
+  return Array.from({ length: count }, () => {
+    const wait = Promise.all(decided);
+    let done = () => {};
+    decided.push(new Promise((resolve) => (done = resolve)));
+    return { wait, done };
+  });
+}
+
 export type SerpResult =
   | { ok: true; data: unknown; cached: boolean; fetchedAt: string }
   | { ok: false; reason: "no-key" | "budget" | "quota" | "timeout" | "empty" | "error" | "aborted"; message: string };
@@ -52,6 +69,8 @@ type Ctx = {
   signal?: AbortSignal;
   /** Idioma dos resultados: em inglês, `hl` vira "en" (o mercado, `gl`, não muda). */
   locale?: Locale;
+  /** A vez desta busca entre outras paralelas (ver `searchTurns`); quem a criou chama `done` ao terminar, por garantia. */
+  turn?: SearchTurn;
 };
 
 const fail = (reason: Exclude<SerpResult, { ok: true }>["reason"], message: string): SerpResult => ({ ok: false, reason, message });
@@ -110,7 +129,10 @@ export async function serpSearch(params: Params, ctx: Ctx): Promise<SerpResult> 
 
   // com sinal, a busca é só desta chamada: Parar não pode abortar a de outra conversa
   const running = ctx.signal ? undefined : inflight.get(file);
-  if (running) return running;
+  if (running) {
+    ctx.turn?.done();
+    return running;
+  }
   if (ctx.signal) return run(params, ctx, key, dir, file);
   const p = run(params, ctx, key, dir, file).finally(() => inflight.delete(file));
   inflight.set(file, p);
@@ -121,10 +143,16 @@ async function run(params: Params, ctx: Ctx, key: string, dir: string, file: str
   const now = ctx.now ?? Date.now;
 
   const hit = await readCache(file, now());
-  if (hit) return hit.empty ? fail("empty", EMPTY_MESSAGE) : { ok: true, data: hit.data, cached: true, fetchedAt: hit.fetchedAt };
+  if (hit) {
+    ctx.turn?.done();
+    return hit.empty ? fail("empty", EMPTY_MESSAGE) : { ok: true, data: hit.data, cached: true, fetchedAt: hit.fetchedAt };
+  }
 
+  await ctx.turn?.wait;
   if (ctx.signal?.aborted) return ABORTED();
-  if (!ctx.budget.take()) return fail("budget", "Limite de buscas deste roteiro atingido.");
+  const allowed = ctx.budget.take();
+  ctx.turn?.done();
+  if (!allowed) return fail("budget", "Limite de buscas deste roteiro atingido.");
 
   const search = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) if (k !== "api_key") search.set(k, String(v));
