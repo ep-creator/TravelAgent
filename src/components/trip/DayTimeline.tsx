@@ -7,7 +7,7 @@ import { useLocale, useT } from "@/lib/i18n/client";
 import { numberFmt } from "@/lib/i18n/format";
 import { localeOrDefault } from "@/lib/i18n/locale";
 import { qualityScore, type Place } from "@/lib/tools/places";
-import { currencyOf } from "@/lib/trip/budget";
+import { tripCurrency } from "@/lib/trip/budget";
 import { isMealKind } from "@/lib/trip/build/meals";
 import { badgeLabel, dayHeader, dayMobilitySummary } from "@/lib/trip/display/dayview";
 import { analyzeDay } from "@/lib/trip/display/insights";
@@ -78,7 +78,7 @@ export function DayTimeline({
   const locale = useLocale();
   const t = useT();
   const tx = t.trip;
-  const currency = trip.frame?.currency || currencyOf(trip.profile, localeOrDefault(trip.lang));
+  const currency = tripCurrency(trip);
   const head = dayHeader(trip, day);
   const insights = printMode ? [] : analyzeDay(trip, day, locale);
   const contentLocale = localeOrDefault(trip.lang);

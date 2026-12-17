@@ -197,6 +197,17 @@ describe("refineTrip e o idioma da viagem", () => {
     expect(promptOf(m)).toContain("Você está ajustando o roteiro");
     expect(promptOf(m)).toContain("Não escreva o nome do hotel nem fale de check-in nos textos: o código cuida da hospedagem.");
   });
+  it.each([
+    { name: "sem esqueleto, \"US$\" segue em reais: é a moeda dos preços gravados", frame: undefined, said: "US$", currency: "BRL" },
+    { name: "com esqueleto em reais, \"US$\" não muda", frame: exampleFrame(), said: "US$", currency: "BRL" },
+    { name: "com esqueleto em dólar, \"US$\" não muda", frame: { ...exampleFrame(), currency: "USD" }, said: "US$", currency: "USD" },
+  ])("moeda dos preços: $name", async ({ frame, said, currency }) => {
+    const m = modelReturning(out);
+    const trip = { ...baseTrip(), frame };
+    trip.profile.budget = { amount: 9000, currency: said };
+    await refineTrip({ trip, request: { scope: "day", day: 2, instruction: "mais calmo" }, model: m, fetchImpl: overpassReturning([]) });
+    expect(promptOf(m)).toContain(`Moeda: ${currency}`);
+  });
   it("viagem em inglês: prompt em inglês", async () => {
     const m = modelReturning(out);
     await refineTrip({ trip: { ...baseTrip(), lang: "en" }, request: { scope: "day", day: 2, instruction: "mais calmo" }, model: m, fetchImpl: overpassReturning([]) });

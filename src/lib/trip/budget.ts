@@ -52,7 +52,7 @@ export function currencyOf(profile: TravelerProfile, locale: Locale = "pt"): str
  * A moeda dos preços gravados na viagem. Sem esqueleto (viagem antiga), eles foram estimados quando só o código era
  * entendido: com "US$" no perfil, os números gravados estão na moeda padrão, e lê-los como dólar mudaria o valor.
  */
-function savedCurrency(trip: Trip): string {
+export function tripCurrency(trip: Trip): string {
   return trip.frame?.currency || (asCode(trip.profile.budget?.currency) ?? defaultCurrency(localeOrDefault(trip.lang)));
 }
 
@@ -102,7 +102,7 @@ export function estimateBudget(trip: Trip): Budget | null {
   if (priced.length) lines.push({ key: "activities", label: "Atrações e passeios", range: times(activitiesPerPerson, people) });
   const total = lines.reduce<Range>((sum, l) => plus(sum, l.range), { low: 0, high: 0 });
 
-  return { currency: savedCurrency(trip), people, peopleAssumed, nights, lines, total };
+  return { currency: tripCurrency(trip), people, peopleAssumed, nights, lines, total };
 }
 
 /**
@@ -118,7 +118,7 @@ function budgetFromFrame(trip: Trip, frame: NonNullable<Trip["frame"]>): Budget 
     lines.push({ key: "activities", label: "Atrações e passeios", range: times(perPerson, people), source: "estimate" });
   }
   const total = lines.reduce<Range>((sum, l) => plus(sum, l.range), { low: 0, high: 0 });
-  return { currency: savedCurrency(trip), people, peopleAssumed: false, nights: Math.max(1, frameDays(frame) - 1), lines, total };
+  return { currency: tripCurrency(trip), people, peopleAssumed: false, nights: Math.max(1, frameDays(frame) - 1), lines, total };
 }
 
 const FREE: Record<Locale, string> = { pt: "Grátis", en: "Free" };

@@ -5,7 +5,7 @@ import { SearchBudget } from "@/lib/sources/serpapi";
 import { haversineM, qualityScore, type LatLng, type Place, type PlaceKind } from "@/lib/tools/places";
 import { buildBrief } from "./brief";
 import { withWalkTimes } from "./build";
-import { currencyOf, orderRange } from "../budget";
+import { orderRange, tripCurrency } from "../budget";
 import { isCheckInTitle } from "./meals";
 import { DAY_TYPES, RangeSchema, SLOTS, type Day, type Item, type Trip } from "../schema";
 import { localeOrDefault, type Locale } from "@/lib/i18n/locale";
@@ -298,7 +298,7 @@ export async function refineTrip(opts: {
     brief,
     avoidLine,
     climateLine,
-    currency: trip.frame?.currency || currencyOf(trip.profile, locale),
+    currency: tripCurrency(trip),
     current: JSON.stringify(currentSummary),
     blocks: baseBlocks.join("\n\n"),
     days: targetDays.length,
