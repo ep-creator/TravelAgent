@@ -153,6 +153,21 @@ describe("reconcileDays", () => {
     expect(same).not.toHaveBeenCalled();
   });
 
+  it("cancelar durante a busca do clima interrompe o pedido e mantém o clima antigo", async () => {
+    const trip = tripOf(frameOf(["a", 3], ["b", 2]));
+    const next = { ...trip.frame!, dates: { start: "2027-07-01", end: "2027-07-06", example: false } };
+    const ac = new AbortController();
+    let seen: AbortSignal | null | undefined;
+    const fetchImpl = vi.fn(async (_url: unknown, init?: RequestInit) => {
+      seen = init?.signal;
+      ac.abort();
+      throw ac.signal.reason;
+    }) as unknown as typeof fetch;
+    const out = await reconcileDays(trip, next, { ...ctx, fetchImpl, signal: ac.signal });
+    expect(seen?.aborted).toBe(true);
+    expect(out.climate).toEqual(trip.climate);
+  });
+
   it("base intacta com check-in e café tirados à mão não é tocada; dias gerados e bases deslocadas ganham o deles", async () => {
     const trip0 = reconcileLodging(tripOf(frameOf(["a", 3], ["b", 2], ["c", 1])));
     const isGen = (i: Item) => i.role === "lodging" || (i.role === "meal" && /caf|break/i.test(i.title));

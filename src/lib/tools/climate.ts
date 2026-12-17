@@ -49,10 +49,14 @@ function lastCompleteYear(month: number, now: Date) {
   return endOfMonthThisYear < now.getTime() ? now.getUTCFullYear() : now.getUTCFullYear() - 1;
 }
 
+const STOPPED: ClimateResult = { ok: false, error: "Busca interrompida." };
+
+/** `signal` (o Parar) interrompe a consulta e devolve "Busca interrompida.", não uma falha do serviço. */
 export async function getClimate(
   input: ClimateInput,
   fetchImpl: typeof fetch = fetch,
   now: Date = new Date(),
+  signal?: AbortSignal,
 ): Promise<ClimateResult> {
   const { latitude, longitude, month } = ClimateInputSchema.parse(input);
   const endYear = lastCompleteYear(month, now);
@@ -66,15 +70,20 @@ export async function getClimate(
   url.searchParams.set("daily", "temperature_2m_max,temperature_2m_min,precipitation_sum");
   url.searchParams.set("timezone", "auto");
 
+  if (signal?.aborted) return STOPPED;
+  const timeout = AbortSignal.timeout(12000);
   let res: Response;
   try {
-    res = await fetchImpl(url, { signal: AbortSignal.timeout(12000) });
+    res = await fetchImpl(url, { signal: signal ? AbortSignal.any([timeout, signal]) : timeout });
   } catch {
+    if (signal?.aborted) return STOPPED;
     return { ok: false, error: "Não consegui consultar o serviço de clima agora." };
   }
   if (!res.ok) return { ok: false, error: `Serviço de clima respondeu ${res.status}.` };
 
-  const parsed = ArchiveResponse.safeParse(await res.json().catch(() => null));
+  const body: unknown = await res.json().catch(() => null);
+  if (signal?.aborted) return STOPPED;
+  const parsed = ArchiveResponse.safeParse(body);
   if (!parsed.success) return { ok: false, error: "Resposta inesperada do serviço de clima." };
 
   const d = parsed.data.daily;

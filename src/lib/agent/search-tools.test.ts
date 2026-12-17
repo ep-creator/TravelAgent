@@ -147,3 +147,59 @@ describe("searchPlaces e o Parar", () => {
     expect(fetchImpl).toHaveBeenCalledOnce();
   });
 });
+
+describe("geocode, getClimate e o Parar", () => {
+  const cases = [
+    ["geocode", { query: "Recife" }],
+    ["getClimate", { latitude: -8, longitude: -34.9, month: 1 }],
+  ] as const;
+
+  it.each(cases)("na conversa, Parar interrompe o pedido do %s sem guardar falha", async (toolName, input) => {
+    const ac = new AbortController();
+    let onStart!: () => void;
+    const started = new Promise<void>((resolve) => (onStart = resolve));
+    let seen: AbortSignal | null | undefined;
+    const fetchImpl = vi.fn((_url: unknown, init?: RequestInit) => {
+      seen = init?.signal;
+      onStart();
+      return new Promise<Response>((_, reject) => seen?.addEventListener("abort", () => reject(seen?.reason), { once: true }));
+    });
+    const model = new MockLanguageModelV4({
+      doStream: {
+        stream: convertArrayToReadableStream([
+          { type: "tool-call", toolCallId: "c1", toolName, input: JSON.stringify(input) },
+          { type: "finish", finishReason: { unified: "tool-calls", raw: undefined }, usage },
+        ]),
+      },
+    });
+    const message: UIMessage = { id: "u1", role: "user", parts: [{ type: "text", text: "Oi" }] };
+    const result = await runAgent({
+      model,
+      messages: [message],
+      ...(await tripCtx(emptyProfile())),
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+      signal: ac.signal,
+    });
+
+    const onError = vi.fn(() => "falhou");
+    let saved: UIMessage | undefined;
+    const response = result.toUIMessageStreamResponse({
+      originalMessages: [message],
+      onError,
+      onEnd: ({ responseMessage }) => {
+        saved = responseMessage;
+      },
+    });
+    const body = response.text();
+    await started;
+    ac.abort();
+    // na hora, e não quando vence o limite de tempo da busca
+    expect(seen?.aborted).toBe(true);
+    await body;
+
+    expect(fetchImpl).toHaveBeenCalledOnce();
+    expect(saved?.parts.filter((p) => p.type === `tool-${toolName}`)).toMatchObject([{ state: "input-available" }]);
+    expect(onError).not.toHaveBeenCalled();
+    expect(logged).not.toHaveBeenCalled();
+  });
+});
