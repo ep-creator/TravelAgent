@@ -1,4 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
+import { inviteEmailLimiter } from "../ratelimit";
 import { AuthError, normalizeEmail, normalizeName, validatePassword, type PublicUser, type Role } from "./db-account";
 import type { UserStatements } from "./db-users";
 import { hashPassword, randomToken, sha256Hex } from "./password";
@@ -95,6 +96,11 @@ export function inviteMethods(db: DatabaseSync, { getByEmailStmt, insertUserStmt
         if (inv.expires_at <= nowIso) throw new AuthError("Este convite expirou.", 410);
         if (inv.email && inv.email.toLowerCase() !== email) {
           throw new AuthError(`Este convite foi emitido para ${inv.email}.`, 400);
+        }
+        // Conta antes de consultar o e-mail: em pausa, a resposta é a mesma com ou sem conta. E-mail livre gasta o
+        // convite, então só se repetem os que já têm conta. Convite com e-mail fixo só fala daquele e-mail.
+        if (!inv.email && !inviteEmailLimiter.check(inv.id).ok) {
+          throw new AuthError("Muitas tentativas com este convite. Tente de novo daqui a uma hora.", 429);
         }
         if (getByEmailStmt.get(email)) throw new AuthError("Já existe uma conta com este e-mail.", 409);
 

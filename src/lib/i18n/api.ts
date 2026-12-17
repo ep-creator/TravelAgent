@@ -95,6 +95,7 @@ const KNOWN: Record<string, string> = {
   "Já existe uma conta com este e-mail.": "There's already an account with this email.",
   "Este convite já foi utilizado.": "This invite has already been used.",
   "Este convite expirou.": "This invite has expired.",
+  "Muitas tentativas com este convite. Tente de novo daqui a uma hora.": "Too many attempts with this invite. Try again in an hour.",
   "Essa atividade não existe no dia.": "That activity isn't on this day.",
   "Essa atividade não existe no roteiro.": "That activity isn't in the itinerary.",
   "Essa regra não existe na viagem.": "That rule isn't on this trip.",
