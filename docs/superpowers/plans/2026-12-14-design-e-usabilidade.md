@@ -4,6 +4,14 @@
 
 Os códigos `P1`, `P2`… são os da lista de pendências, que traz o que acontece hoje, os arquivos e o alvo. A regra vem sempre do DESIGN.md; este plano só diz a ordem, o limite de cada entrega e como conferir.
 
+## Em pausa desde 17/12/2026
+
+O dono vai repensar o fluxo do app, os botões e o desenho das telas. Até lá, **nada de tela, texto de tela, fluxo ou design anda**: as entregas 8 a 10 e 12 a 32 esperam, e este plano pode mudar.
+
+- A entrega 8 está terminada e revisada na branch `design/campos`, fora da `dev`. Decidir se entra faz parte da volta.
+- A 22 e a 32 não mudam a tela, mas só servem às entregas paradas.
+- Seguem os consertos internos da lista logo abaixo, de A a E.
+
 ## Como funciona
 
 - **Um chat por entrega**, em cópia própria do projeto, com uma branch que nasce da `dev`. Esse chat não junta, não envia e não mexe na lista de pendências nem neste plano.
@@ -42,7 +50,7 @@ Independentes do visual. Podem andar junto com o começo da etapa 2.
   - Como conferir: teste de que a senha é calculada também com e-mail inexistente; entrar e errar a senha continuam iguais.
   - Depende de: nada.
 
-Achados na revisão das entregas 7 e 11:
+Consertos internos, sem mudança de tela ou fluxo:
 
 - [ ] **A. A busca do bairro principal vem antes da dos outros** · `fix/busca-do-bairro-principal`
   - Com poucas buscas restantes, um bairro secundário pode gastar a do principal, que fica sem o preço do Google. Mexe em: `src/lib/frame/build.ts`.
@@ -51,6 +59,18 @@ Achados na revisão das entregas 7 e 11:
 - [ ] **B. Os testes não falham porque o computador está ocupado** · `test/limite-de-tempo`
   - O primeiro teste de cada tela carrega a tela inteira e passa às vezes dos 5 segundos. Mexe em: `vitest.config.ts`. Nenhum teste fica mais frouxo.
   - Como conferir: várias rodadas inteiras seguidas, com o computador ocupado.
+  - Depende de: nada.
+- [ ] **C. O orçamento sem moeda usa a mesma moeda da conta** · `fix/moeda-do-orcamento`
+  - P56. Mexe em: `src/lib/profile-rows.ts`.
+  - Como conferir: orçamento sem moeda, com código e com texto que não é código, em PT e EN, igual ao cálculo da viagem.
+  - Depende de: nada.
+- [ ] **D. O histórico só diz "mais barato" quando baixou** · `fix/historico-mais-barato`
+  - P52. Mexe em: `src/lib/trip/engine`.
+  - Como conferir: pedido que baixa, que não muda nada e que não tem como comparar.
+  - Depende de: nada.
+- [ ] **E. O erro de conferência do plano sai no idioma da viagem** · `fix/erro-nos-dois-idiomas`
+  - P28. Mexe em: `src/lib/frame/adjust`.
+  - Como conferir: o mesmo erro em viagem em PT e em EN.
   - Depende de: nada.
 
 ## Etapa 2: peças compartilhadas
@@ -78,7 +98,7 @@ Em ordem, uma por vez: quase todas tocam muitos arquivos. As peças novas ficam 
   - Como conferir: aviso longo inteiro em 390 px, em PT e EN; desfazer pelo teclado sem perder o lugar.
   - Depende de: 7.
 - [ ] **10. Todo erro é dito em português simples, ou em inglês simples** · `fix/mensagens-de-erro`
-  - P27 e P28. Um lugar só traduz falha de rede, de servidor e de IA. Nome de chave, código e mensagem do navegador não chegam à tela.
+  - P27. Um lugar só traduz falha de rede, de servidor e de IA. Nome de chave, código e mensagem do navegador não chegam à tela.
   - Como conferir: simular rede caída, resposta inválida e falta de chave em cada arquivo listado na P27.
   - Depende de: 9.
 - [x] **11. Duração, dinheiro, data e aeroporto escritos de um jeito só** · `fix/formatos`
@@ -90,7 +110,7 @@ Em ordem, uma por vez: quase todas tocam muitos arquivos. As peças novas ficam 
   - Como conferir: busca por "esqueleto", "base", "outline" nos textos em PT e EN; viagem e conversa antigas abrem.
   - Depende de: 10 e 11.
 - [ ] **13. A agente e o revisor usam os mesmos nomes** · `design/nomes-na-conversa`
-  - P52, o resto da P22 e as durações da P53 nos textos de `trip`: prompts, ferramentas e textos de `agent`, `frame`, `review` e `trip`, em PT e EN.
+  - O resto da P22 e as durações da P53 nos textos de `trip`: prompts, ferramentas e textos de `agent`, `frame`, `review` e `trip`, em PT e EN.
   - Como conferir: testes dos prompts. Uma conversa real gasta cota, então só com o ok do dono.
   - Depende de: 2, 3 e 12.
 
@@ -107,7 +127,7 @@ Em ordem, uma por vez: quase todas tocam muitos arquivos. As peças novas ficam 
   - P23. Mexe em: `src/app`. Endereço errado e viagem que não existe, nos dois idiomas e temas.
   - Depende de: 7.
 - [ ] **17. A conversa tem espaço para as mensagens** · `design/conversa`
-  - P11, P16, P38 e P56. Mexe em: `profile-rows.ts`, `Concierge`, `ChatMessages`, `ProfileCard`, `UsageFooter`.
+  - P11, P16 e P38. Mexe em: `Concierge`, `ChatMessages`, `ProfileCard`, `UsageFooter`.
   - Como conferir: com teclado do celular simulado; mensagens com dois terços da tela; crédito do mapa livre.
   - Depende de: 10 e 12.
 - [ ] **18. O plano da viagem se lê e se escolhe bem no celular** · `design/plano-da-viagem`
