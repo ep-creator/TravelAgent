@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { geocode, kindFromFeatureCode } from "./geocode";
 
 const json = (body: unknown, status = 200) =>
@@ -105,5 +105,87 @@ describe("kindFromFeatureCode", () => {
     }) as unknown as typeof fetch;
     const r2 = await geocode({ query: "Alpes Suíços" }, byType);
     expect(r2.ok && r2.candidates[0].kind).toBe("region");
+  });
+});
+
+/** Um `fetch` que só termina quando o sinal do pedido aborta; `started` resolve quando ele é chamado. */
+function pendingFetch() {
+  let onStart!: () => void;
+  const started = new Promise<void>((resolve) => (onStart = resolve));
+  const fetchImpl = vi.fn((_url: unknown, init?: RequestInit) => {
+    onStart();
+    return new Promise<Response>((_, reject) => init!.signal!.addEventListener("abort", () => reject(init!.signal!.reason), { once: true }));
+  });
+  return { fetchImpl: fetchImpl as unknown as typeof fetch, calls: fetchImpl.mock.calls, started };
+}
+
+describe("geocode e o Parar", () => {
+  const STOPPED = { ok: false, error: "Busca interrompida." };
+  afterEach(() => vi.restoreAllMocks());
+
+  it("Parar durante o pedido chega ao fetch e não vira falha do serviço", async () => {
+    const ac = new AbortController();
+    const { fetchImpl, calls, started } = pendingFetch();
+    const out = geocode({ query: "Recife" }, fetchImpl, "pt", ac.signal);
+    await started;
+    ac.abort();
+    expect(calls[0][1]?.signal?.aborted).toBe(true);
+    expect(await out).toEqual(STOPPED);
+  });
+
+  it("Parar antes nem começa o pedido", async () => {
+    const f = json({});
+    expect(await geocode({ query: "Recife" }, f, "pt", AbortSignal.abort())).toEqual(STOPPED);
+    expect(f).not.toHaveBeenCalled();
+  });
+
+  it("Parar enquanto a resposta é lida também não vira falha", async () => {
+    const ac = new AbortController();
+    const f = vi.fn(async () => {
+      const res = new Response("{}");
+      vi.spyOn(res, "json").mockImplementation(async () => {
+        ac.abort();
+        throw ac.signal.reason;
+      });
+      return res;
+    }) as unknown as typeof fetch;
+    expect(await geocode({ query: "Recife" }, f, "pt", ac.signal)).toEqual(STOPPED);
+  });
+
+  it.each([
+    ["com", () => new AbortController().signal],
+    ["sem", () => undefined],
+  ])("%s sinal, o limite de tempo continua valendo com a mesma mensagem", async (_, signal) => {
+    const limit = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(limit.signal);
+    const { fetchImpl, started } = pendingFetch();
+    const out = geocode({ query: "Recife" }, fetchImpl, "pt", signal());
+    await started;
+    limit.abort(new DOMException("tempo esgotado", "TimeoutError"));
+    expect(await out).toEqual({ ok: false, error: "Não consegui consultar o serviço de mapas agora." });
+    expect(timeout).toHaveBeenCalledWith(8000);
+  });
+
+  it("Parar na segunda consulta (Nominatim) interrompe em vez de dizer que não achou", async () => {
+    const ac = new AbortController();
+    let second: AbortSignal | null | undefined;
+    const f = vi.fn(async (url: unknown, init?: RequestInit) => {
+      if (String(url).includes("open-meteo.com")) return new Response("{}");
+      second = init?.signal;
+      ac.abort();
+      throw ac.signal.reason;
+    }) as unknown as typeof fetch;
+    expect(await geocode({ query: "Recife" }, f, "pt", ac.signal)).toEqual(STOPPED);
+    expect(second?.aborted).toBe(true);
+  });
+
+  it("Parar entre as duas consultas não começa a segunda", async () => {
+    const ac = new AbortController();
+    const f = vi.fn(async () => {
+      ac.abort();
+      return new Response("{}");
+    });
+    expect(await geocode({ query: "Recife" }, f as unknown as typeof fetch, "pt", ac.signal)).toEqual(STOPPED);
+    expect(f).toHaveBeenCalledOnce();
   });
 });

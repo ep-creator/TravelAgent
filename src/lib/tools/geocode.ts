@@ -69,7 +69,17 @@ function kindFromNominatim(addresstype?: string, type?: string): DestinationKind
   return "city";
 }
 
-async function searchNominatim(query: string, countryCode: string | undefined, fetchImpl: typeof fetch, locale: Locale = "pt"): Promise<Place[]> {
+/** O limite de tempo do pedido, somado ao Parar da pessoa quando há um. */
+const limitedBy = (ms: number, signal?: AbortSignal) =>
+  signal ? AbortSignal.any([AbortSignal.timeout(ms), signal]) : AbortSignal.timeout(ms);
+
+async function searchNominatim(
+  query: string,
+  countryCode: string | undefined,
+  fetchImpl: typeof fetch,
+  locale: Locale = "pt",
+  signal?: AbortSignal,
+): Promise<Place[]> {
   const url = new URL(NOMINATIM_ENDPOINT);
   url.searchParams.set("q", query);
   url.searchParams.set("format", "jsonv2");
@@ -80,7 +90,7 @@ async function searchNominatim(query: string, countryCode: string | undefined, f
   try {
     const res = await fetchImpl(url, {
       headers: { "user-agent": USER_AGENT },
-      signal: AbortSignal.timeout(5000),
+      signal: limitedBy(5000, signal),
     });
     if (!res.ok) return [];
     const parsed = NominatimResponse.safeParse(await res.json().catch(() => null));
@@ -134,10 +144,14 @@ export type GeocodeResult =
   | { ok: true; candidates: Place[] }
   | { ok: false; error: string };
 
+const STOPPED: GeocodeResult = { ok: false, error: "Busca interrompida." };
+
+/** `signal` (o Parar) interrompe as duas consultas e devolve "Busca interrompida.", não uma falha do serviço. */
 export async function geocode(
   input: GeocodeInput,
   fetchImpl: typeof fetch = fetch,
   locale: Locale = "pt",
+  signal?: AbortSignal,
 ): Promise<GeocodeResult> {
   const { query, countryCode } = GeocodeInputSchema.parse(input);
   const url = new URL(ENDPOINT);
@@ -147,15 +161,24 @@ export async function geocode(
   url.searchParams.set("format", "json");
   if (countryCode) url.searchParams.set("countryCode", countryCode.toUpperCase());
 
+  if (signal?.aborted) return STOPPED;
   let res: Response;
   try {
-    res = await fetchImpl(url, { signal: AbortSignal.timeout(8000) });
+    res = await fetchImpl(url, { signal: limitedBy(8000, signal) });
   } catch {
+    if (signal?.aborted) return STOPPED;
     return { ok: false, error: "Não consegui consultar o serviço de mapas agora." };
   }
   if (!res.ok) return { ok: false, error: `Serviço de mapas respondeu ${res.status}.` };
 
-  const parsed = OpenMeteoResponse.safeParse(await res.json());
+  let body: unknown;
+  try {
+    body = await res.json();
+  } catch (e) {
+    if (signal?.aborted) return STOPPED;
+    throw e;
+  }
+  const parsed = OpenMeteoResponse.safeParse(body);
   if (!parsed.success) return { ok: false, error: "Resposta inesperada do serviço de mapas." };
 
   const candidates = (parsed.data.results ?? [])
@@ -182,7 +205,9 @@ export async function geocode(
       candidates.every((c) => (c.population ?? 0) < SMALL_PLACE_MAX_POP));
 
   if (needsRegionCheck) {
-    const nom = await searchNominatim(query, countryCode, fetchImpl, locale);
+    if (signal?.aborted) return STOPPED;
+    const nom = await searchNominatim(query, countryCode, fetchImpl, locale, signal);
+    if (signal?.aborted) return STOPPED;
     if (nom.length > 0) {
       if (candidates.length === 0) return { ok: true, candidates: nom.slice(0, 3) };
       const regions = nom.filter((c) => c.kind === "country" || c.kind === "region");

@@ -42,7 +42,7 @@ export async function groundStops(o: {
     const resolved = await Promise.allSettled(
       candidates.map(async (c) => {
         const timeout = new Promise<null>((r) => setTimeout(() => r(null), AUTO_GROUND_TIMEOUT_MS));
-        const lookup = geocode({ query: c.title }, fetchImpl, locale).then((res) => {
+        const lookup = geocode({ query: c.title }, fetchImpl, locale, signal).then((res) => {
           if (!res.ok) return null;
           return res.candidates
             .map((cand) => ({ cand, d: haversineM(c.base, cand) }))

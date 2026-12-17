@@ -174,11 +174,13 @@ export async function findHotelByName(trip: Trip, baseId: string, name: string, 
   const query = `${name.slice(0, Math.max(1, GEOCODE_QUERY_MAX - suffix.length)).trim()}${suffix}`.slice(0, GEOCODE_QUERY_MAX);
   let place;
   try {
-    const geo = await geocode({ query }, ctx.fetchImpl, localeOrDefault(trip.lang));
+    const geo = await geocode({ query }, ctx.fetchImpl, localeOrDefault(trip.lang), ctx.signal);
     place = geo.ok ? bestByName(geo.candidates.filter((c) => nearBase(base, c)), match) : undefined;
   } catch {
     place = undefined; // geocódigo lançando ou devolvendo lixo = não achou
   }
+  // cancelado durante o geocódigo: não é "não achei o hotel"
+  if (ctx.signal?.aborted) throw new TripOpError(frameText(trip).aborted);
   if (place) return { name: place.name, latitude: place.latitude, longitude: place.longitude, amenities: [], source: "estimate" };
   throw new TripOpError(frameText(trip).notFound(name, base.name));
 }

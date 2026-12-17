@@ -70,7 +70,7 @@ async function climateFor(trip: Trip, nextFrame: TripFrame, ctx: OpContext, anno
   if (!month || !first || month === monthOf(trip.frame?.dates.start)) return trip.climate;
   announce();
   try {
-    const c = await getClimate({ latitude: first.latitude, longitude: first.longitude, month }, ctx.fetchImpl);
+    const c = await getClimate({ latitude: first.latitude, longitude: first.longitude, month }, ctx.fetchImpl, undefined, ctx.signal);
     return c.ok ? c : trip.climate;
   } catch {
     return trip.climate;

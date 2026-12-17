@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { getClimate } from "./climate";
 
 const json = (body: unknown, status = 200) =>
@@ -64,5 +64,64 @@ describe("getClimate", () => {
       error: "Serviço de clima respondeu 500.",
     });
     expect((await getClimate({ latitude: 0, longitude: 0, month: 1 }, json({ daily: { time: "x" } }), NOW)).ok).toBe(false);
+  });
+});
+
+/** Um `fetch` que só termina quando o sinal do pedido aborta; `started` resolve quando ele é chamado. */
+function pendingFetch() {
+  let onStart!: () => void;
+  const started = new Promise<void>((resolve) => (onStart = resolve));
+  const fetchImpl = vi.fn((_url: unknown, init?: RequestInit) => {
+    onStart();
+    return new Promise<Response>((_, reject) => init!.signal!.addEventListener("abort", () => reject(init!.signal!.reason), { once: true }));
+  });
+  return { fetchImpl: fetchImpl as unknown as typeof fetch, calls: fetchImpl.mock.calls, started };
+}
+
+describe("getClimate e o Parar", () => {
+  const STOPPED = { ok: false, error: "Busca interrompida." };
+  afterEach(() => vi.restoreAllMocks());
+
+  it("Parar durante o pedido chega ao fetch e não vira falha do serviço", async () => {
+    const ac = new AbortController();
+    const { fetchImpl, calls, started } = pendingFetch();
+    const out = getClimate({ latitude: 0, longitude: 0, month: 1 }, fetchImpl, NOW, ac.signal);
+    await started;
+    ac.abort();
+    expect(calls[0][1]?.signal?.aborted).toBe(true);
+    expect(await out).toEqual(STOPPED);
+  });
+
+  it("Parar antes nem começa o pedido", async () => {
+    const f = json({});
+    expect(await getClimate({ latitude: 0, longitude: 0, month: 1 }, f, NOW, AbortSignal.abort())).toEqual(STOPPED);
+    expect(f).not.toHaveBeenCalled();
+  });
+
+  it("Parar enquanto a resposta é lida também não vira falha", async () => {
+    const ac = new AbortController();
+    const f = vi.fn(async () => {
+      const res = new Response("{}");
+      vi.spyOn(res, "json").mockImplementation(async () => {
+        ac.abort();
+        throw ac.signal.reason;
+      });
+      return res;
+    }) as unknown as typeof fetch;
+    expect(await getClimate({ latitude: 0, longitude: 0, month: 1 }, f, NOW, ac.signal)).toEqual(STOPPED);
+  });
+
+  it.each([
+    ["com", () => new AbortController().signal],
+    ["sem", () => undefined],
+  ])("%s sinal, o limite de tempo continua valendo com a mesma mensagem", async (_, signal) => {
+    const limit = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(limit.signal);
+    const { fetchImpl, started } = pendingFetch();
+    const out = getClimate({ latitude: 0, longitude: 0, month: 1 }, fetchImpl, NOW, signal());
+    await started;
+    limit.abort(new DOMException("tempo esgotado", "TimeoutError"));
+    expect(await out).toEqual({ ok: false, error: "Não consegui consultar o serviço de clima agora." });
+    expect(timeout).toHaveBeenCalledWith(12000);
   });
 });

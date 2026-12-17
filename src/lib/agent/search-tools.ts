@@ -48,7 +48,7 @@ export function searchTools(turn: Turn) {
       description: T.desc.geocode,
       inputSchema: describedIn(GeocodeInputSchema, locale),
       execute: async (input) => {
-        const r = await geocode(input, fetchImpl, locale);
+        const r = await geocode(input, fetchImpl, locale, deps.signal);
         if (r.ok) seen.push(...r.candidates);
         return r.ok ? r : { ...r, error: localizeError(r.error, locale) };
       },
@@ -58,7 +58,7 @@ export function searchTools(turn: Turn) {
       description: T.desc.getClimate,
       inputSchema: describedIn(ClimateInputSchema, locale),
       execute: async (input) => {
-        const r = await getClimate(input, fetchImpl, now);
+        const r = await getClimate(input, fetchImpl, now, deps.signal);
         return r.ok ? r : { ...r, error: localizeError(r.error, locale) };
       },
     }),

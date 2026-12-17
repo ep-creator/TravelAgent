@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { resetServerHealth } from "@/lib/tools/places";
 import { lodgingTrip, luganodante, routedFetch } from "./__fixtures__/trip";
-import { findHotelByName, searchHotels } from "./hotels";
+import { findHotelByName, frameText, searchHotels } from "./hotels";
 import { TripOpError } from "./ops";
 
 let dir: string;
@@ -226,6 +226,20 @@ describe("findHotelByName", () => {
       throw new Error("rede");
     });
     await expect(findHotelByName(lodgingTrip(), "lisboa", "Hotel X", ctxOf(f))).rejects.toBeInstanceOf(TripOpError);
+  });
+
+  it("signal abortado durante o geocódigo: interrompe o pedido e não diz que o hotel não existe", async () => {
+    const ac = new AbortController();
+    let seen: AbortSignal | null | undefined;
+    const f = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (!String(input).includes("open-meteo")) return new Response("{}");
+      seen = init?.signal;
+      ac.abort();
+      throw ac.signal.reason;
+    });
+    const out = findHotelByName(lodgingTrip(), "lisboa", "Hotel X", { ...ctxOf(f), signal: ac.signal });
+    await expect(out).rejects.toThrow(frameText(lodgingTrip()).aborted);
+    expect(seen?.aborted).toBe(true);
   });
 
   it("signal abortado depois da busca: rejeita sem chamar o geocódigo", async () => {
